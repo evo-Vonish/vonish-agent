@@ -24,6 +24,19 @@ import {
   isValidUrl,
 } from "../search/url-normalizer.js";
 
+// 查询是否像代码/开发类 —— 决定是否启用 GitHub 仓库补充搜索（避免时政/通用查询被仓库污染）
+const DEV_KEYWORDS = [
+  "api", "sdk", "cli", "npm", "pip", "pypi", "github", "gitlab", "stackoverflow",
+  "framework", "library", "package", "module", "compile", "build", "deploy",
+  "docker", "kubernetes", "react", "vue", "angular", "python", "javascript",
+  "typescript", "golang", "rust", "sql", "regex", "代码", "源码", "仓库", "开源",
+  "编程", "报错", "安装", "配置", "调试", "部署", "算法", "函数",
+];
+function isDevQuery(query: string): boolean {
+  const q = (query || "").toLowerCase();
+  return DEV_KEYWORDS.some((k) => q.includes(k));
+}
+
 import type {
   SearchRequest,
   SearchResponse,
@@ -141,6 +154,7 @@ app.post<{ Body: SearchRequest }>("/api/search", async (req, reply) => {
       preferAcademic: intent.preferAcademic,
       preferOfficial: intent.preferOfficial,
       preferRepos: intent.preferRepos,
+      query,
     });
 
     // Step 5: 补充搜索
@@ -150,13 +164,15 @@ app.post<{ Body: SearchRequest }>("/api/search", async (req, reply) => {
         query,
         language: language || "auto",
         includeWikipedia: true,
-        includeGitHub: intent.preferRepos,
+        // GitHub 仓库补充只在查询确实像代码/开发时才搜，避免时政/通用查询被仓库污染
+        includeGitHub: intent.preferRepos && isDevQuery(query),
         includeArXiv: intent.preferAcademic,
         limit: 5,
       });
       supplementResults = [...ranked, ...rankResults(supplements, {
         preferAcademic: intent.preferAcademic,
         preferRepos: intent.preferRepos,
+        query,
       })];
       // 重新排序 + 去重
       setCleanUrls(supplementResults);
@@ -317,6 +333,7 @@ app.post<{ Body: ResearchRequest }>("/api/research", async (req, reply) => {
       preferAcademic: intent.preferAcademic,
       preferOfficial: intent.preferOfficial,
       preferRepos: intent.preferRepos,
+      query,
     });
 
     // 补充搜索
@@ -325,12 +342,13 @@ app.post<{ Body: ResearchRequest }>("/api/research", async (req, reply) => {
       const supps = await runSupplementSearch({
         query,
         includeWikipedia: true,
-        includeGitHub: intent.preferRepos,
+        includeGitHub: intent.preferRepos && isDevQuery(query),
         includeArXiv: intent.preferAcademic,
         limit: 5,
       });
       const suppRanked = rankResults(supps, {
         preferAcademic: intent.preferAcademic,
+        query,
       });
       allSearchResults = [...ranked, ...suppRanked];
       setCleanUrls(allSearchResults);

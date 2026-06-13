@@ -166,6 +166,31 @@ export function languageScore(result: RawSearchResult, queryLanguage: string): n
  *   - seoSpamPenalty
  *   - duplicatePenalty
  */
+// ─── 相关性闸门 ───
+// 把查询拆成可匹配的词元：拉丁词（>=2 字符）+ 中文 2-gram（中文无空格）。
+function queryTerms(query: string): string[] {
+  const q = (query || "").toLowerCase().trim();
+  if (!q) return [];
+  const terms = new Set<string>();
+  for (const w of q.split(/[\s,，。、:：;；!！?？()（）"'“”]+/)) {
+    if (w.length >= 2 && /[a-z0-9À-ɏ]/.test(w)) terms.add(w);
+  }
+  const cjk = q.replace(/[^一-鿿]/g, "");
+  for (let i = 0; i < cjk.length - 1; i++) terms.add(cjk.slice(i, i + 2));
+  if (cjk.length === 1) terms.add(cjk);
+  return [...terms];
+}
+
+/** 查询词与结果标题/正文的重叠比例 0..1。无法判断时返回 1（中性）。 */
+export function relevanceScore(r: RawSearchResult, query: string): number {
+  const terms = queryTerms(query);
+  if (terms.length === 0) return 1;
+  const hay = `${r.title || ""} ${r.content || ""}`.toLowerCase();
+  let hits = 0;
+  for (const t of terms) if (hay.includes(t)) hits++;
+  return hits / terms.length;
+}
+
 export function rankResults(
   results: RawSearchResult[],
   options: {
@@ -174,6 +199,7 @@ export function rankResults(
     preferAcademic?: boolean;
     preferOfficial?: boolean;
     preferRepos?: boolean;
+    query?: string;
   } = {},
 ): SearchResult[] {
   const ranked: SearchResult[] = results.map((r) => {
@@ -188,6 +214,20 @@ export function rankResults(
     score += authority;
     score += fresh;
     score += lang;
+
+    // 相关性闸门：标题/正文与查询词零重叠的结果（多为域名权威但离题，例如时政查询里
+    // 混进来的英文 GitHub 仓库）重罚下沉；有重叠的按比例加分，避免域名权威盖过相关性。
+    if (options.query) {
+      const rel = relevanceScore(r, options.query);
+      if (rel === 0) {
+        score -= 1.6;
+      } else {
+        score += rel * 0.6;
+        // 标题命中查询词，是比正文命中更强的"切题"信号 —— 额外加分（纯正向）
+        const titleRel = relevanceScore({ ...r, content: "" }, options.query);
+        if (titleRel > 0) score += 0.25;
+      }
+    }
 
     if (options.preferAcademic) {
       const isAcademic =

@@ -60,7 +60,7 @@ export const INTENT_CONFIGS: Record<SearchMode, IntentConfig> = {
 
   dev: {
     mode: "dev",
-    engines: ["brave", "bing", "google"],
+    engines: ["brave", "duckduckgo", "wikipedia"],
     limit: 15,
     timeoutMs: 12000,
     supplement: true,
@@ -74,7 +74,7 @@ export const INTENT_CONFIGS: Record<SearchMode, IntentConfig> = {
 
   live: {
     mode: "live",
-    engines: ["bing", "google"],
+    engines: ["brave", "duckduckgo"],
     limit: 20,
     timeoutMs: 10000,
     supplement: false,
@@ -88,7 +88,7 @@ export const INTENT_CONFIGS: Record<SearchMode, IntentConfig> = {
 
   media: {
     mode: "media",
-    engines: ["brave", "bing", "google"],
+    engines: ["brave", "duckduckgo", "wikipedia"],
     limit: 20,
     timeoutMs: 10000,
     supplement: false,
@@ -102,7 +102,7 @@ export const INTENT_CONFIGS: Record<SearchMode, IntentConfig> = {
 
   deep_dive: {
     mode: "deep_dive",
-    engines: ["brave", "bing", "duckduckgo", "wikipedia", "google"],
+    engines: ["brave", "duckduckgo", "wikipedia"],
     limit: 30,
     timeoutMs: 20000,
     supplement: true,

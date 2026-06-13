@@ -22,11 +22,14 @@ export { GoogleEngine };
  */
 export function createDefaultEngines(): EngineAdapter[] {
   const configs = loadEngineConfigMap();
+  // NOTE: BingEngine / GoogleEngine adapters are kept (exported above) but are
+  // intentionally NOT in the active pool — their scrapers return irrelevant
+  // garbage (IMDb/lyrics/Harvard pages for unrelated queries). Brave +
+  // DuckDuckGo + Wikipedia are the reliable engines. Re-add Bing/Google here
+  // only after their adapters are fixed.
   return [
     new BraveEngine(configs.get('brave')),
-    new BingEngine(configs.get('bing')),
     new DuckDuckGoEngine(configs.get('duckduckgo')),
     new WikipediaEngine(configs.get('wikipedia')),
-    new GoogleEngine(configs.get('google')),
   ];
 }
