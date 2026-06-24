@@ -24,17 +24,22 @@ import {
   isValidUrl,
 } from "../search/url-normalizer.js";
 
-// 查询是否像代码/开发类 —— 决定是否启用 GitHub 仓库补充搜索（避免时政/通用查询被仓库污染）
-const DEV_KEYWORDS = [
+// 查询是否像代码/开发类 —— 决定是否启用 GitHub 仓库补充搜索（避免时政/通用查询被仓库污染）。
+// ASCII 关键词按"整词"匹配（避免 'api' 误命中 'rapid'/'therapist'）；中文关键词按子串匹配。
+const DEV_KEYWORDS_ASCII = [
   "api", "sdk", "cli", "npm", "pip", "pypi", "github", "gitlab", "stackoverflow",
   "framework", "library", "package", "module", "compile", "build", "deploy",
   "docker", "kubernetes", "react", "vue", "angular", "python", "javascript",
-  "typescript", "golang", "rust", "sql", "regex", "代码", "源码", "仓库", "开源",
-  "编程", "报错", "安装", "配置", "调试", "部署", "算法", "函数",
+  "typescript", "golang", "rust", "sql", "regex",
 ];
+const DEV_KEYWORDS_CJK = [
+  "代码", "源码", "仓库", "开源", "编程", "报错", "安装", "配置", "调试", "部署", "算法", "函数",
+];
+const DEV_ASCII_RE = new RegExp(`(?:^|[^a-z0-9])(?:${DEV_KEYWORDS_ASCII.join("|")})(?:[^a-z0-9]|$)`, "i");
 function isDevQuery(query: string): boolean {
   const q = (query || "").toLowerCase();
-  return DEV_KEYWORDS.some((k) => q.includes(k));
+  if (DEV_ASCII_RE.test(q)) return true;
+  return DEV_KEYWORDS_CJK.some((k) => q.includes(k));
 }
 
 import type {
