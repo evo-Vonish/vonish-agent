@@ -130,6 +130,7 @@ const enUS: I18nDictionary = {
   "toolCategory.web_search": "Web Search",
   "toolCategory.web_ops": "Web",
   "toolCategory.research": "Research",
+  "toolCategory.browser": "Browser",
   "toolCategory.shell_ops": "Shell",
   "toolCategory.system": "System",
 

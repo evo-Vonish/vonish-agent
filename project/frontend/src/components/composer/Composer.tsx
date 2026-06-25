@@ -9,6 +9,7 @@ import { ComposerContextBar } from './ComposerContextBar';
 import { ConfigPanel } from './ConfigPanel';
 import { InteractionBar } from './InteractionBar';
 import { SessionOptionsRow } from './SessionOptionsRow';
+import { WorkflowStatusBar } from './WorkflowStatusBar';
 import { useReferenceStore } from '@/stores/referenceStore';
 
 interface ComposerProps {
@@ -149,6 +150,8 @@ export function Composer({ className }: ComposerProps) {
         <div className="mb-2 flex items-center gap-1">
           <SessionOptionsRow />
         </div>
+
+        <WorkflowStatusBar />
 
         {pendingInteraction && <InteractionBar />}
 

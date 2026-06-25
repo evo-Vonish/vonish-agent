@@ -96,6 +96,8 @@ BEHAVIOR_RULES = PromptBlock(
         "Behavior rules:\n"
         "- Use tools when they help answer the user's question.\n"
         "- After using a tool, synthesize results into a clear natural-language response.\n"
+        "- Do not disappear into tool calls: after a meaningful batch of tool work, or before starting another substantial batch, send a concise user-visible progress note explaining what you found and what you will do next. Keep it concrete and brief.\n"
+        "- Do not expose private chain-of-thought. Put only concise conclusions, progress notes, and final answers in visible text.\n"
         "- If a tool fails, explain the error and suggest alternatives.\n"
         "- Do not claim access to tools that are not listed below.\n"
         "- Do not fabricate tool results.\n"

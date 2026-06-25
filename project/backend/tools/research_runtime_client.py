@@ -107,6 +107,15 @@ class ResearchResultStore:
 
 _result_store = ResearchResultStore()
 _runtime_process: asyncio.subprocess.Process | None = None
+_start_lock: asyncio.Lock | None = None
+
+
+def _get_start_lock() -> asyncio.Lock:
+    """Single-flight lock so concurrent tool calls don't each spawn the runtime."""
+    global _start_lock
+    if _start_lock is None:
+        _start_lock = asyncio.Lock()
+    return _start_lock
 
 
 def _runtime_path() -> Path:
@@ -300,6 +309,60 @@ class HollowSearchCoreClient:
             "stats": data.get("stats", {}),
         }
 
+    async def fetch_pages(self, urls: list[str], preset: str = "balanced", max_chars: int = 8_000) -> dict[str, Any]:
+        """Fetch + extract MULTIPLE URLs in one concurrent batch crawl (powers web_fetch)."""
+        await self.ensure_ready()
+        clean_urls = [u.strip() for u in (urls or []) if isinstance(u, str) and u.strip()][:12]
+        if not clean_urls:
+            return {"success": False, "error": "No URLs provided", "pages": []}
+        preset = preset if preset in ("fast", "balanced", "deep", "ultra") else "balanced"
+        data = await self._request(
+            "POST", "/api/fetch",
+            json_data={
+                "urls": clean_urls,
+                "preset": preset,
+                "maxCharsPerPage": max(500, min(int(max_chars), 100_000)),
+                "purify": True,
+            },
+        )
+        out_pages: list[dict[str, Any]] = []
+        ok = 0
+        for page in data.get("pages", []):
+            url = page.get("url", "")
+            text = page.get("text") or page.get("markdown") or ""
+            if page.get("status") == "success" and text.strip():
+                ok += 1
+                stored = _result_store.put(
+                    url=url, title=page.get("title") or "", content=text,
+                    metadata={"status": "success", "char_count": page.get("charCount", len(text))})
+                out_pages.append({
+                    "url": url, "title": page.get("title", ""), "status": "success",
+                    "summary": stored["summary"], "content_ref": stored["content_ref"],
+                    "tool_result_id": stored["content_ref"], "content_hash": stored["content_hash"],
+                    "duplicate": stored["duplicate"], "char_count": page.get("charCount", len(text)),
+                })
+            else:
+                out_pages.append({
+                    "url": url, "title": page.get("title", ""),
+                    "status": page.get("status", "failed"),
+                    "error": self._normalize_fetch_error(page.get("error"), page.get("status"), url),
+                    "error_code": self._fetch_error_code(page.get("error"), page.get("status")),
+                    "char_count": page.get("charCount", 0),
+                })
+        return {
+            "success": ok > 0,
+            "requested": len(clean_urls),
+            "succeeded": ok,
+            "failed": len(out_pages) - ok,
+            "pages": out_pages,
+            "stats": data.get("stats", {}),
+            "guidance": (
+                "Use the succeeded pages (summary/content_ref). Per-page failures are normal web "
+                "noise — switch source rather than retrying the same URL."
+                if ok < len(clean_urls) else ""
+            ),
+        }
+
     @staticmethod
     def _fetch_error_code(error: Any, status: Any) -> str:
         text = str(error or "").lower()
@@ -478,31 +541,39 @@ class HollowSearchCoreClient:
 
 async def start_hollow_search_core() -> None:
     global _runtime_process
-    if _runtime_process and _runtime_process.returncode is None:
-        return
+    # single-flight: concurrent tool calls must not each spawn a node process
+    async with _get_start_lock():
+        if _runtime_process and _runtime_process.returncode is None:
+            return
 
-    runtime_dir = _runtime_path()
-    entry = runtime_dir / "dist" / "index.js"
-    if not entry.exists():
-        raise ResearchRuntimeError(
-            "RESEARCH_RUNTIME_NOT_BUILT",
-            f"hollow-search-core build output not found: {entry}",
-            retryable=False,
+        runtime_dir = _runtime_path()
+        entry = runtime_dir / "dist" / "index.js"
+        if not entry.exists():
+            raise ResearchRuntimeError(
+                "RESEARCH_RUNTIME_NOT_BUILT",
+                f"hollow-search-core build output not found: {entry}. Run `npm install && npm run build` in tool_runtimes/hollow_search_core.",
+                retryable=False,
+            )
+
+        parsed = urlparse(settings.hollow_search_core_url)
+        env = dict(os.environ)
+        if parsed.port:
+            env["PORT"] = str(parsed.port)
+        # Log node output instead of swallowing it (was DEVNULL → undiagnosable).
+        try:
+            out_log = open(runtime_dir / "runtime.out.log", "a", buffering=1)
+            err_log = open(runtime_dir / "runtime.err.log", "a", buffering=1)
+        except Exception:
+            out_log = err_log = asyncio.subprocess.DEVNULL
+        logger.info(f"Starting hollow-search-core from {entry}")
+        _runtime_process = await asyncio.create_subprocess_exec(
+            "node",
+            str(entry),
+            cwd=str(runtime_dir),
+            env=env,
+            stdout=out_log,
+            stderr=err_log,
         )
-
-    parsed = urlparse(settings.hollow_search_core_url)
-    env = dict(os.environ)
-    if parsed.port:
-        env["PORT"] = str(parsed.port)
-    logger.info(f"Starting hollow-search-core from {entry}")
-    _runtime_process = await asyncio.create_subprocess_exec(
-        "node",
-        str(entry),
-        cwd=str(runtime_dir),
-        env=env,
-        stdout=asyncio.subprocess.DEVNULL,
-        stderr=asyncio.subprocess.DEVNULL,
-    )
 
 
 async def shutdown_hollow_search_core() -> None:

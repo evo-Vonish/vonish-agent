@@ -323,6 +323,152 @@
     min-width: 0;
   }
 
+  .message-user-dock {
+    animation: user-bubble-dock 560ms cubic-bezier(0.16, 1, 0.3, 1) both;
+    transform-origin: 80% 100%;
+  }
+
+  .workflow-status-shell {
+    display: flex;
+    justify-content: center;
+    margin: 0 0 0.5rem;
+    pointer-events: none;
+  }
+
+  .workflow-status-bar {
+    position: relative;
+    display: inline-flex;
+    max-width: min(100%, 720px);
+    min-width: min(360px, 100%);
+    align-items: center;
+    gap: 0.5rem;
+    overflow: hidden;
+    border-radius: 9999px;
+    border: 1px solid rgba(143, 246, 210, 0.16);
+    background:
+      linear-gradient(120deg, rgba(143, 246, 210, 0.08), rgba(198, 106, 56, 0.08), rgba(231, 225, 208, 0.035)),
+      rgba(17, 17, 15, 0.78);
+    padding: 0.42rem 0.7rem;
+    color: var(--v-text-muted);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.045);
+    backdrop-filter: blur(18px);
+  }
+
+  .workflow-status-bar::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(100deg, transparent 0%, rgba(143, 246, 210, 0.14) 40%, rgba(198, 106, 56, 0.12) 58%, transparent 100%);
+    opacity: 0.8;
+    transform: translateX(-72%);
+    animation: workflow-status-sheen 2.8s cubic-bezier(0.2, 0, 0.1, 1) infinite;
+  }
+
+  .workflow-status-mark,
+  .workflow-status-copy,
+  .workflow-status-meta,
+  .workflow-status-track {
+    position: relative;
+    z-index: 1;
+  }
+
+  .workflow-status-mark {
+    display: inline-flex;
+    height: 1.35rem;
+    width: 1.35rem;
+    align-items: center;
+    justify-content: center;
+    border-radius: 9999px;
+    color: var(--v-accent);
+    text-shadow: 0 0 14px var(--v-accent-32);
+  }
+
+  .workflow-status-copy {
+    min-width: 0;
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0;
+    color: var(--v-text);
+  }
+
+  .workflow-status-meta {
+    flex-shrink: 0;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--v-text-faint);
+  }
+
+  .workflow-status-track {
+    height: 2px;
+    width: clamp(48px, 11vw, 110px);
+    overflow: hidden;
+    border-radius: 9999px;
+    background: rgba(255, 255, 255, 0.08);
+  }
+
+  .workflow-status-track span {
+    display: block;
+    height: 100%;
+    width: 46%;
+    border-radius: inherit;
+    background: linear-gradient(90deg, transparent, var(--v-accent), #e0a072, transparent);
+    animation: workflow-status-track 1.15s cubic-bezier(0.2, 0, 0.1, 1) infinite;
+  }
+
+  .workflow-status-track.is-tool span {
+    background: linear-gradient(90deg, transparent, #86efac, var(--v-accent), transparent);
+  }
+
+  .workflow-browser-pill {
+    position: relative;
+    z-index: 1;
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 0.25rem;
+    border-radius: 9999px;
+    border: 1px solid rgba(143, 246, 210, 0.2);
+    background: rgba(143, 246, 210, 0.08);
+    padding: 0.18rem 0.45rem;
+    font-size: 10px;
+    font-weight: 700;
+    color: var(--v-accent);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  }
+
+  .workflow-browser-stop {
+    position: relative;
+    z-index: 1;
+    display: inline-flex;
+    flex-shrink: 0;
+    pointer-events: auto;
+    align-items: center;
+    gap: 0.25rem;
+    border-radius: 9999px;
+    border: 1px solid rgba(184, 90, 80, 0.28);
+    background: rgba(184, 90, 80, 0.12);
+    padding: 0.2rem 0.52rem;
+    font-size: 10px;
+    font-weight: 700;
+    color: #f2b4ad;
+    transition: border-color 120ms ease, background 120ms ease, color 120ms ease;
+  }
+
+  .workflow-browser-stop:hover:not(:disabled) {
+    border-color: rgba(184, 90, 80, 0.54);
+    background: rgba(184, 90, 80, 0.2);
+    color: #ffd2cc;
+  }
+
+  .workflow-browser-stop:disabled {
+    cursor: wait;
+    opacity: 0.65;
+  }
+
   .message-stream-shell p,
   .message-stream-shell li,
   .message-stream-shell pre,
@@ -587,6 +733,42 @@
     }
   }
 
+  @keyframes user-bubble-dock {
+    0% {
+      opacity: 0;
+      filter: blur(3px);
+      transform: translate3d(0, 64px, 0) scale(0.985);
+    }
+    52% {
+      opacity: 1;
+      filter: blur(0.5px);
+      transform: translate3d(0, 10px, 0) scale(1);
+    }
+    100% {
+      opacity: 1;
+      filter: blur(0);
+      transform: translate3d(0, 0, 0) scale(1);
+    }
+  }
+
+  @keyframes workflow-status-sheen {
+    from {
+      transform: translateX(-72%);
+    }
+    to {
+      transform: translateX(72%);
+    }
+  }
+
+  @keyframes workflow-status-track {
+    from {
+      transform: translateX(-110%);
+    }
+    to {
+      transform: translateX(230%);
+    }
+  }
+
   @keyframes title-breathing {
     0% {
       opacity: 0.58;
@@ -611,12 +793,32 @@
     }
   }
 
+  .thinking-caret {
+    display: inline-block;
+    margin-left: 1px;
+    opacity: 0.6;
+    animation: thinking-caret-blink 1s steps(1) infinite;
+  }
+
+  @keyframes thinking-caret-blink {
+    0%,
+    100% {
+      opacity: 0.12;
+    }
+    50% {
+      opacity: 0.75;
+    }
+  }
+
   @media (prefers-reduced-motion: reduce) {
     .execution-title[data-motion='running'],
     .execution-title[data-motion='completed-flash']::after,
     .codex-panel-reveal,
     .codex-subtle-pop,
-    .smooth-streaming-text {
+    .smooth-streaming-text,
+    .message-user-dock,
+    .workflow-status-bar::before,
+    .workflow-status-track span {
       animation: none;
     }
 

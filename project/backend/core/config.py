@@ -88,6 +88,14 @@ class Settings(BaseSettings):
         default=60 * 24 * 7,  # 7 days
         alias="ACCESS_TOKEN_EXPIRE_MINUTES",
     )
+    auth_required: bool = Field(default=False, alias="AUTH_REQUIRED")
+    auth_users_json: str = Field(default="", alias="AUTH_USERS_JSON")
+    auth_admin_username: str = Field(default="", alias="AUTH_ADMIN_USERNAME")
+    auth_admin_password: str = Field(default="", alias="AUTH_ADMIN_PASSWORD")
+    auth_admin_email: str = Field(default="", alias="AUTH_ADMIN_EMAIL")
+    auth_token_algorithm: str = Field(default="HS256", alias="AUTH_TOKEN_ALGORITHM")
+    cloud_workspace_isolation: bool = Field(default=False, alias="CLOUD_WORKSPACE_ISOLATION")
+    allow_cloud_full_access: bool = Field(default=False, alias="ALLOW_CLOUD_FULL_ACCESS")
 
     # Server
     host: str = Field(default="127.0.0.1", alias="HOST")
@@ -114,6 +122,36 @@ class Settings(BaseSettings):
     hollow_search_core_path: str = Field(
         default=str(BACKEND_DIR / "tool_runtimes" / "hollow_search_core"),
         alias="HOLLOW_SEARCH_CORE_PATH",
+    )
+
+    # Browser automation runtime
+    browser_runtime_enabled: bool = Field(
+        default=True,
+        alias="BROWSER_RUNTIME_ENABLED",
+    )
+    browser_runtime_url: str = Field(
+        default="http://127.0.0.1:18482",
+        alias="BROWSER_RUNTIME_URL",
+    )
+    browser_runtime_timeout: float = Field(
+        default=120.0,
+        alias="BROWSER_RUNTIME_TIMEOUT",
+    )
+    browser_runtime_auto_start: bool = Field(
+        default=True,
+        alias="BROWSER_RUNTIME_AUTO_START",
+    )
+    browser_runtime_path: str = Field(
+        default=str(BACKEND_DIR / "tool_runtimes" / "browser_runtime"),
+        alias="BROWSER_RUNTIME_PATH",
+    )
+    browser_runtime_headless: bool = Field(
+        default=True,
+        alias="BROWSER_RUNTIME_HEADLESS",
+    )
+    browser_runtime_executable_path: str = Field(
+        default="",
+        alias="BROWSER_EXECUTABLE_PATH",
     )
 
     @property
@@ -174,6 +212,16 @@ MODEL_CONFIGS: dict[str, ModelConfig] = {
         context_window=256_000,
         max_output_tokens=8192,
         supports_vision=False,
+        supports_json_mode=True,
+        supports_thinking=True,
+        supports_context_cache=True,
+        default_thinking_effort="high",
+    ),
+    "kimi-k2-7": ModelConfig(
+        provider="kimi",
+        context_window=256_000,
+        max_output_tokens=8192,
+        supports_vision=True,
         supports_json_mode=True,
         supports_thinking=True,
         supports_context_cache=True,

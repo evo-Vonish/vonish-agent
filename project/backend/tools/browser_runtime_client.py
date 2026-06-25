@@ -1,0 +1,327 @@
+"""Client and lifecycle helpers for the local browser automation runtime."""
+
+from __future__ import annotations
+
+import asyncio
+import os
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlparse
+
+import httpx
+
+from core.config import settings
+from core.logging import get_logger
+
+logger = get_logger(__name__)
+
+_runtime_process: asyncio.subprocess.Process | None = None
+
+
+class BrowserRuntimeError(RuntimeError):
+    """Structured Browser Runtime failure."""
+
+    def __init__(
+        self,
+        code: str,
+        message: str,
+        *,
+        retryable: bool = True,
+        detail: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.code = code
+        self.message = message
+        self.retryable = retryable
+        self.detail = detail or {}
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "success": False,
+            "code": self.code,
+            "message": self.message,
+            "source": "browser_runtime",
+            "retryable": self.retryable,
+            "detail": self.detail,
+        }
+
+
+def _runtime_path() -> Path:
+    return Path(settings.browser_runtime_path).resolve()
+
+
+def _runtime_env(runtime_dir: Path) -> dict[str, str]:
+    parsed = urlparse(settings.browser_runtime_url)
+    env = dict(os.environ)
+    if parsed.hostname:
+        env["BROWSER_RUNTIME_HOST"] = parsed.hostname
+    if parsed.port:
+        env["BROWSER_RUNTIME_PORT"] = str(parsed.port)
+    env["HEADLESS"] = "true" if settings.browser_runtime_headless else "false"
+    env.setdefault("SCREENSHOT_DIR", str(runtime_dir / "screenshots"))
+    env.setdefault("TRACE_DIR", str(runtime_dir / "traces"))
+    env.setdefault("DOWNLOADS_DIR", str(runtime_dir / "downloads"))
+    if settings.browser_runtime_executable_path:
+        env["BROWSER_EXECUTABLE_PATH"] = settings.browser_runtime_executable_path
+    return env
+
+
+class BrowserRuntimeClient:
+    """Async HTTP client for the local Playwright Browser Runtime."""
+
+    def __init__(self, base_url: str | None = None, timeout: float | None = None) -> None:
+        self.base_url = (base_url or settings.browser_runtime_url).rstrip("/")
+        self.timeout = float(timeout or settings.browser_runtime_timeout)
+
+    async def ensure_ready(self) -> dict[str, Any]:
+        if not settings.browser_runtime_enabled:
+            raise BrowserRuntimeError("BROWSER_RUNTIME_DISABLED", "browser_runtime is disabled.", retryable=False)
+
+        try:
+            health = await self.health()
+            if health.get("ok") is not True or health.get("runtime") != "browser_runtime":
+                raise BrowserRuntimeError(
+                    "BROWSER_RUNTIME_PORT_CONFLICT",
+                    f"{self.base_url} is responding, but it is not browser_runtime.",
+                    retryable=False,
+                    detail={"health": health},
+                )
+            return health
+        except BrowserRuntimeError as first_error:
+            if not settings.browser_runtime_auto_start:
+                raise first_error
+            await start_browser_runtime()
+            deadline = asyncio.get_running_loop().time() + 20
+            last_error = first_error
+            while asyncio.get_running_loop().time() < deadline:
+                await asyncio.sleep(0.5)
+                try:
+                    health = await self.health()
+                    if health.get("ok") is True and health.get("runtime") == "browser_runtime":
+                        return health
+                except BrowserRuntimeError as error:
+                    last_error = error
+            raise BrowserRuntimeError(
+                "BROWSER_RUNTIME_START_FAILED",
+                f"browser_runtime did not become healthy: {last_error.message}",
+                detail=last_error.detail,
+            ) from last_error
+
+    async def health(self) -> dict[str, Any]:
+        return await self._request("GET", "/health", timeout=8)
+
+    async def open(
+        self,
+        url: str,
+        *,
+        session_id: str | None = None,
+        headless: bool | None = None,
+        viewport_width: int = 1280,
+        viewport_height: int = 720,
+        locale: str | None = None,
+        timezone: str | None = None,
+    ) -> dict[str, Any]:
+        await self.ensure_ready()
+        payload: dict[str, Any] = {
+            "url": url,
+            "headless": settings.browser_runtime_headless if headless is None else headless,
+            "viewport_width": viewport_width,
+            "viewport_height": viewport_height,
+        }
+        if session_id:
+            payload["session_id"] = session_id
+        if locale:
+            payload["locale"] = locale
+        if timezone:
+            payload["timezone"] = timezone
+        return await self._request("POST", "/api/browser/open", json_data=payload)
+
+    async def snapshot(
+        self,
+        session_id: str,
+        *,
+        page_id: str | None = None,
+        include_a11y: bool = True,
+        include_screenshot: bool = True,
+        include_som: bool = True,
+        compression: str = "medium",
+        force_rescreenshot: bool = False,
+    ) -> dict[str, Any]:
+        await self.ensure_ready()
+        payload: dict[str, Any] = {
+            "session_id": session_id,
+            "include_a11y": include_a11y,
+            "include_screenshot": include_screenshot,
+            "include_som": include_som,
+            "compression": compression,
+            "force_rescreenshot": force_rescreenshot,
+        }
+        if page_id:
+            payload["page_id"] = page_id
+        return await self._request("POST", "/api/browser/snapshot", json_data=payload)
+
+    async def action(
+        self,
+        session_id: str,
+        action: dict[str, Any],
+        *,
+        page_id: str | None = None,
+        observe_after: bool = True,
+        approval_token: str | None = None,
+    ) -> dict[str, Any]:
+        await self.ensure_ready()
+        payload: dict[str, Any] = {
+            "session_id": session_id,
+            "action": action,
+            "observe_after": observe_after,
+        }
+        if page_id:
+            payload["page_id"] = page_id
+        if approval_token:
+            payload["approval_token"] = approval_token
+        return await self._request("POST", "/api/browser/action", json_data=payload)
+
+    async def close(self, session_id: str) -> dict[str, Any]:
+        await self.ensure_ready()
+        return await self._request("POST", "/api/browser/close", json_data={"session_id": session_id})
+
+    async def sessions(self) -> dict[str, Any]:
+        await self.ensure_ready()
+        return await self._request("GET", "/api/browser/sessions")
+
+    async def status(self) -> dict[str, Any]:
+        """Probe the runtime without auto-starting it."""
+        sessions = await self._request("GET", "/api/browser/sessions", timeout=2)
+        return {
+            "ok": True,
+            "runtime": "browser_runtime",
+            "health": {},
+            "sessions": sessions.get("sessions", []),
+            "total": int(sessions.get("total") or len(sessions.get("sessions", []))),
+        }
+
+    async def close_all_sessions(self) -> dict[str, Any]:
+        """Close every active browser session known by the runtime."""
+        await self.ensure_ready()
+        listing = await self._request("GET", "/api/browser/sessions")
+        sessions = listing.get("sessions", [])
+        closed: list[str] = []
+        failed: list[dict[str, Any]] = []
+        for session in sessions:
+            session_id = str(session.get("session_id") or session.get("sessionId") or "")
+            if not session_id:
+                continue
+            try:
+                await self.close(session_id)
+                closed.append(session_id)
+            except BrowserRuntimeError as error:
+                failed.append({"session_id": session_id, "error": error.to_dict()})
+        return {
+            "success": not failed,
+            "closed": closed,
+            "failed": failed,
+            "total": len(sessions),
+        }
+
+    async def _request(
+        self,
+        method: str,
+        path: str,
+        *,
+        json_data: dict[str, Any] | None = None,
+        timeout: float | None = None,
+    ) -> dict[str, Any]:
+        url = f"{self.base_url}{path}"
+        try:
+            async with httpx.AsyncClient(timeout=timeout or self.timeout, trust_env=False) as client:
+                response = await client.request(method, url, json=json_data)
+        except httpx.TimeoutException as exc:
+            raise BrowserRuntimeError("BROWSER_RUNTIME_TIMEOUT", f"{method} {url} timed out", detail={"url": url}) from exc
+        except httpx.ConnectError as exc:
+            raise BrowserRuntimeError(
+                "BROWSER_RUNTIME_UNAVAILABLE",
+                f"Cannot connect to browser_runtime at {self.base_url}",
+                detail={"url": self.base_url},
+            ) from exc
+        except httpx.HTTPError as exc:
+            raise BrowserRuntimeError("BROWSER_RUNTIME_HTTP_ERROR", str(exc), detail={"url": url}) from exc
+
+        try:
+            data = response.json()
+        except ValueError as exc:
+            raise BrowserRuntimeError(
+                f"BROWSER_RUNTIME_HTTP_{response.status_code}",
+                f"browser_runtime returned non-JSON HTTP {response.status_code}",
+                detail={"body": response.text[:1000]},
+            ) from exc
+
+        if response.status_code >= 400 or data.get("success") is False or data.get("ok") is False:
+            message = data.get("error_message") or data.get("message") or data.get("error") or response.reason_phrase
+            code = data.get("error_code") or data.get("code") or f"BROWSER_RUNTIME_HTTP_{response.status_code}"
+            raise BrowserRuntimeError(
+                str(code),
+                str(message),
+                retryable=response.status_code >= 500,
+                detail={"status": response.status_code, "response": data},
+            )
+        return data
+
+
+async def start_browser_runtime() -> None:
+    global _runtime_process
+    if _runtime_process and _runtime_process.returncode is None:
+        return
+
+    runtime_dir = _runtime_path()
+    entry = runtime_dir / "dist" / "index.js"
+    if not entry.exists():
+        raise BrowserRuntimeError(
+            "BROWSER_RUNTIME_NOT_BUILT",
+            f"browser_runtime build output not found: {entry}",
+            retryable=False,
+        )
+
+    for folder in ("screenshots", "traces", "downloads"):
+        (runtime_dir / folder).mkdir(parents=True, exist_ok=True)
+
+    # 子进程输出落盘而非吞掉（原 DEVNULL → auto-start 模式无运行时日志可排障）。
+    try:
+        out_log = open(runtime_dir / "browser-runtime.out.log", "a", buffering=1)
+        err_log = open(runtime_dir / "browser-runtime.err.log", "a", buffering=1)
+    except Exception:
+        out_log = err_log = asyncio.subprocess.DEVNULL
+
+    logger.info(f"Starting browser_runtime from {entry}")
+    _runtime_process = await asyncio.create_subprocess_exec(
+        "node",
+        str(entry),
+        cwd=str(runtime_dir),
+        env=_runtime_env(runtime_dir),
+        stdout=out_log,
+        stderr=err_log,
+    )
+
+
+async def shutdown_browser_runtime() -> None:
+    global _runtime_process
+    proc = _runtime_process
+    if not proc or proc.returncode is not None:
+        _runtime_process = None
+        return
+    # The process may already have exited between checks; ProcessLookupError on
+    # terminate()/kill() must not bubble up as an uncaught exception on the stop path.
+    try:
+        proc.terminate()
+    except ProcessLookupError:
+        _runtime_process = None
+        return
+    try:
+        await asyncio.wait_for(proc.wait(), timeout=5)
+    except asyncio.TimeoutError:
+        try:
+            proc.kill()
+            await proc.wait()
+        except ProcessLookupError:
+            pass
+    finally:
+        _runtime_process = None

@@ -406,6 +406,18 @@ def _register_builtins(reg: ModelCapabilityRegistry) -> None:
         # Kimi / Moonshot
         ModelCapability(
             provider="kimi",
+            model_id="kimi-k2-7",
+            context_window=256_000,
+            max_output_tokens=8192,
+            supports_tool_call=True,
+            supports_vision=True,
+            supports_json_mode=True,
+            supports_thinking=True,
+            supports_prefix_cache=True,
+            supports_context_cache=True,
+        ),
+        ModelCapability(
+            provider="kimi",
             model_id="kimi-k2-6",
             context_window=256_000,
             max_output_tokens=8192,

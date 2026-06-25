@@ -14,7 +14,11 @@ const CATEGORIES: { value: ToolCategoryType; label: string }[] = [
   { value: 'file_ops', label: 'File Operations' },
   { value: 'workspace', label: 'Workspace' },
   { value: 'web_search', label: 'Web Search' },
+  { value: 'web_ops', label: 'Web' },
   { value: 'research', label: 'Research' },
+  { value: 'browser', label: 'Browser Runtime' },
+  { value: 'python_ops', label: 'Python' },
+  { value: 'shell_ops', label: 'Shell' },
   { value: 'system', label: 'System' },
 ];
 

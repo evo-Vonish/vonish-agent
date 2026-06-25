@@ -10,6 +10,7 @@ import {
   Copy,
   Check,
   Zap,
+  MousePointerClick,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { ToolDefinition, ApprovalLevel } from '@/types/tools';
@@ -25,6 +26,7 @@ const CATEGORY_ICON_MAP: Record<string, React.ComponentType<any>> = {
   web_search: Globe,
   web_ops: Globe,
   research: Globe,
+  browser: MousePointerClick,
   shell_ops: Terminal,
   system: Terminal,
 };

@@ -576,7 +576,7 @@ export function ExecutionSegmentCard({ segment }: ExecutionSegmentCardProps) {
     [segment.steps],
   );
   const visibleSteps = useMemo(
-    () => segment.steps.filter((step) => !isNoisyResearchFailure(step)),
+    () => segment.steps.filter((step) => stepKind(step) !== 'thinking' && !isNoisyResearchFailure(step)),
     [segment.steps],
   );
 

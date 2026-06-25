@@ -125,6 +125,41 @@ class ToolPromptRegistry:
                 "Check Research Core service and pipeline health before diagnosing web research failures. The status includes service_alive, search_ok, fetch_ok, extract_ok, and result_store_ok.\n"
             ),
         },
+        "browser_status": {
+            "intro": (
+                "## Tool: browser_status\n"
+                "Check the local Browser Runtime before interactive browser automation or when browser actions fail.\n"
+                "Use browser tools only when a rendered page, DOM snapshot, clicking, typing, scrolling, screenshot, download, or visual verification is required. For ordinary source lookup, prefer research_search/research_fetch.\n"
+            ),
+        },
+        "browser_open": {
+            "intro": (
+                "## Tool: browser_open\n"
+                "Open a URL in the local Browser Runtime and create a browser session. Save session_id/page_id from the result.\n"
+                "After opening, call browser_snapshot to inspect available elements before choosing actions.\n"
+            ),
+        },
+        "browser_snapshot": {
+            "intro": (
+                "## Tool: browser_snapshot\n"
+                "Capture a compact snapshot of the current browser page: title, URL, viewport, interactive elements, accessibility data, screenshot references, and change state.\n"
+                "Use element ids from the snapshot when calling browser_action. Do not infer selectors from memory if a fresh snapshot is needed.\n"
+            ),
+        },
+        "browser_action": {
+            "intro": (
+                "## Tool: browser_action\n"
+                "Execute one action in an existing browser session. Common actions include click, input, press_key, scroll, wait, screenshot, drag, long_press, and swipe.\n"
+                "Prefer snapshot element ids as targets. Set observe_after=true for actions that may change the page so the next state is returned.\n"
+                "Treat action failures as normal browser-state feedback: snapshot again, choose a safer target, or explain the limitation.\n"
+            ),
+        },
+        "browser_close": {
+            "intro": (
+                "## Tool: browser_close\n"
+                "Close a browser session when interactive work is done. This frees runtime resources and persists trace data when available.\n"
+            ),
+        },
         "git_status": {
             "intro": (
                 "## Tool: git_status\n"

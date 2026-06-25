@@ -2,7 +2,7 @@
 
 Provides a unified interface for different LLM providers:
 - DeepSeek (V4-Pro, V4-Flash)
-- Kimi (K2.6, K2.5)
+- Kimi (K2.7, K2.6, K2.5)
 
 Implements abstract ModelAdapter with stream_chat() interface.
 """
@@ -88,6 +88,10 @@ class ToolDefinition(BaseModel):
     name: str
     description: str
     parameters: dict[str, Any]
+
+
+ASSISTANT_TOOL_REASONING_STUB = "I prepared the next tool call."
+ASSISTANT_EMPTY_CONTENT_STUB = "[Historical assistant checkpoint; no visible final text was stored.]"
 
 
 # ---------------------------------------------------------------------------
@@ -285,12 +289,18 @@ class DeepSeekAdapter(ModelAdapter):
 
             if msg.tool_calls:
                 api_msg["tool_calls"] = msg.tool_calls
-            if enable_thinking and msg.role == "assistant" and msg.thinking_content:
+            if msg.role == "assistant" and msg.tool_calls and "content" not in api_msg:
+                # Some thinking-enabled providers reject assistant tool-call
+                # history unless both content and reasoning_content are present.
+                api_msg["content"] = ""
+            if msg.role == "assistant" and msg.tool_calls:
+                api_msg["reasoning_content"] = (
+                    msg.thinking_content or ASSISTANT_TOOL_REASONING_STUB
+                )
+            elif enable_thinking and msg.role == "assistant" and msg.thinking_content:
                 api_msg["reasoning_content"] = msg.thinking_content
-            elif msg.role == "assistant" and msg.tool_calls:
-                api_msg["reasoning_content"] = "Tool calls prepared."
             if msg.role == "assistant" and "content" not in api_msg and not msg.tool_calls:
-                api_msg["content"] = "[Historical assistant checkpoint; no visible final text was stored.]"
+                api_msg["content"] = ASSISTANT_EMPTY_CONTENT_STUB
             if msg.tool_call_id:
                 api_msg["tool_call_id"] = msg.tool_call_id
 
@@ -536,7 +546,7 @@ class DeepSeekAdapter(ModelAdapter):
 
 
 class KimiAdapter(ModelAdapter):
-    """Adapter for Kimi/Moonshot API (K2.6, K2.5).
+    """Adapter for Kimi/Moonshot API (K2.7, K2.6, K2.5).
 
     Features:
     - reasoning_content handling
@@ -546,6 +556,7 @@ class KimiAdapter(ModelAdapter):
     """
 
     MODEL_MAP = {
+        "kimi-k2-7": "kimi-k2.7",
         "kimi-k2-6": "kimi-k2.6",
         "kimi-k2-5": "kimi-k2.5",
     }
@@ -608,12 +619,16 @@ class KimiAdapter(ModelAdapter):
 
             if msg.tool_calls:
                 api_msg["tool_calls"] = msg.tool_calls
-            if enable_thinking and msg.role == "assistant" and msg.thinking_content:
+            if msg.role == "assistant" and msg.tool_calls and "content" not in api_msg:
+                api_msg["content"] = ""
+            if msg.role == "assistant" and msg.tool_calls:
+                api_msg["reasoning_content"] = (
+                    msg.thinking_content or ASSISTANT_TOOL_REASONING_STUB
+                )
+            elif enable_thinking and msg.role == "assistant" and msg.thinking_content:
                 api_msg["reasoning_content"] = msg.thinking_content
-            elif msg.role == "assistant" and msg.tool_calls:
-                api_msg["reasoning_content"] = "Tool calls prepared."
             if msg.role == "assistant" and "content" not in api_msg and not msg.tool_calls:
-                api_msg["content"] = "[Historical assistant checkpoint; no visible final text was stored.]"
+                api_msg["content"] = ASSISTANT_EMPTY_CONTENT_STUB
             if msg.tool_call_id:
                 api_msg["tool_call_id"] = msg.tool_call_id
 
@@ -855,6 +870,7 @@ class ModelAdapterFactory:
     _adapters: dict[str, type[ModelAdapter]] = {
         "deepseek-v4-pro": DeepSeekAdapter,
         "deepseek-v4-flash": DeepSeekAdapter,
+        "kimi-k2-7": KimiAdapter,
         "kimi-k2-6": KimiAdapter,
         "kimi-k2-5": KimiAdapter,
     }

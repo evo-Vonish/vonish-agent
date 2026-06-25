@@ -8,6 +8,7 @@ import {
   ChevronUp,
   Power,
   PowerOff,
+  MousePointerClick,
 } from 'lucide-react';
 import { useShallow } from 'zustand/shallow';
 import { cn } from '@/lib/utils';
@@ -23,6 +24,7 @@ const CATEGORY_ICON_MAP: Record<ToolCategoryType, React.ComponentType<{ classNam
   web_search: Globe,
   web_ops: Globe,
   research: Globe,
+  browser: MousePointerClick,
   shell_ops: Terminal,
   system: Terminal,
 };

@@ -939,7 +939,9 @@ export function Sidebar({ className }: SidebarProps) {
               <button
                 className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-xs text-error/80 transition-colors hover:bg-error/10 hover:text-error"
                 onClick={() => {
-                  if (window.confirm('清空所有项目、会话和工作目录？此操作不可撤销。')) void clearAll();
+                  const token = 'CLEAR_ALL_CONVERSATIONS';
+                  const typed = window.prompt(`清空所有项目、会话和工作目录？此操作不可撤销。\n请输入 ${token} 确认。`);
+                  if (typed === token) void clearAll(token);
                 }}
               >
                 <Trash2 className="h-3.5 w-3.5" />

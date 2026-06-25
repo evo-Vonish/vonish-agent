@@ -29,13 +29,15 @@ _tool_configs: dict[str, bool] = {
     # Shell / Python
     "shell_command": True,
     "ipython": True,
-    # Web
-    "web_fetch": True,
+    # Web (unified: 3 tools backed by hollow-search-core)
     "web_search": True,
-    "research_search": True,
-    "research_fetch": True,
+    "web_fetch": True,
     "deep_research": True,
-    "research_status": True,
+    "browser_status": True,
+    "browser_open": True,
+    "browser_snapshot": True,
+    "browser_action": True,
+    "browser_close": True,
     # Artifact skills
     "list_artifact_skills": True,
     "read_artifact_skill": True,

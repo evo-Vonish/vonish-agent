@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from agent.agent_loop import AgentLoop, AgentLoopConfig
 from core.auth import User, get_current_user
+from core.authz import get_owned_conversation, require_workspace_access
 from core.config import MODEL_CONFIGS
 from core.logging import get_logger
 from core.streaming import SSEStream, sse_event
@@ -144,6 +145,10 @@ async def chat_stream(
 
     agent_loop = get_agent_loop()
     provider = MODEL_CONFIGS.get(request.model).provider if request.model in MODEL_CONFIGS else ""
+    if conversation_id != "test":
+        await get_owned_conversation(db, user, conversation_id)
+    if request.workspace_id:
+        await require_workspace_access(db, user, request.workspace_id)
     api_config = (
         await get_default_api_config(db, user.id, provider)
         if provider in ("deepseek", "kimi")
@@ -198,14 +203,21 @@ async def chat_stream(
         try:
             from services.git_timeline_service import record_turn_start
 
-            await record_turn_start(
-                conversation_id,
-                selected_workspace_id,
-                user_turn_id,
-                message_preview=request.message,
+            # Hard time-bound: this git checkpoint runs BEFORE the streaming response
+            # begins, so if it ever stalls (slow/locked git on Windows) it would hang the
+            # whole turn with zero output. The checkpoint is best-effort — retry/rollback
+            # degrades gracefully without it — so on timeout we skip it and stream anyway.
+            await _asyncio.wait_for(
+                record_turn_start(
+                    conversation_id,
+                    selected_workspace_id,
+                    user_turn_id,
+                    message_preview=request.message,
+                ),
+                timeout=10,
             )
         except Exception as exc:
-            logger.warning(f"Turn start checkpoint failed: {exc}")
+            logger.warning(f"Turn start checkpoint skipped (slow/failed): {exc}")
 
     # Collect assistant response from SSE events
     assistant_parts: list[str] = []
@@ -759,14 +771,19 @@ async def chat_stream(
             try:
                 from services.git_timeline_service import record_turn_end
 
-                await record_turn_end(
-                    conversation_id,
-                    selected_workspace_id,
-                    user_turn_id,
-                    status=turn_final_status,
+                # Time-bound: a stalled end-checkpoint must not keep the SSE stream open
+                # forever (frontend would stay "streaming"). Best-effort, skip on timeout.
+                await _asyncio.wait_for(
+                    record_turn_end(
+                        conversation_id,
+                        selected_workspace_id,
+                        user_turn_id,
+                        status=turn_final_status,
+                    ),
+                    timeout=10,
                 )
             except Exception as exc:
-                logger.warning(f"Turn end checkpoint failed: {exc}")
+                logger.warning(f"Turn end checkpoint skipped (slow/failed): {exc}")
 
     return StreamingResponse(
         event_generator(),
@@ -809,6 +826,7 @@ async def chat_stop(
     Sends a stop signal to the running agent loop.
     """
     agent_loop = get_agent_loop()
+    await get_owned_conversation(db, user, conversation_id)
 
     if not agent_loop.is_running(conversation_id):
         return {"status": "not_running", "conversation_id": conversation_id}
@@ -844,6 +862,7 @@ async def resume_interaction(
 ):
     """Resume an agent run that is waiting for user interaction."""
     agent_loop = get_agent_loop()
+    await get_owned_conversation(db, user, conversation_id)
 
     if not agent_loop.is_waiting(conversation_id):
         return {"status": "not_waiting", "conversation_id": conversation_id}
@@ -889,6 +908,7 @@ async def polish_text(
 
         body: dict[str, Any] = {
             "model": {
+                "kimi-k2-7": "kimi-k2.7",
                 "kimi-k2-6": "kimi-k2.6",
                 "kimi-k2-5": "kimi-k2.5",
             }.get(request.model, request.model),

@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.auth import User, get_current_user
+from core.authz import require_workspace_access
 from core.logging import get_logger
 from db.session import get_db
 from services.upload_service import MAX_CONTEXT_PER_BATCH, get_upload_service
@@ -67,6 +68,7 @@ async def upload_files(
         conversation_id: Target conversation ID.
         files: List of files to upload.
     """
+    await require_workspace_access(db, user, workspace_id or conversation_id)
     service = get_upload_service()
     storage_id = workspace_id or conversation_id
 
@@ -158,6 +160,7 @@ async def get_upload_status(
         conversation_id: Conversation ID.
         file_id: File ID.
     """
+    await require_workspace_access(db, user, conversation_id)
     service = get_upload_service()
     status = await service.get_upload_status(conversation_id, file_id)
 

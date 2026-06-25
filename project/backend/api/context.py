@@ -22,6 +22,7 @@ from context.context_profile import get_profile, list_profiles, update_custom_pr
 from context.model_capability import list_registered_models
 from context.token_budget import calculate_token_budget, check_budget, estimate_tokens
 from core.auth import User, get_current_user
+from core.authz import get_owned_conversation
 from core.logging import get_logger
 from db.session import get_db
 
@@ -113,6 +114,7 @@ async def get_context_preview(
         model_id: Model identifier (e.g. 'deepseek-chat', 'kimi-k2-6').
         profile_name: Context profile name (cheap, balanced, max).
     """
+    await get_owned_conversation(db, user, conversation_id)
     try:
         preview = ContextPreview()
         builder = ContextBuilder()
@@ -169,6 +171,7 @@ async def switch_context_profile(
         conversation_id: Conversation ID.
         request: SwitchProfileRequest with the new profile name.
     """
+    await get_owned_conversation(db, user, conversation_id)
     try:
         profile = get_profile(request.profile)
     except ValueError as e:
@@ -219,6 +222,7 @@ async def rebuild_context(
         model_id: Model identifier.
         profile_name: Context profile name.
     """
+    await get_owned_conversation(db, user, conversation_id)
     logger.info(
         "Rebuilding context",
         extra={
@@ -269,6 +273,7 @@ async def compact_context(
     user: User = Depends(get_current_user),
 ) -> CompactResponse:
     """Compatibility endpoint: automatic and manual compression are disabled."""
+    await get_owned_conversation(db, user, conversation_id)
     logger.info(
         "Ignoring context compaction request because compression is disabled",
         extra={
@@ -408,6 +413,7 @@ async def get_context_usage(
         model_id: Model identifier.
         profile_name: Context profile name.
     """
+    await get_owned_conversation(db, user, conversation_id)
     try:
         from services.context_tracker import get_context_tracker
 

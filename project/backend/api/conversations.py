@@ -2,21 +2,24 @@
 
 from __future__ import annotations
 
+import asyncio
 import html
 import re
+import shutil
 import uuid as uuid_lib
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Body, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from core.auth import User, get_current_user
+from core.authz import get_owned_conversation, user_uuid
 from core.logging import get_logger
 from db.models import Conversation, Message
 from db.session import get_db
@@ -30,8 +33,8 @@ _MOCK_USER_UUID = uuid_lib.UUID("00000000-0000-0000-0000-000000000001")
 
 
 def _user_uuid(user: User) -> UUID:
-    """Convert mock user id to a UUID for DB queries."""
-    return _MOCK_USER_UUID
+    """Convert authenticated user id to a UUID for DB queries."""
+    return user_uuid(user)
 
 
 # ---------------------------------------------------------------------------
@@ -79,6 +82,10 @@ class CreateProjectRequest(BaseModel):
     directory_path: str | None = Field(default=None)
     model: str = Field(default="deepseek-v4-pro")
     first_conversation_title: str = Field(default="新对话")
+
+
+class DeleteAllConversationsRequest(BaseModel):
+    confirmation: str = Field(default="")
 
 
 class ProjectResponse(BaseModel):
@@ -136,6 +143,33 @@ def _project_directory_path(conv: Conversation) -> str:
     return str(meta.get("directory_path") or "")
 
 
+async def _backup_sqlite_database(reason: str) -> str | None:
+    """Create a best-effort SQLite backup before destructive bulk deletes."""
+    from core.config import settings
+
+    url = settings.sync_database_url
+    if not url.startswith("sqlite:///"):
+        return None
+    db_path = Path(url[len("sqlite:///"):])
+    if not db_path.exists() or db_path.name == ":memory:":
+        return None
+
+    backup_dir = db_path.parent / "backups"
+    backup_dir.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    backup_path = backup_dir / f"{db_path.stem}.{reason}.{stamp}{db_path.suffix}"
+
+    def _backup() -> None:
+        import sqlite3
+
+        with sqlite3.connect(str(db_path)) as source, sqlite3.connect(str(backup_path)) as target:
+            source.backup(target)
+
+    await asyncio.to_thread(_backup)
+    logger.info("Created SQLite backup before destructive delete: %s", backup_path)
+    return str(backup_path)
+
+
 # ---------------------------------------------------------------------------
 # Routes
 # ---------------------------------------------------------------------------
@@ -151,10 +185,14 @@ async def create_conversation(
     workspace_id = str(meta.get("workspace_id") or meta.get("project_id") or "")
     workspace_path = f"/workspaces/{user.id}/{uuid_lib.uuid4()}"
     if workspace_id:
-        from services.git_service import ensure_workspace, workspace_root
+        from services.git_service import workspace_root
 
-        await ensure_workspace(workspace_id, init_git=True)
-        workspace_path = str(workspace_root(workspace_id))
+        # ensure_workspace() only ran 2 git subprocess probes and discarded the result
+        # (it never created the dir or init'd git) — slow on Windows on the new-chat hot path.
+        # A cheap mkdir guarantees the workspace dir exists without spawning git.
+        root = workspace_root(workspace_id)
+        root.mkdir(parents=True, exist_ok=True)
+        workspace_path = str(root)
         meta["workspace_id"] = workspace_id
     conv = Conversation(
         user_id=_user_uuid(user),
@@ -368,15 +406,21 @@ async def delete_project(
 
 @router.delete("/conversations-all")
 async def delete_all_conversations(
+    request: DeleteAllConversationsRequest | None = Body(default=None),
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    import asyncio
-    import shutil
     from core.config import settings
+
+    if not request or request.confirmation != "CLEAR_ALL_CONVERSATIONS":
+        raise HTTPException(
+            status_code=400,
+            detail="Refusing to delete all conversations without explicit confirmation.",
+        )
 
     uid = _user_uuid(user)
     rows = (await db.execute(select(Conversation).where(Conversation.user_id == uid))).scalars().all()
+    backup_path = await _backup_sqlite_database("before-clear-conversations")
     base = Path(settings.workspace_root).resolve()
     project_workspace_ids = {
         _project_workspace_id(conv)
@@ -393,7 +437,7 @@ async def delete_all_conversations(
             continue
         if target.exists():
             await asyncio.to_thread(shutil.rmtree, target, ignore_errors=True)
-    return {"status": "deleted", "conversation_count": len(rows)}
+    return {"status": "deleted", "conversation_count": len(rows), "backup_path": backup_path}
 
 
 @router.get("/conversations/{conversation_id}", response_model=ConversationResponse)
@@ -402,10 +446,7 @@ async def get_conversation(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    q = select(Conversation).where(Conversation.id == UUID(conversation_id))
-    conv = (await db.execute(q)).scalar()
-    if not conv:
-        raise HTTPException(status_code=404, detail="Conversation not found")
+    conv = await get_owned_conversation(db, user, conversation_id)
 
     cnt_q = select(func.count(Message.id)).where(Message.conversation_id == conv.id)
     msg_count = (await db.execute(cnt_q)).scalar() or 0
@@ -422,10 +463,7 @@ async def summarize_title(
     from services.llm_summary_service import summarize_conversation_title
 
     conv_id = UUID(conversation_id)
-    q = select(Conversation).where(Conversation.id == conv_id)
-    conv = (await db.execute(q)).scalar()
-    if not conv:
-        raise HTTPException(status_code=404, detail="Conversation not found")
+    conv = await get_owned_conversation(db, user, conversation_id)
 
     msgs_q = (
         select(Message)
@@ -454,10 +492,7 @@ async def delete_conversation(
     user: User = Depends(get_current_user),
 ):
     conv_id = UUID(conversation_id)
-    q = select(Conversation).where(Conversation.id == conv_id)
-    conv = (await db.execute(q)).scalar()
-    if not conv:
-        raise HTTPException(status_code=404, detail="Conversation not found")
+    conv = await get_owned_conversation(db, user, conversation_id)
 
     await db.delete(conv)
     await db.commit()
@@ -476,10 +511,7 @@ async def clear_conversation(
     user: User = Depends(get_current_user),
 ):
     conv_id = UUID(conversation_id)
-    q = select(Conversation).where(Conversation.id == conv_id)
-    conv = (await db.execute(q)).scalar()
-    if not conv:
-        raise HTTPException(status_code=404, detail="Conversation not found")
+    conv = await get_owned_conversation(db, user, conversation_id)
 
     del_q = delete(Message).where(Message.conversation_id == conv_id)
     await db.execute(del_q)
@@ -734,10 +766,7 @@ async def get_conversation_messages(
     user: User = Depends(get_current_user),
 ):
     conv_id = UUID(conversation_id)
-    q = select(Conversation).where(Conversation.id == conv_id)
-    conv = (await db.execute(q)).scalar()
-    if not conv:
-        raise HTTPException(status_code=404, detail="Conversation not found")
+    conv = await get_owned_conversation(db, user, conversation_id)
 
     msgs_q = (
         select(Message)
@@ -1133,10 +1162,7 @@ async def export_conversation(
     user: User = Depends(get_current_user),
 ):
     conv_id = UUID(conversation_id)
-    q = select(Conversation).where(Conversation.id == conv_id)
-    conv = (await db.execute(q)).scalar()
-    if not conv:
-        raise HTTPException(status_code=404, detail="Conversation not found")
+    conv = await get_owned_conversation(db, user, conversation_id)
 
     msgs_q = (
         select(Message)

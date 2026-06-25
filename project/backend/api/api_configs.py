@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.auth import User, get_current_user
 from core.config import settings
-from core.secrets import decrypt_secret, encrypt_secret, mask_secret
+from core.secrets import decrypt_secret, encrypt_secret, mask_secret, needs_secret_migration
 from db.models import ApiProviderConfig
 from db.session import get_db
 
@@ -81,6 +81,19 @@ def to_response(config: ApiProviderConfig) -> ApiConfigResponse:
     )
 
 
+async def migrate_config_secret_if_needed(
+    db: AsyncSession,
+    config: ApiProviderConfig,
+) -> bool:
+    """Rewrite legacy encrypted credentials with the current preferred backend."""
+    if not needs_secret_migration(config.api_key_encrypted):
+        return False
+    api_key = decrypt_secret(config.api_key_encrypted)
+    config.api_key_encrypted = encrypt_secret(api_key)
+    await db.flush()
+    return True
+
+
 async def ensure_single_default(
     db: AsyncSession,
     user_id: str,
@@ -109,6 +122,17 @@ async def list_api_configs(
         .order_by(ApiProviderConfig.provider.asc(), ApiProviderConfig.created_at.desc())
     )
     configs = list((await db.execute(stmt)).scalars().all())
+    migrated = False
+    for config in configs:
+        try:
+            migrated = await migrate_config_secret_if_needed(db, config) or migrated
+        except Exception:
+            await db.rollback()
+            pass
+    if migrated:
+        await db.commit()
+        for config in configs:
+            await db.refresh(config)
     return ApiConfigListResponse(
         configs=[to_response(config) for config in configs],
         total=len(configs),

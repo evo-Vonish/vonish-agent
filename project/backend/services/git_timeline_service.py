@@ -306,10 +306,14 @@ async def rollback_preview(workspace_id: str, turn_id: str) -> dict[str, Any]:
 
 
 async def _turn_state(turn_id: str) -> TurnGitState | None:
+    try:
+        turn_uuid = uuid.UUID(turn_id)
+    except (ValueError, TypeError, AttributeError):
+        return None
     session_maker = get_session_maker()
     async with session_maker() as db:
         return (await db.execute(
-            select(TurnGitState).where(TurnGitState.turn_id == uuid.UUID(turn_id)).order_by(TurnGitState.created_at.desc()).limit(1)
+            select(TurnGitState).where(TurnGitState.turn_id == turn_uuid).order_by(TurnGitState.created_at.desc()).limit(1)
         )).scalar_one_or_none()
 
 
@@ -330,6 +334,14 @@ def _message_payload(message: Message) -> dict[str, Any]:
 
 
 async def rollback_turn_for_replay(conversation_id: str, workspace_id: str, turn_id: str, mode: str) -> dict[str, Any]:
+    # Turns sent in the current session carry a client-generated id (not yet a DB UUID).
+    # uuid.UUID() on those would raise ValueError → HTTP 500; degrade gracefully so the
+    # caller falls back to "resend from chat history" instead of crashing.
+    try:
+        uuid.UUID(turn_id)
+        uuid.UUID(conversation_id)
+    except (ValueError, TypeError, AttributeError):
+        return {"success": False, "error": "Turn not persisted yet (non-UUID id)", "turn_id": turn_id}
     state = await _turn_state(turn_id)
     if not state or not state.before_commit_hash:
         return {"success": False, "error": "No checkpoint for turn", "turn_id": turn_id}

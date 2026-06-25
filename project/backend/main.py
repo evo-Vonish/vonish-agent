@@ -85,6 +85,18 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         logger.warning(f"hollow-search-core startup skipped: {e}")
 
+    try:
+        if settings.browser_runtime_enabled and settings.browser_runtime_auto_start:
+            from tools.browser_runtime_client import BrowserRuntimeClient
+
+            health = await BrowserRuntimeClient().ensure_ready()
+            logger.info(
+                "browser_runtime ready",
+                extra={"version": health.get("version"), "playwright": health.get("playwright")},
+            )
+    except Exception as e:
+        logger.warning(f"browser_runtime startup skipped: {e}")
+
     # Clean up orphaned workspace directories (no corresponding DB conversation)
     try:
         from uuid import UUID
@@ -151,6 +163,13 @@ async def lifespan(app: FastAPI):
         await shutdown_hollow_search_core()
     except Exception as e:
         logger.warning(f"hollow-search-core shutdown error: {e}")
+
+    try:
+        from tools.browser_runtime_client import shutdown_browser_runtime
+
+        await shutdown_browser_runtime()
+    except Exception as e:
+        logger.warning(f"browser_runtime shutdown error: {e}")
 
     try:
         from db.session import close_db
@@ -221,7 +240,11 @@ def _register_routers(app: FastAPI) -> None:
     from api.models import router as models_router
     from api.api_configs import router as api_configs_router
     from api.prompt import router as prompt_router
+    from api.auth import router as auth_router
+    from api.browser_runtime import router as browser_runtime_router
 
+    app.include_router(auth_router)
+    app.include_router(browser_runtime_router)
     app.include_router(chat_router)
     app.include_router(conversations_router)
     app.include_router(workspace_router)

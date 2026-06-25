@@ -716,48 +716,29 @@ def register_default_tools() -> None:
         )
     )
 
-    # Web Search
+    # ── Web / Research (3 unified tools, all backed by hollow-search-core) ──
+    # web_search — multi-engine web search
     registry.register(
         ToolDefinition(
             name="web_search",
             description=(
-                "Search the web and read matching pages. This tool performs URL recall, "
-                "deduplicates results, batch-crawls pages, extracts clean page text, "
-                "scores passages for relevance, and returns selected evidence snippets "
-                "with source URLs."
+                "Search the web across multiple engines (Brave/Google/Bing/DuckDuckGo/Wikipedia) "
+                "with intent routing, dedup, ranking, and clean snippets + source URLs. Use for "
+                "quick lookups and to find pages to read with web_fetch. For a full synthesized "
+                "research pipeline (search + crawl + evidence pack with citations), use deep_research."
             ),
             parameters={
                 "type": "object",
                 "properties": {
-                    "query": {
+                    "query": {"type": "string", "description": "Search query"},
+                    "max_results": {"type": "integer", "description": "Max ranked results", "default": 10},
+                    "mode": {
                         "type": "string",
-                        "description": "Search query",
+                        "enum": ["overview", "scholar", "dev", "live", "media", "deep_dive"],
+                        "description": "Intent mode: overview (default), scholar (papers), dev (code/docs), live (news/recent), media (images/video), deep_dive (thorough).",
+                        "default": "overview",
                     },
-                    "num_results": {
-                        "type": "integer",
-                        "description": "Number of results to return",
-                        "default": 5,
-                    },
-                    "max_time_ms": {
-                        "type": "integer",
-                        "description": "Overall search+crawl budget in milliseconds",
-                        "default": 15000,
-                    },
-                    "max_content_length": {
-                        "type": "integer",
-                        "description": "Maximum total extracted text characters returned",
-                        "default": 8000,
-                    },
-                    "per_url_timeout_ms": {
-                        "type": "integer",
-                        "description": "Per-page crawl timeout in milliseconds",
-                        "default": 3000,
-                    },
-                    "max_per_url": {
-                        "type": "integer",
-                        "description": "Maximum extracted characters per page",
-                        "default": 5000,
-                    },
+                    "language": {"type": "string", "description": "Preferred language", "default": "auto"},
                 },
                 "required": ["query"],
             },
@@ -765,79 +746,49 @@ def register_default_tools() -> None:
         )
     )
 
-    # Research Search
+    # web_fetch — fetch + extract one or more pages (batch, purified)
     registry.register(
         ToolDefinition(
-            name="research_search",
+            name="web_fetch",
             description=(
-                "Search the web through the local Research Core. Performs intent routing, "
-                "multi-engine recall, URL cleanup, ranking, deduplication, and returns "
-                "compact source snippets. Prefer this over deprecated web_search."
+                "Fetch one or more web pages and extract clean, purified main-content text. "
+                "Crawls all URLs concurrently. Use after web_search to read specific results, or "
+                "to read URLs the user gave. Pass several urls at once for batch reading."
             ),
             parameters={
                 "type": "object",
                 "properties": {
-                    "query": {"type": "string", "description": "Research/search query"},
-                    "mode": {
-                        "type": "string",
-                        "enum": ["overview", "scholar", "dev", "live", "media", "deep_dive"],
-                        "description": "Search intent mode. Use overview by default.",
-                        "default": "overview",
+                    "urls": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": "One or more URLs to fetch (preferred — batch crawl).",
                     },
-                    "max_results": {
-                        "type": "integer",
-                        "description": "Maximum ranked results to return",
-                        "default": 20,
-                    },
-                    "language": {"type": "string", "description": "Preferred language", "default": "auto"},
-                },
-                "required": ["query"],
-            },
-            category="research",
-            requires_confirmation=False,
-        )
-    )
-
-    # Research Fetch
-    registry.register(
-        ToolDefinition(
-            name="research_fetch",
-            description=(
-                "Fetch one URL through the local Research Core. Returns a concise summary, "
-                "content_ref, content_hash, duplicate info, and crawl stats instead of "
-                "injecting full page text into the model context."
-            ),
-            parameters={
-                "type": "object",
-                "properties": {
-                    "url": {"type": "string", "description": "URL to fetch"},
-                    "mode": {
+                    "url": {"type": "string", "description": "Convenience: a single URL (use urls for multiple)."},
+                    "preset": {
                         "type": "string",
-                        "enum": ["auto", "fast", "balanced", "deep", "ultra"],
-                        "description": "Fetch/crawl preset",
-                        "default": "auto",
+                        "enum": ["fast", "balanced", "deep", "ultra"],
+                        "description": "Crawl/extract depth. balanced is a good default; deep/ultra render JS-heavy pages.",
+                        "default": "balanced",
                     },
                     "max_chars": {
                         "type": "integer",
-                        "description": "Maximum extracted characters for the runtime to collect",
-                        "default": 20000,
+                        "description": "Max extracted characters per page",
+                        "default": 8000,
                     },
                 },
-                "required": ["url"],
             },
-            category="research",
-            requires_confirmation=False,
+            category="web_ops",
         )
     )
 
-    # Deep Research
+    # deep_research — full pipeline: search → crawl → dedupe → evidence pack
     registry.register(
         ToolDefinition(
             name="deep_research",
             description=(
-                "Run the full Research Core pipeline: search, crawl, deduplicate, build "
-                "evidence pack, and return compact sources/evidence/content_refs for a "
-                "research report. Use for broad or current web research tasks."
+                "Run the full research pipeline: multi-engine search → concurrent crawl → dedupe "
+                "→ evidence pack with citations. Use for broad or current questions that need "
+                "synthesized, sourced evidence (not a single lookup)."
             ),
             parameters={
                 "type": "object",
@@ -849,66 +800,134 @@ def register_default_tools() -> None:
                         "description": "Research intent mode",
                         "default": "deep_dive",
                     },
-                    "max_results": {"type": "integer", "default": 15},
-                    "max_pages": {"type": "integer", "default": 8},
+                    "max_results": {"type": "integer", "default": 12},
+                    "max_pages": {"type": "integer", "default": 6},
                     "build_evidence": {"type": "boolean", "default": True},
                 },
                 "required": ["query"],
             },
-            category="research",
-            requires_confirmation=False,
+            category="web_ops",
         )
     )
 
-    # Research Runtime Status
+    # Browser Runtime
     registry.register(
         ToolDefinition(
-            name="research_status",
-            description="Check whether the local hollow-search-core Research runtime is healthy.",
-            parameters={"type": "object", "properties": {}},
-            category="research",
-            requires_confirmation=False,
-        )
-    )
-
-    # Web Fetch (deep extraction via AGENT ENT Fetch Mini)
-    registry.register(
-        ToolDefinition(
-            name="web_fetch",
+            name="browser_status",
             description=(
-                "Deeply fetch and analyze a web page. Extracts main content (text & markdown), "
-                "frontend source (buttons, forms, interactive elements), and page resources "
-                "(links, images, scripts, stylesheets). Supports static (HTTP) and dynamic "
-                "(Playwright browser) modes. Use this when you need to understand what a "
-                "web page contains beyond just raw text."
+                "Check the local Browser Runtime health and active sessions. Use before "
+                "interactive browser automation or when browser tools fail."
             ),
             parameters={
                 "type": "object",
                 "properties": {
-                    "url": {
-                        "type": "string",
-                        "description": "The URL to fetch (required)",
+                    "include_sessions": {
+                        "type": "boolean",
+                        "description": "Whether to include active browser sessions.",
+                        "default": True,
                     },
-                    "mode": {
-                        "type": "string",
-                        "enum": ["static", "dynamic", "auto"],
-                        "description": "Fetch mode: static (fast HTTP), dynamic (browser render), auto (default)",
-                        "default": "auto",
-                    },
-                    "targets": {
-                        "type": "array",
-                        "items": {"type": "string", "enum": ["main_content", "links", "images", "buttons", "forms", "resources", "frontend_source"]},
-                        "description": "What to extract. Default: [main_content, resources, frontend_source]",
-                    },
-                    "timeout_ms": {
-                        "type": "integer",
-                        "description": "Timeout in milliseconds (default: 20000)",
-                        "default": 20000,
-                    },
+                },
+            },
+            category="browser",
+            requires_confirmation=False,
+        )
+    )
+
+    registry.register(
+        ToolDefinition(
+            name="browser_open",
+            description=(
+                "Open a URL in the local snapshot-driven browser runtime and create a browser session. "
+                "Use this for interactive pages, forms, UI inspection, or actions that need a rendered browser."
+            ),
+            parameters={
+                "type": "object",
+                "properties": {
+                    "url": {"type": "string", "description": "URL to open."},
+                    "session_id": {"type": "string", "description": "Optional stable session id."},
+                    "headless": {"type": "boolean", "description": "Override runtime headless mode."},
+                    "viewport_width": {"type": "integer", "default": 1280},
+                    "viewport_height": {"type": "integer", "default": 720},
+                    "locale": {"type": "string", "description": "Browser locale, e.g. zh-CN."},
+                    "timezone": {"type": "string", "description": "Browser timezone id."},
                 },
                 "required": ["url"],
             },
-            category="web_ops",
+            category="browser",
+            requires_confirmation=False,
+        )
+    )
+
+    registry.register(
+        ToolDefinition(
+            name="browser_snapshot",
+            description=(
+                "Capture a compact browser snapshot for a session: URL, title, viewport, interactive "
+                "elements, accessibility data, screenshot refs, and change information. Use after "
+                "browser_open and after browser_action."
+            ),
+            parameters={
+                "type": "object",
+                "properties": {
+                    "session_id": {"type": "string", "description": "Browser session id."},
+                    "page_id": {"type": "string", "description": "Optional page id."},
+                    "include_a11y": {"type": "boolean", "default": True},
+                    "include_screenshot": {"type": "boolean", "default": True},
+                    "include_som": {"type": "boolean", "default": True},
+                    "compression": {
+                        "type": "string",
+                        "enum": ["none", "low", "medium", "high"],
+                        "default": "medium",
+                    },
+                    "force_rescreenshot": {"type": "boolean", "default": False},
+                },
+                "required": ["session_id"],
+            },
+            category="browser",
+            requires_confirmation=False,
+        )
+    )
+
+    registry.register(
+        ToolDefinition(
+            name="browser_action",
+            description=(
+                "Execute one browser action inside an existing session. The action object is passed "
+                "to the Browser Runtime and may use snapshot element ids. Common action types include "
+                "click, input, press_key, scroll, wait, screenshot, drag, long_press, and swipe."
+            ),
+            parameters={
+                "type": "object",
+                "properties": {
+                    "session_id": {"type": "string", "description": "Browser session id."},
+                    "page_id": {"type": "string", "description": "Optional page id."},
+                    "action": {
+                        "type": "object",
+                        "description": "Browser Runtime action payload, e.g. {\"type\":\"click\",\"target\":{\"element_id\":\"...\"}}.",
+                    },
+                    "observe_after": {"type": "boolean", "default": True},
+                    "approval_token": {"type": "string", "description": "Optional approval token for high-risk actions."},
+                },
+                "required": ["session_id", "action"],
+            },
+            category="browser",
+            requires_confirmation=False,
+        )
+    )
+
+    registry.register(
+        ToolDefinition(
+            name="browser_close",
+            description="Close a Browser Runtime session and persist its trace if available.",
+            parameters={
+                "type": "object",
+                "properties": {
+                    "session_id": {"type": "string", "description": "Browser session id to close."},
+                },
+                "required": ["session_id"],
+            },
+            category="browser",
+            requires_confirmation=False,
         )
     )
 

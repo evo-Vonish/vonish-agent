@@ -1,0 +1,33 @@
+# VonishAgent Browser Runtime — Safety Rules (YAML overlay)
+#
+# 加载策略：
+# - 先加载 SafetyGuard.ts 中硬编码的默认规则作为 fallback
+# - 然后读取本文件，按 id 覆盖默认规则或追加新规则
+# - 文件支持热更新（修改后约 2.3 秒自动重载）
+# - 如果 YAML 解析失败，继续使用硬编码规则（fail-closed）
+#
+# 环境变量：
+#   SAFETY_RULES_PATH=/path/to/custom-rules.yaml
+
+rules:
+  # 覆盖默认支付拦截规则
+  - id: block-payment
+    category: block
+    patterns:
+      urlPattern: "(checkout|payment|paypal|stripe|alipay|wechatpay)"
+    message: "Payment pages are blocked for security"
+
+  # 覆盖默认删除确认规则
+  - id: confirm-delete
+    category: confirm
+    patterns:
+      elementPattern: "(delete|remove|trash|清空|删除|移除)"
+    message: "This action may delete content. Confirm?"
+
+  # 新增自定义规则示例
+  - id: confirm-sensitive-submit
+    category: confirm
+    patterns:
+      urlPattern: "(admin|settings|profile)"
+      actionType: "submit"
+    message: "Submitting a form on a sensitive page. Confirm?"

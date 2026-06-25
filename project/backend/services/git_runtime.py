@@ -147,8 +147,14 @@ class GitRuntimeManager:
         try:
             stdout, stderr = await asyncio.wait_for(process.communicate(), timeout=timeout)
         except asyncio.TimeoutError:
-            process.kill()
-            await process.wait()
+            try:
+                process.kill()
+            except ProcessLookupError:
+                pass
+            try:
+                await process.wait()
+            except ProcessLookupError:
+                pass
             return 124, "", f"git command timed out after {timeout}s"
         return (
             int(process.returncode or 0),

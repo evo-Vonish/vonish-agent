@@ -11,13 +11,13 @@ export const mockModels: Model[] = [
     tags: ['推荐', '编程'],
   },
   {
-    id: 'kimi-k2.6',
-    name: 'Kimi K2.6',
-    provider: 'moonshot',
-    description: 'Moonshot 长上下文模型，支持 200K 上下文',
-    maxTokens: 4096,
+    id: 'kimi-k2-7',
+    name: 'Kimi K2.7',
+    provider: 'kimi',
+    description: 'Moonshot 长上下文 thinking 模型',
+    maxTokens: 8192,
     contextWindow: 256000,
-    tags: ['长文本'],
+    tags: ['长文本', 'thinking'],
   },
 ];
 
@@ -310,7 +310,7 @@ export const mockConversations: Conversation[] = [
   {
     id: 'conv-2',
     title: 'API 性能优化方案',
-    model: 'kimi-k2.6',
+    model: 'kimi-k2-7',
     createdAt: Date.now() - 172800000,
     updatedAt: Date.now() - 169600000,
     messageCount: conv2Messages.length,
@@ -328,7 +328,7 @@ export const mockConversations: Conversation[] = [
   {
     id: 'conv-4',
     title: '数据库迁移计划',
-    model: 'kimi-k2.6',
+    model: 'kimi-k2-7',
     createdAt: Date.now() - 345600000,
     updatedAt: Date.now() - 300000000,
     messageCount: 4,
@@ -346,7 +346,7 @@ export const mockConversations: Conversation[] = [
   {
     id: 'conv-6',
     title: 'Python 异步编程指南',
-    model: 'kimi-k2.6',
+    model: 'kimi-k2-7',
     createdAt: Date.now() - 518400000,
     updatedAt: Date.now() - 500000000,
     messageCount: 9,

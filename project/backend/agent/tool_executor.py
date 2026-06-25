@@ -306,10 +306,12 @@ class ToolExecutor:
             "ipython": self._handle_ipython,
             "web_fetch": self._handle_web_fetch,
             "web_search": self._handle_web_search,
-            "research_search": self._handle_research_search,
-            "research_fetch": self._handle_research_fetch,
             "deep_research": self._handle_deep_research,
-            "research_status": self._handle_research_status,
+            "browser_status": self._handle_browser_status,
+            "browser_open": self._handle_browser_open,
+            "browser_snapshot": self._handle_browser_snapshot,
+            "browser_action": self._handle_browser_action,
+            "browser_close": self._handle_browser_close,
             "open_artifact": self._handle_open_artifact,
             "list_artifact_skills": self._handle_list_artifact_skills,
             "read_artifact_skill": self._handle_read_artifact_skill,
@@ -362,6 +364,8 @@ class ToolExecutor:
 
     @staticmethod
     def _full_access(permission_mode: str = "default", directory_access_mode: str = "locked_workspace") -> bool:
+        if settings.auth_required and not settings.allow_cloud_full_access:
+            return False
         return permission_mode == "full_access" and directory_access_mode == "request_external"
 
     def _workspace_dir(self, conversation_id: str = "", workspace_id: str | None = None) -> Path:
@@ -950,26 +954,25 @@ class ToolExecutor:
 
     async def _handle_web_fetch(
         self,
-        url: str,
-        mode: str = "auto",
-        targets: list[str] | None = None,
-        timeout_ms: int = 20000,
+        urls: list[str] | None = None,
+        url: str = "",
+        preset: str = "balanced",
+        max_chars: int = 8000,
         **_: Any,
     ) -> dict[str, Any]:
-        research_mode = {
-            "static": "fast",
-            "dynamic": "deep",
-            "auto": "auto",
-            "fast": "fast",
-            "balanced": "balanced",
-            "deep": "deep",
-            "ultra": "ultra",
-        }.get(mode, "auto")
-        return await self._handle_research_fetch(
-            url=url,
-            mode=research_mode,
-            max_chars=20000,
-        )
+        """Fetch + extract one or more pages via hollow-search-core (batch crawl)."""
+        from tools.research_runtime_client import HollowSearchCoreClient, ResearchRuntimeError
+
+        url_list = [u for u in (urls or []) if isinstance(u, str) and u.strip()]
+        if url and url.strip():
+            url_list.append(url.strip())
+        if not url_list:
+            return {"success": False, "error": "Provide 'urls' (array) or 'url' (string)."}
+        try:
+            return await HollowSearchCoreClient().fetch_pages(
+                url_list, preset=preset, max_chars=max_chars)
+        except ResearchRuntimeError as error:
+            return {"success": False, "error": error.to_dict(), "urls": url_list}
 
     async def _handle_legacy_web_fetch(
         self,
@@ -1083,18 +1086,19 @@ class ToolExecutor:
     async def _handle_web_search(
         self,
         query: str,
-        num_results: int = 5,
-        max_time_ms: int = 15000,
-        max_content_length: int = 8000,
-        per_url_timeout_ms: int = 3000,
-        max_per_url: int = 5000,
+        max_results: int = 10,
+        mode: str = "overview",
+        language: str = "auto",
         **_: Any,
     ) -> dict[str, Any]:
-        return await self._handle_research_search(
-            query=query,
-            mode="overview",
-            max_results=num_results,
-        )
+        """Multi-engine web search via hollow-search-core."""
+        from tools.research_runtime_client import HollowSearchCoreClient, ResearchRuntimeError
+
+        try:
+            return await HollowSearchCoreClient().search(
+                query=query, mode=mode, max_results=max_results, language=language)
+        except ResearchRuntimeError as error:
+            return {"success": False, "error": error.to_dict(), "query": query}
 
     async def _handle_legacy_web_search(
         self,
@@ -1235,6 +1239,109 @@ class ToolExecutor:
             )
         except ResearchRuntimeError as error:
             return {"success": False, "error": error.to_dict(), "query": query}
+
+    async def _handle_browser_status(
+        self,
+        include_sessions: bool = True,
+        **_: Any,
+    ) -> dict[str, Any]:
+        from tools.browser_runtime_client import BrowserRuntimeClient, BrowserRuntimeError
+
+        try:
+            client = BrowserRuntimeClient()
+            health = await client.ensure_ready()
+            result: dict[str, Any] = {"success": True, "health": health}
+            if include_sessions:
+                result["sessions"] = await client.sessions()
+            return result
+        except BrowserRuntimeError as error:
+            return {"success": False, "error": error.to_dict()}
+
+    async def _handle_browser_open(
+        self,
+        url: str,
+        session_id: str | None = None,
+        headless: bool | None = None,
+        viewport_width: int = 1280,
+        viewport_height: int = 720,
+        locale: str | None = None,
+        timezone: str | None = None,
+        **_: Any,
+    ) -> dict[str, Any]:
+        from tools.browser_runtime_client import BrowserRuntimeClient, BrowserRuntimeError
+
+        try:
+            return await BrowserRuntimeClient().open(
+                url=url,
+                session_id=session_id,
+                headless=headless,
+                viewport_width=viewport_width,
+                viewport_height=viewport_height,
+                locale=locale,
+                timezone=timezone,
+            )
+        except BrowserRuntimeError as error:
+            return {"success": False, "error": error.to_dict(), "url": url}
+
+    async def _handle_browser_snapshot(
+        self,
+        session_id: str,
+        page_id: str | None = None,
+        include_a11y: bool = True,
+        include_screenshot: bool = True,
+        include_som: bool = True,
+        compression: str = "medium",
+        force_rescreenshot: bool = False,
+        **_: Any,
+    ) -> dict[str, Any]:
+        from tools.browser_runtime_client import BrowserRuntimeClient, BrowserRuntimeError
+
+        try:
+            return await BrowserRuntimeClient().snapshot(
+                session_id=session_id,
+                page_id=page_id,
+                include_a11y=include_a11y,
+                include_screenshot=include_screenshot,
+                include_som=include_som,
+                compression=compression,
+                force_rescreenshot=force_rescreenshot,
+            )
+        except BrowserRuntimeError as error:
+            return {"success": False, "error": error.to_dict(), "session_id": session_id}
+
+    async def _handle_browser_action(
+        self,
+        session_id: str,
+        action: dict[str, Any],
+        page_id: str | None = None,
+        observe_after: bool = True,
+        approval_token: str | None = None,
+        **_: Any,
+    ) -> dict[str, Any]:
+        from tools.browser_runtime_client import BrowserRuntimeClient, BrowserRuntimeError
+
+        try:
+            return await BrowserRuntimeClient().action(
+                session_id=session_id,
+                page_id=page_id,
+                action=action,
+                observe_after=observe_after,
+                approval_token=approval_token,
+            )
+        except BrowserRuntimeError as error:
+            return {"success": False, "error": error.to_dict(), "session_id": session_id, "action": action}
+
+    async def _handle_browser_close(
+        self,
+        session_id: str,
+        **_: Any,
+    ) -> dict[str, Any]:
+        from tools.browser_runtime_client import BrowserRuntimeClient, BrowserRuntimeError
+
+        try:
+            return await BrowserRuntimeClient().close(session_id=session_id)
+        except BrowserRuntimeError as error:
+            return {"success": False, "error": error.to_dict(), "session_id": session_id}
 
     # ── File Read (with encoding) ──────────────────────────────────────
 

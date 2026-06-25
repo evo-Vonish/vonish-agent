@@ -1,6 +1,7 @@
+import { useState } from 'react';
 import {
   ArrowUpRight,
-  Bot,
+  Check,
   ChevronRight,
   Copy,
   FileCode2,
@@ -15,10 +16,9 @@ import {
   Presentation,
   RotateCcw,
   Sparkles,
-  User,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { formatBytes } from '@/lib/utils';
+import { formatBytes, copyToClipboard } from '@/lib/utils';
 import type { ArtifactRef, Message, MessageSegment, Reference, UploadedFileMeta } from '@/types';
 import { useI18n } from '@/i18n';
 import { useChatStore } from '@/stores/chatStore';
@@ -26,11 +26,11 @@ import { useWorkbenchStore } from '@/stores/workbenchStore';
 import { useReferenceStore, type NewReference } from '@/stores/referenceStore';
 import { useInlinePromptStore } from '@/stores/inlinePromptStore';
 import { MarkdownRenderer } from './MarkdownRenderer';
-import { ThinkingCard } from './ThinkingCard';
 import { ToolCard } from './ToolCard';
 import { TodoCard } from './TodoCard';
 import { ExecutionSegmentCard } from './ExecutionSegmentCard';
 import { WorkflowErrorCard } from './WorkflowErrorCard';
+import { ThinkingIndicator } from './ThinkingIndicator';
 import { elementPopoverPosition } from '@/lib/selectionRef';
 
 interface MessageBubbleProps {
@@ -53,14 +53,7 @@ function AssistantTextBlock({ content }: { content: string }) {
 
 function SegmentRenderer({ segment }: { segment: MessageSegment }) {
   if (segment.type === 'thinking') {
-    return (
-      <ThinkingCard
-        id={segment.id}
-        content={segment.content}
-        summary={segment.summary}
-        status={segment.status}
-      />
-    );
+    return null;
   }
 
   if (segment.type === 'tool') {
@@ -87,10 +80,40 @@ function FileIcon({ file }: { file: UploadedFileMeta }) {
   return <FileText className="h-3.5 w-3.5 text-foreground-subtle" />;
 }
 
+function CopyButton({
+  text,
+  className,
+  iconClass = 'h-3.5 w-3.5',
+  title = '复制',
+}: {
+  text: string;
+  className?: string;
+  iconClass?: string;
+  title?: string;
+}) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <button
+      type="button"
+      onClick={(event) => {
+        event.stopPropagation();
+        void copyToClipboard(text).then((ok) => {
+          if (!ok) return;
+          setCopied(true);
+          window.setTimeout(() => setCopied(false), 1200);
+        });
+      }}
+      className={className}
+      title={copied ? '已复制' : title}
+    >
+      {copied ? <Check className={iconClass} /> : <Copy className={iconClass} />}
+    </button>
+  );
+}
+
 function CardActions({ draft, copyText }: { draft: NewReference; copyText: string }) {
   const addReference = useReferenceStore((state) => state.addReference);
   const openPrompt = useInlinePromptStore((state) => state.openPrompt);
-  const copy = () => void navigator.clipboard?.writeText(copyText).catch(() => {});
   return (
     <span className="ml-auto hidden shrink-0 items-center gap-0.5 group-hover:flex group-focus-within:flex">
       <button
@@ -115,17 +138,11 @@ function CardActions({ draft, copyText }: { draft: NewReference; copyText: strin
       >
         <Sparkles className="h-3 w-3" />
       </button>
-      <button
-        type="button"
-        onClick={(event) => {
-          event.stopPropagation();
-          copy();
-        }}
+      <CopyButton
+        text={copyText}
         className="rounded p-1 text-[#5c5855] transition-colors hover:bg-white/10 hover:text-[#e8e6e3]"
-        title="复制"
-      >
-        <Copy className="h-3 w-3" />
-      </button>
+        iconClass="h-3 w-3"
+      />
     </span>
   );
 }
@@ -345,7 +362,9 @@ export function MessageBubble({ message, className, dimmed }: MessageBubbleProps
   const isUser = message.role === 'user';
   const isAssistant = message.role === 'assistant';
   const hasContent = message.content && message.content.length > 0;
-  const hasSegments = Boolean(message.segments?.length);
+  const visibleSegments = message.segments?.filter((segment) => segment.type !== 'thinking') ?? [];
+  const hasSegments = visibleSegments.length > 0;
+  const isRecentUserMessage = isUser && Date.now() - message.timestamp < 1500;
   const { t } = useI18n();
   const conversationId = useChatStore((state) => state.currentConversationId);
   const isStreaming = useChatStore((state) => state.isStreaming);
@@ -361,32 +380,19 @@ export function MessageBubble({ message, className, dimmed }: MessageBubbleProps
     <div
       data-msg-id={message.id}
       className={cn(
-        'group flex gap-3 py-2.5 transition-all duration-300',
+        'group flex py-2.5 transition-all duration-300',
         isUser && 'flex-row-reverse',
         dimmed && 'pointer-events-none select-none opacity-30',
         className,
       )}
     >
-      <div
-        className={cn(
-          'w-7 h-7 rounded-full flex items-center justify-center flex-shrink-0 mt-0.5',
-          isUser && 'text-[#9a9590]',
-          isAssistant && 'bg-[rgba(90,138,94,0.16)] text-[#67d28b]',
-          message.role === 'system' && 'text-warning',
-        )}
-      >
-        {isUser && <User className="w-3.5 h-3.5" />}
-        {isAssistant && <Sparkles className="w-3.5 h-3.5" />}
-        {message.role === 'system' && <Bot className="w-3.5 h-3.5" />}
-      </div>
-
       <div className={cn('min-w-0', isUser ? 'ml-auto flex w-auto max-w-[76%] flex-col items-end' : 'flex-1')}>
         <span className="mb-1.5 select-none text-[10px] font-medium text-[#5c5855]">
           {isUser ? t('user.label') : isAssistant ? t('assistant.label') : t('system.label')}
         </span>
 
         {isUser && hasContent && (
-          <div className="group/user relative mb-1 max-w-full">
+          <div className={cn('group/user relative mb-1 max-w-full', isRecentUserMessage && 'message-user-dock')}>
             <div
               data-quote-source="chat"
               data-quote-msg={message.id}
@@ -400,14 +406,11 @@ export function MessageBubble({ message, className, dimmed }: MessageBubbleProps
               <MarkdownRenderer content={message.content} />
             </div>
             <div className="absolute -bottom-7 right-1 z-10 hidden items-center gap-1 rounded-lg border border-white/10 bg-[#1f1f1f]/95 p-1 shadow-xl backdrop-blur group-hover/user:flex group-focus-within/user:flex">
-              <button
-                type="button"
-                onClick={() => void navigator.clipboard?.writeText(message.content).catch(() => {})}
+              <CopyButton
+                text={message.content}
                 className="rounded-md p-1 text-[#9a9590] hover:bg-white/10 hover:text-[#e8e6e3]"
-                title="复制"
-              >
-                <Copy className="h-3.5 w-3.5" />
-              </button>
+                iconClass="h-3.5 w-3.5"
+              />
               <button
                 type="button"
                 disabled={isStreaming}
@@ -443,7 +446,7 @@ export function MessageBubble({ message, className, dimmed }: MessageBubbleProps
 
         {!isUser && hasSegments && (
           <div className="w-full space-y-2.5">
-            {message.segments?.map((segment, index) => (
+            {visibleSegments.map((segment, index) => (
               <SegmentRenderer key={`${segment.id}-${index}`} segment={segment} />
             ))}
           </div>
@@ -451,16 +454,6 @@ export function MessageBubble({ message, className, dimmed }: MessageBubbleProps
 
         {isAssistant && !hasSegments && (
           <>
-            {((message.thinkingBlocks && message.thinkingBlocks.length > 0) ||
-              message.thinkingContent) && (
-              <div className="mb-1 w-full space-y-2.5">
-                {message.thinkingBlocks?.map((block, i) => (
-                  <ThinkingCard key={`think-${i}`} content={block} />
-                ))}
-                {message.thinkingContent && <ThinkingCard content={message.thinkingContent} />}
-              </div>
-            )}
-
             {hasContent && <AssistantTextBlock content={message.content} />}
 
             {/* Todo Card */}
@@ -478,15 +471,7 @@ export function MessageBubble({ message, className, dimmed }: MessageBubbleProps
           </>
         )}
 
-        {message.status === 'streaming' && !hasContent && !hasSegments && (
-          <div className="mt-1 flex items-center gap-2">
-            <span className="relative flex h-2 w-2">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary opacity-60" />
-              <span className="relative inline-flex rounded-full h-2 w-2 bg-primary" />
-            </span>
-            <span className="font-mono-code text-xs text-[#9a9590]">生成中...</span>
-          </div>
-        )}
+        {isAssistant && message.status === 'streaming' && <ThinkingIndicator message={message} />}
       </div>
     </div>
   );

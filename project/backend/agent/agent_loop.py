@@ -205,6 +205,8 @@ class AgentLoop:
                 return "web_fetch"
             if tool_name in {"research_search", "research_fetch", "deep_research"}:
                 return "research"
+            if tool_name in {"browser_status", "browser_open", "browser_snapshot", "browser_action", "browser_close"}:
+                return "browser"
             if tool_name in {"ask_user_question", "request_approval"}:
                 return "user_interaction"
             if tool_name in {"git_status", "git_diff", "git_history"}:
@@ -232,6 +234,17 @@ class AgentLoop:
                 return "Deep Research", str(args.get("query") or "")
             if tool_name == "research_status":
                 return "Research Status", "检查 Research Core"
+            if tool_name == "browser_status":
+                return "Browser Status", "检查 Browser Runtime"
+            if tool_name == "browser_open":
+                return "正在打开浏览器", str(args.get("url") or "")
+            if tool_name == "browser_snapshot":
+                return "正在读取浏览器快照", str(args.get("session_id") or "")
+            if tool_name == "browser_action":
+                action = args.get("action") if isinstance(args.get("action"), dict) else {}
+                return "正在操作浏览器", str(action.get("type") or args.get("session_id") or "")
+            if tool_name == "browser_close":
+                return "正在关闭浏览器", str(args.get("session_id") or "")
             if tool_name == "ipython":
                 return "正在运行 Python 代码", ""
             if tool_name == "git_status":
@@ -257,7 +270,7 @@ class AgentLoop:
                 segment_stats["fileWriteCount"] += 1
             elif step_type == "file_edit":
                 segment_stats["fileEditCount"] += 1
-            elif step_type in {"web_search", "web_fetch", "research"}:
+            elif step_type in {"web_search", "web_fetch", "research", "browser"}:
                 segment_stats["webRequestCount"] += 1
 
         # Create model adapter

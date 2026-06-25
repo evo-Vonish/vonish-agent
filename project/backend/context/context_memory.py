@@ -743,8 +743,12 @@ async def custom_context_recall(
                 candidates = [item for item in candidates if _matches_query(item.get("content", ""), query)]
             found = bool(candidates)
             raw = _json_dumps(candidates[:10])
-            for item in candidates[:10]:
-                active_entries.append((item["id"], target_type, "", target))
+            if found:
+                # raw 已是全部命中候选的合并 JSON，整条作为单个召回窗口存储；
+                # 用所有命中 id 组合成稳定窗口键，避免逐条 append 空内容 entry
+                # 导致 _store_recall_window 静默丢弃（content 为空即 return）。
+                window_id = f"{target_type}:" + ",".join(str(item["id"]) for item in candidates[:10])
+                active_entries.append((window_id[:200], target_type, "", target))
 
         content = _shape_recalled_content(raw, mode, safe_tokens, query=query) if found else raw
         if found and active_entries:
@@ -1022,15 +1026,17 @@ async def build_vccs_context(conversation_id: str, *, max_tools: int = 10, max_c
                 break
             content = str(entry.get("content") or "")
             remaining_budget = max_chars - used_chars
-            visible = content[:remaining_budget]
-            used_chars += len(visible)
+            # 先转义再计费：_xml_escape_limited 会把 & < > " 膨胀，注入的是转义后文本，
+            # 故按转义后真实长度累加预算，避免含大量尖括号/引号的召回被系统性少算。
+            escaped = _xml_escape_limited(content, remaining_budget)
+            used_chars += len(escaped)
             lines.append(
                 f'  <recalled id="{_xml_escape_limited(item_id, 240)}" type="{_xml_escape_limited(entry.get("type", ""), 80)}" '
                 f'mode="{_xml_escape_limited(entry.get("mode", ""), 80)}" remaining_turns="{int(entry.get("remaining", 0))}">'
             )
-            lines.append(_xml_escape_limited(visible, remaining_budget))
-            if len(content) > len(visible):
-                lines.append(f"\n[recalled_content_truncated chars={len(content) - len(visible)}]")
+            lines.append(escaped)
+            if len(content) > remaining_budget:
+                lines.append(f"\n[recalled_content_truncated chars={len(content) - remaining_budget}]")
             lines.append("  </recalled>")
         lines.append("</active_recalled_context>")
     lines.extend(

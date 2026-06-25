@@ -83,6 +83,7 @@ function toTimestamp(value: string): number {
 function modelName(model: BackendModel): string {
   if (model.id === 'deepseek-v4-pro') return 'DeepSeek V4 Pro';
   if (model.id === 'deepseek-v4-flash') return 'DeepSeek V4 Flash';
+  if (model.id === 'kimi-k2-7') return 'Kimi K2.7';
   if (model.id === 'kimi-k2-6') return 'Kimi K2.6';
   if (model.id === 'kimi-k2-5') return 'Kimi K2.5';
   return model.id;
@@ -277,8 +278,12 @@ export async function deleteProject(projectId: string): Promise<void> {
   if (!response.ok && response.status !== 404) throw new Error(`Failed to delete project: HTTP ${response.status}`);
 }
 
-export async function deleteAllConversations(): Promise<void> {
-  const response = await fetch('/api/conversations-all', { method: 'DELETE' });
+export async function deleteAllConversations(confirmation: string): Promise<void> {
+  const response = await fetch('/api/conversations-all', {
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ confirmation }),
+  });
   if (!response.ok) throw new Error(`Failed to clear conversations: HTTP ${response.status}`);
 }
 
@@ -739,6 +744,33 @@ export async function stopChat(conversationId: string): Promise<void> {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ reason: 'user_request' }),
   });
+}
+
+export interface BrowserRuntimeSession {
+  session_id: string;
+  page_count?: number;
+  urls?: string[];
+  created_at?: string;
+}
+
+export interface BrowserRuntimeStatus {
+  enabled: boolean;
+  running: boolean;
+  service_alive: boolean;
+  sessions: BrowserRuntimeSession[];
+  total: number;
+  error?: unknown;
+}
+
+export async function getBrowserRuntimeStatus(): Promise<BrowserRuntimeStatus> {
+  const response = await fetch('/api/browser-runtime/status');
+  if (!response.ok) throw new Error(`Failed to load browser runtime status: HTTP ${response.status}`);
+  return (await response.json()) as BrowserRuntimeStatus;
+}
+
+export async function stopBrowserRuntime(): Promise<void> {
+  const response = await fetch('/api/browser-runtime/stop', { method: 'POST' });
+  if (!response.ok) throw new Error(`Failed to stop browser runtime: HTTP ${response.status}`);
 }
 
 export async function uploadConversationFiles(

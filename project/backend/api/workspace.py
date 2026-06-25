@@ -24,6 +24,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.auth import User, get_current_user
+from core.authz import enforce_owner_scope, require_workspace_access, user_uuid
 from core.config import settings
 from core.logging import get_logger
 from db.models import Conversation
@@ -191,7 +192,10 @@ async def list_workspaces(
     """
     root = Path(settings.workspace_root).resolve()
     root.mkdir(parents=True, exist_ok=True)
-    conversations = (await db.execute(select(Conversation))).scalars().all()
+    conv_query = select(Conversation)
+    if enforce_owner_scope():
+        conv_query = conv_query.where(Conversation.user_id == user_uuid(user))
+    conversations = (await db.execute(conv_query)).scalars().all()
     by_id = {str(conv.id): conv for conv in conversations}
     items: list[dict[str, Any]] = []
     seen: set[str] = set()
@@ -208,19 +212,20 @@ async def list_workspaces(
         )
         seen.add(workspace_id)
 
-    for child in root.iterdir():
-        if not child.is_dir() or child.name in seen:
-            continue
-        if child.name.startswith(".") or child.name in {"__pycache__", "cache", "tmp", "temp"}:
-            continue
-        conv = by_id.get(child.name)
-        items.append(
-            await _workspace_summary(
-                child.name,
-                conv.title if conv else child.name,
-                child.name if conv else None,
+    if not enforce_owner_scope():
+        for child in root.iterdir():
+            if not child.is_dir() or child.name in seen:
+                continue
+            if child.name.startswith(".") or child.name in {"__pycache__", "cache", "tmp", "temp"}:
+                continue
+            conv = by_id.get(child.name)
+            items.append(
+                await _workspace_summary(
+                    child.name,
+                    conv.title if conv else child.name,
+                    child.name if conv else None,
+                )
             )
-        )
 
     return {"workspaces": sorted(items, key=lambda item: item["name"].lower()), "total": len(items)}
 
@@ -232,6 +237,7 @@ async def ensure_workspace_route(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
+    await require_workspace_access(db, user, conversation_id)
     result = await ensure_workspace(conversation_id, init_git=init_git)
     return result
 
@@ -244,6 +250,7 @@ async def list_workspace_files(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
+    await require_workspace_access(db, user, conversation_id)
     """List files in the workspace. Returns empty list if workspace not yet created."""
     root = workspace_root(conversation_id)
     files = _iter_workspace_files(root, path or "", recursive)
@@ -262,6 +269,7 @@ async def workspace_git_status(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
+    await require_workspace_access(db, user, conversation_id)
     return await git_status(conversation_id)
 
 
@@ -275,6 +283,7 @@ async def workspace_git_diff(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
+    await require_workspace_access(db, user, conversation_id)
     return await git_diff(conversation_id, scope=scope, file_path=file_path, context_lines=context_lines, commit=commit)
 
 
@@ -289,6 +298,7 @@ async def workspace_git_history(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
+    await require_workspace_access(db, user, conversation_id)
     return await git_history(
         conversation_id,
         mode=mode,
@@ -306,6 +316,7 @@ async def workspace_agent_checkpoint(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
+    await require_workspace_access(db, user, conversation_id)
     from services.git_timeline_service import create_checkpoint, record_artifact_versions
 
     result = await create_checkpoint(
@@ -336,6 +347,7 @@ async def workspace_user_milestone(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
+    await require_workspace_access(db, user, conversation_id)
     from services.git_timeline_service import create_checkpoint
 
     result = await create_checkpoint(
@@ -356,6 +368,7 @@ async def workspace_rollback_preview(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
+    await require_workspace_access(db, user, conversation_id)
     from services.git_timeline_service import rollback_preview
 
     return await rollback_preview(conversation_id, request.turn_id)
@@ -369,6 +382,7 @@ async def workspace_edit_turn(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
+    await require_workspace_access(db, user, conversation_id)
     from services.git_timeline_service import rollback_turn_for_replay
 
     actual_conversation_id = request.conversation_id or conversation_id
@@ -386,6 +400,7 @@ async def workspace_retry_turn(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
+    await require_workspace_access(db, user, conversation_id)
     from services.git_timeline_service import rollback_turn_for_replay
 
     actual_conversation_id = request.conversation_id or conversation_id
@@ -399,6 +414,7 @@ async def workspace_git_timeline(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
+    await require_workspace_access(db, user, conversation_id)
     from services.git_timeline_service import git_timeline
 
     return await git_timeline(conversation_id, conversation_id=conversation_id, limit=limit)
@@ -411,6 +427,7 @@ async def workspace_artifact_versions(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
+    await require_workspace_access(db, user, conversation_id)
     from services.git_timeline_service import artifact_versions
 
     return await artifact_versions(conversation_id, artifact_path)
@@ -424,6 +441,7 @@ async def workspace_restore_artifact_version(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
+    await require_workspace_access(db, user, conversation_id)
     from services.git_timeline_service import restore_artifact_version
 
     return await restore_artifact_version(conversation_id, artifact_path, request.version)
@@ -435,6 +453,7 @@ async def open_workspace(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
+    await require_workspace_access(db, user, conversation_id)
     root = workspace_root(conversation_id)
     try:
         if os.name == "nt":
@@ -453,6 +472,7 @@ async def refresh_workspace(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
+    await require_workspace_access(db, user, conversation_id)
     files = await list_workspace_files(conversation_id, recursive=True, db=db, user=user)
     status = await git_status(conversation_id)
     return {"workspace_id": conversation_id, "files": files.get("files", []), "git": status}
@@ -465,6 +485,7 @@ async def create_workspace_item(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
+    await require_workspace_access(db, user, conversation_id)
     target = _safe_workspace_child(conversation_id, request.path)
     item_type = request.type.lower()
     try:
@@ -490,6 +511,7 @@ async def upload_workspace_files(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
+    await require_workspace_access(db, user, conversation_id)
     target_dir = _safe_workspace_child(conversation_id, subdir or "uploads")
     target_dir.mkdir(parents=True, exist_ok=True)
     root = workspace_root(conversation_id)
@@ -519,6 +541,7 @@ async def preview_workspace_file(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
+    await require_workspace_access(db, user, conversation_id)
     root = workspace_root(conversation_id)
     target = _safe_workspace_child(conversation_id, path)
     if not target.exists():
@@ -570,6 +593,7 @@ async def document_preview(
     user: User = Depends(get_current_user),
 ):
     """Structured preview for PDF / DOCX / XLSX / PPTX (artifact renderers)."""
+    await require_workspace_access(db, user, conversation_id)
     from services import document_preview as dp
 
     target = _safe_workspace_child(conversation_id, path)
@@ -606,6 +630,7 @@ async def document_page(
     user: User = Depends(get_current_user),
 ):
     """Render a single PDF page to a PNG data URL on demand."""
+    await require_workspace_access(db, user, conversation_id)
     from services import document_preview as dp
 
     target = _safe_workspace_child(conversation_id, path)
@@ -626,6 +651,7 @@ async def read_workspace_file(
     user: User = Depends(get_current_user),
 ):
     """Read a file from the workspace."""
+    await require_workspace_access(db, user, conversation_id)
     try:
         target = _safe_workspace_child(conversation_id, path)
         if not target.is_file():
@@ -658,6 +684,7 @@ async def write_workspace_file(
     user: User = Depends(get_current_user),
 ):
     """Write a file to the workspace."""
+    await require_workspace_access(db, user, conversation_id)
     try:
         target = _safe_workspace_child(conversation_id, request.path)
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -686,6 +713,7 @@ async def delete_workspace_file(
     user: User = Depends(get_current_user),
 ):
     """Delete a file from the workspace."""
+    await require_workspace_access(db, user, conversation_id)
     try:
         target = _safe_workspace_child(conversation_id, path)
         if not target.is_file():
@@ -712,6 +740,7 @@ async def create_workspace_snapshot(
     user: User = Depends(get_current_user),
 ):
     """Create a workspace snapshot."""
+    await require_workspace_access(db, user, conversation_id)
     from workspace.snapshot import get_snapshot_manager
 
     manager = get_workspace_manager()
@@ -746,6 +775,7 @@ async def get_workspace_diff(
         before: Before snapshot ID (optional).
         after: After snapshot ID (optional).
     """
+    await require_workspace_access(db, user, conversation_id)
     from workspace.diff import get_diff_generator, FileDiff
 
     # For now, return a mock diff
@@ -769,9 +799,11 @@ async def get_workspace_diff(
 async def presentation_versions(
     conversation_id: str,
     deck_path: str,
+    db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     """List a generated deck's saved versions (for the Workbench history UI)."""
+    await require_workspace_access(db, user, conversation_id)
     from ppt_engine.engine import list_deck_versions
 
     ws = workspace_root(conversation_id)
@@ -786,9 +818,11 @@ async def presentation_versions(
 async def presentation_revert(
     conversation_id: str,
     payload: dict[str, Any] = Body(...),
+    db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     """Roll a deck back to a saved version directly from the Workbench (no agent)."""
+    await require_workspace_access(db, user, conversation_id)
     import asyncio
 
     from ppt_engine.engine import restore_deck_version

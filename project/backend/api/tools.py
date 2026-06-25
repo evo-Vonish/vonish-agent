@@ -17,6 +17,7 @@ from agent.tool_executor import ToolCallRequest, get_tool_executor
 from agent.tool_registry import ToolRegistry
 from api.prompt import get_all_tool_configs
 from core.auth import User, get_current_user
+from core.authz import get_owned_conversation
 from core.logging import get_logger
 from db.session import get_db
 
@@ -154,6 +155,8 @@ async def execute_tool(
     This endpoint allows direct tool execution outside of the
     normal chat flow, useful for testing and one-off operations.
     """
+    if request.conversation_id:
+        await get_owned_conversation(db, user, request.conversation_id)
     registry = ToolRegistry()
 
     # Validate tool exists

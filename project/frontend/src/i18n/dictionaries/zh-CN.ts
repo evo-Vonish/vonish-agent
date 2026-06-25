@@ -132,6 +132,7 @@ const zhCN: I18nDictionary = {
   "toolCategory.web_search": "网页搜索",
   "toolCategory.web_ops": "网页操作",
   "toolCategory.research": "研究",
+  "toolCategory.browser": "浏览器",
   "toolCategory.shell_ops": "终端",
   "toolCategory.system": "系统",
 

@@ -27,7 +27,6 @@ import {
   stopChat,
   getConversationMessages,
   summarizeConversationTitle,
-  summarizeThinking,
   getContextUsage,
   editTimelineTurn,
   retryTimelineTurn,
@@ -147,7 +146,7 @@ interface ChatState {
   deleteConversation: (id: string) => Promise<void>;
   renameProject: (projectId: string, name: string) => Promise<void>;
   deleteProject: (projectId: string) => Promise<void>;
-  clearAll: () => Promise<void>;
+  clearAll: (confirmation: string) => Promise<void>;
   setSelectedModel: (id: string) => void;
   setContextProfile: (profile: ContextProfile) => void;
   switchContextProfile: (profileId: string) => void;
@@ -181,6 +180,15 @@ const fallbackModels: Model[] = [
     tags: ['thinking'],
   },
   {
+    id: 'kimi-k2-7',
+    name: 'Kimi K2.7',
+    provider: 'kimi',
+    description: 'Kimi thinking model',
+    maxTokens: 8192,
+    contextWindow: 256_000,
+    tags: ['thinking', 'vision'],
+  },
+  {
     id: 'kimi-k2-6',
     name: 'Kimi K2.6',
     provider: 'kimi',
@@ -199,6 +207,9 @@ const fallbackModels: Model[] = [
     tags: ['thinking', 'vision'],
   },
 ];
+
+let createConversationPromise: Promise<string> | null = null;
+let initializePromise: Promise<void> | null = null;
 
 function appendMessageToConversation(
   conversations: Conversation[],
@@ -740,11 +751,39 @@ export const useChatStore = create<ChatState>((set, get) => ({
 
   initialize: async () => {
     if (get().initialized) return;
-    try {
-      const [models, conversations] = await Promise.all([
-        listModels(),
-        listConversations(),
-      ]);
+    if (initializePromise) return initializePromise;
+    initializePromise = (async () => {
+      let models = get().models;
+      let conversations: Conversation[] = [];
+      let initWarning = '';
+
+      try {
+        models = await listModels();
+      } catch (error) {
+        initWarning = `Failed to load models: ${error instanceof Error ? error.message : String(error)}`;
+      }
+
+      try {
+        conversations = await listConversations();
+      } catch (error) {
+        const detail = error instanceof Error ? error.message : String(error);
+        set((state) => ({
+          initialized: false,
+          apiError: detail,
+          messages: state.currentConversationId
+            ? state.messages
+            : [
+                projectErrorMessage(error, {
+                  title: '对话列表加载失败',
+                  message: detail,
+                  errorType: 'conversation_index_error',
+                  severity: 'error',
+                }),
+              ],
+        }));
+        return;
+      }
+
       set((state) => {
         const selectedModelId =
           models.find((model) => model.id === state.selectedModelId)?.id ??
@@ -752,9 +791,6 @@ export const useChatStore = create<ChatState>((set, get) => ({
           state.selectedModelId;
         const currentConversationId =
           state.currentConversationId ?? conversations[0]?.id ?? null;
-        const currentConversation = conversations.find(
-          (conversation) => conversation.id === currentConversationId,
-        );
         return {
           models: models.length ? models : state.models,
           selectedModelId,
@@ -762,7 +798,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
           currentConversationId,
           messages: [],
           initialized: true,
-          apiError: null,
+          apiError: initWarning || null,
         };
       });
       // Load messages and workspace for initial conversation
@@ -809,21 +845,11 @@ export const useChatStore = create<ChatState>((set, get) => ({
       }
       // Load tools from backend
       void useToolStore.getState().loadToolsFromBackend();
-    } catch (error) {
-      const detail = error instanceof Error ? error.message : String(error);
-      set((state) => ({
-        initialized: true,
-        apiError: detail,
-        messages: [
-          ...state.messages,
-          projectErrorMessage(error, {
-            title: '项目初始化失败',
-            message: detail,
-            errorType: 'initialize_error',
-            severity: 'error',
-          }),
-        ],
-      }));
+    })();
+    try {
+      await initializePromise;
+    } finally {
+      initializePromise = null;
     }
   },
 
@@ -895,27 +921,28 @@ export const useChatStore = create<ChatState>((set, get) => ({
     );
     const editingTurn = !internalContinue ? get().editingTurn : null;
     if (editingTurn) {
+      let rollbackWarning = '';
       try {
-        await editTimelineTurn(
+        const replay = await editTimelineTurn(
           selectedWorkspaceIdForRequest,
           conversationId,
           editingTurn.messageId,
           trimmedContent,
         );
-        set((state) => ({
-          ...setConversationMessages(
-            state,
-            conversationId,
-            visibleMessagesBeforeTurn(messagesForConversation(state, conversationId), editingTurn.messageId),
-          ),
-          editingTurn: null,
-          inputText: '',
-        }));
+        if (!replay.success) rollbackWarning = replay.error || 'Workspace rollback unavailable; continuing with chat history only.';
       } catch (error) {
-        const detail = error instanceof Error ? error.message : String(error);
-        set({ apiError: detail, inputText: trimmedContent });
-        throw error;
+        rollbackWarning = error instanceof Error ? error.message : String(error);
       }
+      set((state) => ({
+        ...setConversationMessages(
+          state,
+          conversationId,
+          visibleMessagesBeforeTurn(messagesForConversation(state, conversationId), editingTurn.messageId),
+        ),
+        editingTurn: null,
+        inputText: '',
+        apiError: rollbackWarning || state.apiError,
+      }));
     }
 
     let userMsg: Message | null = null;
@@ -972,7 +999,6 @@ export const useChatStore = create<ChatState>((set, get) => ({
       currentConversation?.metadata?.project_id ||
       conversationId,
     );
-    let activeThinkingSegmentId: string | null = null;
     let activeTextSegmentId: string | null = null;
     let activeExecutionSegmentId: string | null = null;
     let structuredExecutionActive = false;
@@ -1150,7 +1176,6 @@ export const useChatStore = create<ChatState>((set, get) => ({
             activeExecutionSegmentId = execution.id;
             structuredExecutionActive = true;
             activeTextSegmentId = null;
-            activeThinkingSegmentId = null;
             appendSegment({
               id: `execution-${execution.id}`,
               type: 'execution',
@@ -1274,68 +1299,25 @@ export const useChatStore = create<ChatState>((set, get) => ({
           }
 
           if (event === 'thinking_start') {
-            if (structuredExecutionActive || activeExecutionSegmentId) return;
-            activeThinkingSegmentId = generateId();
             activeTextSegmentId = null;
-            appendSegment({
-              id: activeThinkingSegmentId,
-              type: 'thinking',
-              content: '',
-              summary: '思考中...',
-              status: 'streaming',
-            });
             return;
           }
 
           if (event === 'thinking_delta') {
-            if (structuredExecutionActive || activeExecutionSegmentId) return;
+            // Accumulate streamed reasoning into a transient buffer on the message so the
+            // inline ThinkingIndicator can typewriter the latest thinking sentence. Not
+            // rendered as a full card; not sent back to the backend.
             const delta = String(data.content ?? '');
-            if (!activeThinkingSegmentId) {
-              activeThinkingSegmentId = generateId();
-              appendSegment({
-                id: activeThinkingSegmentId,
-                type: 'thinking',
-                content: '',
-                summary: '思考中...',
-                status: 'streaming',
+            if (delta) {
+              const current = currentAssistantMessage();
+              get().updateMessageInConversation(conversationId, currentMsgId, {
+                thinkingContent: `${current?.thinkingContent ?? ''}${delta}`,
               });
             }
-            updateSegments(activeThinkingSegmentId, (segment) => {
-              if (segment.type !== 'thinking') return segment;
-              return { ...segment, content: `${segment.content}${delta}` };
-            });
             return;
           }
 
           if (event === 'thinking_end') {
-            if (structuredExecutionActive || activeExecutionSegmentId) return;
-            const current = currentAssistantMessage();
-            const finishedId = activeThinkingSegmentId;
-            const finished = current?.segments?.find(
-              (segment) => segment.id === finishedId && segment.type === 'thinking',
-            );
-            if (finishedId && finished?.type === 'thinking') {
-              const rawThinking = finished.content.trim();
-              const fallbackSummary = compactPhrase(rawThinking);
-              updateSegments(finishedId, (segment) =>
-                segment.type === 'thinking'
-                  ? { ...segment, summary: fallbackSummary, status: 'complete' }
-                  : segment,
-              );
-              if (rawThinking) {
-                void summarizeThinking(rawThinking.slice(0, 4000), selectedModelForRequest)
-                  .then((summary) => {
-                    if (!summary.trim()) return;
-                    updateSegments(finishedId, (segment) =>
-                      segment.type === 'thinking'
-                        ? { ...segment, summary: summary.trim().slice(0, 32) }
-                        : segment,
-                    );
-                  })
-                  .catch(() => {});
-              }
-            }
-            activeThinkingSegmentId = null;
             activeTextSegmentId = null;
             return;
           }
@@ -1377,7 +1359,6 @@ export const useChatStore = create<ChatState>((set, get) => ({
               startTime: Date.now(),
             };
             activeTextSegmentId = null;
-            activeThinkingSegmentId = null;
             const current = currentAssistantMessage();
             const existing = current?.toolCalls ?? [];
             get().updateMessageInConversation(conversationId, currentMsgId, {
@@ -1733,45 +1714,58 @@ export const useChatStore = create<ChatState>((set, get) => ({
     if (!conversationId || get().isConversationStreaming(conversationId)) return;
     const conversation = get().conversations.find((item) => item.id === conversationId);
     const workspaceId = String(conversation?.metadata?.workspace_id || conversation?.metadata?.project_id || conversationId);
+    const originalMessage =
+      messagesForConversation(get(), conversationId).find((item) => item.id === messageId)?.content || '';
+
+    // Attempt a workspace rollback to before this turn. It can legitimately be
+    // unavailable (e.g. a turn sent in the current session whose id is not yet a DB
+    // UUID, or a turn with no checkpoint) — in that case we still resend from chat
+    // history, which is the core "retry". Only a truly empty turn is an error.
+    let replay: Awaited<ReturnType<typeof retryTimelineTurn>> | null = null;
     try {
-      const replay = await retryTimelineTurn(workspaceId, conversationId, messageId);
-      if (!replay.success) throw new Error(replay.error || 'Retry rollback failed');
-      const message =
-        replay.payload?.message ||
-        messagesForConversation(get(), conversationId).find((item) => item.id === messageId)?.content ||
-        '';
-      // Restore references from the rollback payload so the new send includes them.
-      const restoredRefs = (replay.payload?.references ?? []) as Reference[];
-      if (restoredRefs.length > 0) {
-        useReferenceStore.getState().setReferences(restoredRefs);
-      } else {
-        useReferenceStore.getState().clearReferences();
-      }
-      set((state) => ({
-        ...setConversationMessages(
-          state,
-          conversationId,
-          visibleMessagesBeforeTurn(messagesForConversation(state, conversationId), messageId),
-        ),
-        editingTurn: null,
-        inputText: '',
-      }));
-      await get().sendMessage(message, {
-        restoredFiles: (replay.payload?.resources as UploadedFileMeta[] | undefined) ?? [],
-        targetConversationId: conversationId,
-      });
-    } catch (error) {
-      const detail = error instanceof Error ? error.message : String(error);
+      replay = await retryTimelineTurn(workspaceId, conversationId, messageId);
+    } catch {
+      replay = null;
+    }
+    const rolledBack = replay?.success === true;
+    const message = (rolledBack ? replay?.payload?.message : originalMessage) || originalMessage;
+
+    if (!message.trim()) {
+      const detail = replay?.error || 'Retry failed: nothing to resend.';
       set({ apiError: detail });
       get().addMessage(
-        projectErrorMessage(error, {
+        projectErrorMessage(new Error(detail), {
           title: '重试失败',
           message: detail,
           errorType: 'timeline_retry_error',
           severity: 'error',
         }),
       );
+      return;
     }
+
+    // Restore references from the rollback payload when available, else clear them.
+    const restoredRefs = (rolledBack ? (replay?.payload?.references ?? []) : []) as Reference[];
+    if (restoredRefs.length > 0) {
+      useReferenceStore.getState().setReferences(restoredRefs);
+    } else {
+      useReferenceStore.getState().clearReferences();
+    }
+
+    set((state) => ({
+      ...setConversationMessages(
+        state,
+        conversationId,
+        visibleMessagesBeforeTurn(messagesForConversation(state, conversationId), messageId),
+      ),
+      editingTurn: null,
+      inputText: '',
+      apiError: null,
+    }));
+    await get().sendMessage(message, {
+      restoredFiles: (rolledBack ? (replay?.payload?.resources as UploadedFileMeta[] | undefined) : undefined) ?? [],
+      targetConversationId: conversationId,
+    });
   },
 
   selectConversation: async (id) => {
@@ -1859,33 +1853,50 @@ export const useChatStore = create<ChatState>((set, get) => ({
   },
 
   createConversation: async (title = 'New chat') => {
-    const projectId = useSessionDraftStore.getState().workspaceId;
-    const projectConversation = projectId
-      ? get().conversations.find((conversation) => conversation.metadata?.project_id === projectId)
-      : undefined;
-    const projectName = projectId
-      ? projectConversation?.metadata?.project_name || projectId
-      : undefined;
-    const workspaceId = projectId
-      ? projectConversation?.metadata?.workspace_id || projectId
-      : undefined;
-    const metadata = projectId
-      ? { project_id: projectId, project_name: String(projectName), workspace_id: String(workspaceId) }
-      : {};
-    const conversation = await apiCreateConversation(title, get().selectedModelId, metadata);
-    set((state) => ({
-      conversations: [conversation, ...state.conversations],
-      currentConversationId: conversation.id,
-      messages: [],
-      isStreaming: false,
-      contextUsage: null,
-      apiError: null,
-      pendingInteraction: null,
-      _abortController: null,
-    }));
-    // Load workspace for the new conversation (will be empty initially)
-    useWorkspaceStore.getState().loadWorkspace(String(conversation.metadata?.workspace_id || conversation.id));
-    return conversation.id;
+    if (createConversationPromise) return createConversationPromise;
+    // Optimistic: clear the conversation view immediately so clicking "新建对话" feels
+    // instant (shows the welcome screen) instead of freezing on the backend round-trip.
+    set({ messages: [], apiError: null, editingTurn: null, inputText: '' });
+    createConversationPromise = (async () => {
+      const projectId = useSessionDraftStore.getState().workspaceId;
+      const projectConversation = projectId
+        ? get().conversations.find((conversation) => conversation.metadata?.project_id === projectId)
+        : undefined;
+      const projectName = projectId
+        ? projectConversation?.metadata?.project_name || projectId
+        : undefined;
+      const workspaceId = projectId
+        ? projectConversation?.metadata?.workspace_id || projectId
+        : undefined;
+      const metadata = projectId
+        ? { project_id: projectId, project_name: String(projectName), workspace_id: String(workspaceId) }
+        : {};
+      const conversation = await apiCreateConversation(title, get().selectedModelId, metadata);
+      set((state) => ({
+        conversations: [conversation, ...state.conversations.filter((item) => item.id !== conversation.id)],
+        currentConversationId: conversation.id,
+        messages: [],
+        isStreaming: false,
+        contextUsage: null,
+        apiError: null,
+        pendingInteraction: null,
+        editingTurn: null,
+        inputText: '',
+        _abortController: null,
+      }));
+      void useWorkspaceStore
+        .getState()
+        .loadWorkspace(String(conversation.metadata?.workspace_id || conversation.id));
+      return conversation.id;
+    })();
+    try {
+      return await createConversationPromise;
+    } catch (error) {
+      set({ apiError: error instanceof Error ? error.message : String(error) });
+      throw error;
+    } finally {
+      createConversationPromise = null;
+    }
   },
 
   createProject: async ({ name, directoryPath }) => {
@@ -1988,8 +1999,8 @@ export const useChatStore = create<ChatState>((set, get) => ({
     });
   },
 
-  clearAll: async () => {
-    await apiDeleteAllConversations();
+  clearAll: async (confirmation: string) => {
+    await apiDeleteAllConversations(confirmation);
     useWorkspaceStore.getState().loadWorkspace(null);
     set({
       conversations: [],

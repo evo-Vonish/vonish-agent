@@ -492,6 +492,14 @@ class ToolResultManager:
                 f"Cannot restore {result_id}: full content not available in storage"
             )
 
+        # 完整性校验：storage 取回的内容必须匹配注册时记录的 content_hash，
+        # 否则拒绝恢复（避免把损坏/被覆盖的内容当作可信原文回滚）。
+        if not result.reference.verify_integrity(full_content):
+            raise ValueError(
+                f"Cannot restore {result_id}: storage content failed integrity check "
+                f"(expected sha256 {result.reference.content_hash})"
+            )
+
         if target_stage == LifecycleStage.FULL:
             result.content = full_content
             result.token_count = self._estimate_tokens(full_content)
