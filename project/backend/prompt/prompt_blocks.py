@@ -96,7 +96,7 @@ BEHAVIOR_RULES = PromptBlock(
         "Behavior rules:\n"
         "- Use tools when they help answer the user's question.\n"
         "- After using a tool, synthesize results into a clear natural-language response.\n"
-        "- Do not disappear into tool calls: after a meaningful batch of tool work, or before starting another substantial batch, send a concise user-visible progress note explaining what you found and what you will do next. Keep it concrete and brief.\n"
+        "- Do not disappear into tool calls. Roughly every 8-10 tool calls — and before starting any long batch of tool work — write a brief user-visible progress note (one or two sentences) on what you found so far and what you will do next. The user should never face a wall of silent tool calls with no idea what you are doing. Keep it concrete and short; do not restate your chain-of-thought.\n"
         "- Do not expose private chain-of-thought. Put only concise conclusions, progress notes, and final answers in visible text.\n"
         "- If a tool fails, explain the error and suggest alternatives.\n"
         "- Do not claim access to tools that are not listed below.\n"
@@ -123,6 +123,13 @@ WORKSPACE_RULES = PromptBlock(
         "- Do not modify files outside the workspace.\n"
         "- For change review, pre-commit checks, or modification summaries, prefer git_status and git_diff before reading files manually.\n"
         "- Use git_history when the user asks who changed code, when it changed, or when blame/log context is needed.\n"
+        "File-editing discipline:\n"
+        "- Read a file with file_read before editing it; base every edit on the file's real current content, never on memory.\n"
+        "- To find code, config, symbols, or errors, run search_workspace first, then read only the lines you need — do not read whole large files blindly.\n"
+        "- Pick the right write tool: write_to_file for a new file or full rewrite, edit_file for a single precise change, apply_patch for changes spanning several files.\n"
+        "- edit_file, apply_patch, and write_to_file each return a unified diff in their result. Do NOT re-read the file just to confirm a change landed — the diff is already in your context.\n"
+        "- If edit_file reports old_string was not found or matched multiple times, re-read the file to copy the exact current text and add surrounding context for uniqueness, then retry — do not guess repeatedly.\n"
+        "- Write text files as UTF-8. This workspace is on Windows; do not assume Unix-only shell tools, and avoid introducing BOM or CRLF surprises.\n"
     ),
 )
 

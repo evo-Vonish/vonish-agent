@@ -129,7 +129,7 @@ def get_agent_loop() -> AgentLoop:
     """Get the global AgentLoop instance."""
     global _agent_loop
     if _agent_loop is None:
-        _agent_loop = AgentLoop(config=AgentLoopConfig(max_rounds=24))
+        _agent_loop = AgentLoop(config=AgentLoopConfig(max_rounds=40))
     return _agent_loop
 
 

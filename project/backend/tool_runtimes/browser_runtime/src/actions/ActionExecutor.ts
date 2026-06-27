@@ -154,9 +154,14 @@ export interface SwipeActionSpec {
 /** 等待 Action */
 export interface WaitActionSpec {
   type: 'wait';
-  condition: 'load' | 'networkidle' | 'selector' | 'timeout';
+  /** 缺省时按 ms/target 智能推断（见 WaitAction.execute） */
+  condition?: 'load' | 'networkidle' | 'selector' | 'timeout';
   target?: string;
   timeout?: number;
+  /** 便捷别名：固定等待毫秒数（缺省 condition 时推断为 timeout） */
+  ms?: number;
+  /** condition='timeout' 时的等待时长（毫秒） */
+  waitTimeout?: number;
 }
 
 /** 截图 Action */
@@ -904,7 +909,11 @@ export class ActionExecutor {
   private async executeWithRetry(
     action: AgentAction,
   ): Promise<{ success: boolean; error?: ActionError; screenshotRef?: string; metadata?: Record<string, unknown> }> {
-    const maxAttempts = this.retryPolicy.maxRetries + 1;
+    // 只有"带元素定位"的 action 才值得重试（重试的意义是升级定位策略）。
+    // wait/goto/screenshot/switch_frame/close 没有 element target，重试只是把同一个
+    // 操作再跑一遍：例如 networkidle 等待会在永不空闲的 SPA 上每次叠加一个完整 timeout，
+    // 三次重试 + backoff 能累计到数十秒，最终拖垮运行时直至连接断开。
+    const maxAttempts = this.hasElementTarget(action) ? this.retryPolicy.maxRetries + 1 : 1;
     let lastError: ActionError | undefined;
 
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
@@ -1348,6 +1357,8 @@ export class ActionExecutor {
       condition: action.condition,
       target: action.target,
       timeout: action.timeout ?? DEFAULT_TIMEOUTS.wait,
+      ms: action.ms,
+      waitTimeout: action.waitTimeout,
     });
 
     if (result.success) {

@@ -338,16 +338,23 @@ class HollowSearchCoreClient:
         )
         out_pages: list[dict[str, Any]] = []
         ok = 0
+        # 有实质正文就算可用：不少站点（如 bwiki）抽取被标 status='partial'，但已经拿到几千字
+        # 正文，直接当失败丢弃等于白抓。partial 且字数达阈值 → 作为可用内容返回（status 仍标 partial）。
+        MIN_USABLE_CHARS = 200
         for page in data.get("pages", []):
             url = page.get("url", "")
             text = page.get("text") or page.get("markdown") or ""
-            if page.get("status") == "success" and text.strip():
+            status = page.get("status")
+            body = text.strip()
+            usable = bool(body) and (status == "success" or len(body) >= MIN_USABLE_CHARS)
+            if usable:
                 ok += 1
                 stored = _result_store.put(
                     url=url, title=page.get("title") or "", content=text,
-                    metadata={"status": "success", "char_count": page.get("charCount", len(text))})
+                    metadata={"status": status or "success", "char_count": page.get("charCount", len(text))})
                 out_pages.append({
-                    "url": url, "title": page.get("title", ""), "status": "success",
+                    "url": url, "title": page.get("title", ""),
+                    "status": "success" if status == "success" else "partial",
                     "summary": stored["summary"], "content_ref": stored["content_ref"],
                     "tool_result_id": stored["content_ref"], "content_hash": stored["content_hash"],
                     "duplicate": stored["duplicate"], "char_count": page.get("charCount", len(text)),
@@ -525,7 +532,13 @@ class HollowSearchCoreClient:
         except httpx.ConnectError as exc:
             raise ResearchRuntimeError("RESEARCH_UNAVAILABLE", f"Cannot connect to hollow-search-core at {self.base_url}", detail={"url": self.base_url}) from exc
         except httpx.HTTPError as exc:
-            raise ResearchRuntimeError("RESEARCH_HTTP_ERROR", str(exc), detail={"url": url}) from exc
+            # httpx 连接级异常（如 RemoteProtocolError「服务端未响应就断开」）的 str() 常为空，
+            # 会让上游只拿到一个没有 message 的 RESEARCH_HTTP_ERROR，无从排查。补上异常类型名。
+            message = str(exc).strip()
+            message = f"{type(exc).__name__}: {message}" if message else type(exc).__name__
+            raise ResearchRuntimeError(
+                "RESEARCH_HTTP_ERROR", message, detail={"url": url, "exc_type": type(exc).__name__}
+            ) from exc
 
         try:
             data = response.json()

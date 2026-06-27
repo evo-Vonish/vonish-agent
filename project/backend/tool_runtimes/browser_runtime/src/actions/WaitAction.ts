@@ -28,8 +28,10 @@ export type WaitCondition = 'load' | 'networkidle' | 'selector' | 'timeout';
 
 /** Wait Action 的参数结构 */
 export interface WaitActionParams {
-  /** 等待条件类型 */
-  condition: WaitCondition;
+  /** 等待条件类型（缺省时按 ms/target 智能推断） */
+  condition?: WaitCondition;
+  /** 便捷别名：固定等待毫秒数（等价于 condition='timeout'，waitTimeout=ms） */
+  ms?: number;
   /** 目标选择器（condition='selector' 时必填） */
   target?: string;
   /** 等待超时时间（毫秒，默认 10000） */
@@ -135,6 +137,23 @@ export class WaitAction {
   public async execute(params: WaitActionParams): Promise<WaitActionResult> {
     const startTime = Date.now();
     const warnings: string[] = [];
+
+    // 人体工学容错：模型常发 {type:'wait', ms:3000} 或根本不带 condition。
+    // 缺省/非法 condition 时：给了 ms/waitTimeout → 固定等待(timeout)；给了 target → selector；否则等待 load。
+    if (!params.condition || !['load', 'networkidle', 'selector', 'timeout'].includes(params.condition)) {
+      const inferred: WaitCondition =
+        params.ms != null || params.waitTimeout != null ? 'timeout'
+        : params.target ? 'selector'
+        : 'load';
+      if (params.condition) {
+        warnings.push(`未识别的 condition='${params.condition}'，已回退为 '${inferred}'`);
+      }
+      params.condition = inferred;
+    }
+    if (params.condition === 'timeout' && params.waitTimeout == null && params.ms != null) {
+      params.waitTimeout = params.ms;
+    }
+
     const timeout = params.timeout ?? DEFAULT_TIMEOUT;
 
     try {

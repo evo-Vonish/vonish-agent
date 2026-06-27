@@ -52,10 +52,13 @@ logger = get_logger(__name__)
 class AgentLoopConfig(BaseModel):
     """Configuration for the Agent Loop."""
 
-    max_rounds: int = 24
+    max_rounds: int = 40
     enable_thinking: bool = True
     json_mode: bool = False
     max_tool_calls_per_step: int = 4
+    # 连续这么多轮"只调工具、没对用户说话"后，下一轮强制让模型先播报一句进展，
+    # 避免用户面对满屏 tool 调用却看不到 agent 在做什么。
+    narrate_every_rounds: int = 8
 
 
 class ResourceRef(BaseModel):
@@ -304,6 +307,8 @@ class AgentLoop:
             # Multi-round loop
             exhausted_after_tools = False
             empty_response_retries = 0
+            # 连续"纯工具、无用户可见文字"的轮数；到阈值就在下一轮提示模型先播报进展。
+            rounds_since_user_text = 0
             for round_num in range(self.config.max_rounds):
                 exhausted_after_tools = False
                 if stop_event.is_set():
@@ -368,6 +373,16 @@ class AgentLoop:
                 effective_prompt = context.system_prompt
                 if todo_reminder:
                     effective_prompt = (effective_prompt or "") + todo_reminder
+
+                # ── Inject narration nudge ────────────────────────────
+                # 连续多轮只调工具没说话 → 这一轮强制先对用户播报一句进展。
+                if rounds_since_user_text >= self.config.narrate_every_rounds:
+                    effective_prompt = (effective_prompt or "") + (
+                        "\n\n[必须播报进展] 你已经连续多轮只调用工具、没有对用户说一句话。"
+                        "本轮在继续调用工具之前，先用一两句自然语言告诉用户：你已经查到/完成了什么、"
+                        "接下来打算做什么。要简短、具体，不要复述思维链。"
+                    )
+                    rounds_since_user_text = 0
 
                 context.messages = sanitize_model_messages(context.messages)
                 self._ensure_context_within_limit(context, effective_prompt)
@@ -764,6 +779,13 @@ class AgentLoop:
                             tool_results=tool_results,
                         ),
                     )
+                    # 统计"纯工具轮"：本轮若没产出任何用户可见文字，计入连续静默轮数；
+                    # 一旦模型对用户说了话就清零。供上面的"必须播报进展"提示判断。
+                    if accumulated_text.strip():
+                        rounds_since_user_text = 0
+                    else:
+                        rounds_since_user_text += 1
+
                     # Continue to next round — model will synthesize answer OR pause for user
                     exhausted_after_tools = True
                     continue
@@ -778,8 +800,9 @@ class AgentLoop:
                     "error",
                     {
                         "detail": (
-                            f"工作流已连续执行 {self.config.max_rounds} 个模型/工具回合后暂停，"
-                            "最后一轮工具结果已经写入上下文，但模型还没有生成最终回复。"
+                            f"已连续执行 {self.config.max_rounds} 个回合仍未给出最终回复，"
+                            "为防止失控已暂停。最后一轮的工具结果已写入上下文——"
+                            "如果任务还没完成，回复『继续』即可接着做。"
                         ),
                         "code": "MAX_ROUNDS_EXHAUSTED",
                         "recoverable": True,

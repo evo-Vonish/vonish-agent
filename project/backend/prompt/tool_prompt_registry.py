@@ -8,24 +8,86 @@ class ToolPromptRegistry:
     """Registry that generates prompt blocks for enabled tools."""
 
     TOOL_PROMPTS: dict[str, dict] = {
-        "read_file": {
+        "file_read": {
             "intro": (
-                "## Tool: read_file\n"
-                "Read a file from the current workspace.\n"
+                "## Tool: file_read\n"
+                "Read a workspace file. This is the canonical file-reading tool (the model-facing name is file_read).\n"
                 "Rules:\n"
-                "- Only reads files within the workspace.\n"
-                "- Large files should be read in chunks with offset/limit.\n"
-                "- Do not guess file contents — always call this tool.\n"
+                "- Read a file before you edit it. Never build an edit from memory or assumption.\n"
+                "- Large files are returned with line numbers and paging; pass start_line/max_lines to read only the region you need.\n"
+                "- To find where something lives across many files, run search_workspace first, then file_read the specific lines.\n"
+                "- Text must be UTF-8; for binary content request encoding=base64.\n"
             ),
         },
         "edit_file": {
             "intro": (
                 "## Tool: edit_file\n"
-                "Apply search/replace edits to a workspace file.\n"
+                "Make ONE precise change to an EXISTING file via exact string replace (old_string -> new_string).\n"
                 "Rules:\n"
-                "- old_string must match exactly (including whitespace).\n"
-                "- Single file, single edit per call.\n"
-                "- Works within workspace boundaries only.\n"
+                "- Read the file with file_read first; old_string must match the current file exactly, including whitespace and indentation.\n"
+                "- old_string must be UNIQUE in the file. If it matches zero or several places the call fails — add surrounding context until it is unique.\n"
+                "- One file, one edit per call. For a brand-new file use write_to_file; to change many files at once use apply_patch.\n"
+                "- The result already returns a unified diff, so you do not need to re-read the file just to confirm the edit landed.\n"
+            ),
+        },
+        "write_to_file": {
+            "intro": (
+                "## Tool: write_to_file\n"
+                "Create a new file, or fully OVERWRITE an existing one, with the complete content you provide.\n"
+                "Rules:\n"
+                "- Use for new files or a full rewrite. To change part of an existing file use edit_file instead — write_to_file replaces the whole file with no merge.\n"
+                "- Provide the entire final content; anything omitted is lost.\n"
+                "- Files are written as UTF-8. Paths are relative to the workspace.\n"
+            ),
+        },
+        "apply_patch": {
+            "intro": (
+                "## Tool: apply_patch\n"
+                "Apply a unified-diff patch across one or more files in a single transaction.\n"
+                "Rules:\n"
+                "- Use when you need to touch several files or several hunks at once; for a single precise change prefer edit_file.\n"
+                "- Hunks are located by their context lines, so the patch context must match the current file. If any hunk fails to apply, the whole patch is rolled back.\n"
+                "- The result returns the applied diff.\n"
+            ),
+        },
+        "delete_file": {
+            "intro": (
+                "## Tool: delete_file\n"
+                "Delete a single workspace file. This is destructive, irreversible, and requires confirmation.\n"
+                "Rules:\n"
+                "- Only deletes a regular file inside the workspace — not directories, not the workspace root or system folders.\n"
+            ),
+        },
+        "list_directory": {
+            "intro": (
+                "## Tool: list_directory\n"
+                "List files and subdirectories of a workspace directory.\n"
+                "Rules:\n"
+                "- Use to discover layout before reading. Set recursive=true to walk the whole tree.\n"
+                "- Paths are relative to the workspace root.\n"
+            ),
+        },
+        "create_directories": {
+            "intro": (
+                "## Tool: create_directories\n"
+                "Create one or more directories (batch), cross-platform safe.\n"
+                "Rules:\n"
+                "- Prefer this over shell mkdir, especially on Windows. Pass a list of relative paths; parent directories are created as needed.\n"
+            ),
+        },
+        "search_workspace": {
+            "intro": (
+                "## Tool: search_workspace\n"
+                "Search file contents across the workspace (literal or regex) with surrounding context.\n"
+                "Rules:\n"
+                "- Use this to locate code, config, symbols, or errors BEFORE reading whole files — then file_read the exact lines it points to.\n"
+                "- Narrow with include_globs/exclude_globs; results are capped by max_results.\n"
+            ),
+        },
+        "snapshot": {
+            "intro": (
+                "## Tool: snapshot\n"
+                "Capture a snapshot of the workspace file tree (paths, sizes, modified times) to compare before/after code execution.\n"
             ),
         },
         "shell_command": {
@@ -144,6 +206,7 @@ class ToolPromptRegistry:
                 "## Tool: browser_snapshot\n"
                 "Capture a compact snapshot of the current browser page: title, URL, viewport, interactive elements, accessibility data, screenshot references, and change state.\n"
                 "Use element ids from the snapshot when calling browser_action. Do not infer selectors from memory if a fresh snapshot is needed.\n"
+                "If the snapshot returns no/empty elements, or is reported 'unchanged / reusing previous' while the page is still loading, do NOT keep re-snapshotting the stale view: first browser_action wait for condition 'load' (or 'selector' on a known element), then call browser_snapshot with force_rescreenshot=true to force a fresh capture.\n"
             ),
         },
         "browser_action": {
@@ -151,6 +214,7 @@ class ToolPromptRegistry:
                 "## Tool: browser_action\n"
                 "Execute one action in an existing browser session. Common actions include click, input, press_key, scroll, wait, screenshot, drag, long_press, and swipe.\n"
                 "Prefer snapshot element ids as targets. Set observe_after=true for actions that may change the page so the next state is returned.\n"
+                "wait requires a condition, NOT a bare ms: {type:'wait', condition:'load'|'networkidle'|'selector'|'timeout', timeout:<ms>, selector:<css>}. For a fixed delay use condition:'timeout' with timeout. Keep timeout <= ~10000ms, and avoid condition:'networkidle' on endlessly-polling SPAs — it can hang until the runtime disconnects; prefer 'load' or a 'selector' wait.\n"
                 "Treat action failures as normal browser-state feedback: snapshot again, choose a safer target, or explain the limitation.\n"
             ),
         },

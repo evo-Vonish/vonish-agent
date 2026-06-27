@@ -127,8 +127,10 @@ export class ObservationBuilder {
     const lastSnapshot = this.sessionSnapshots.get(sid);
     const lastHash = this.sessionHashes.get(sid);
 
-    if (!forceRescreenshot && lastHash === compositeHash && lastSnapshot) {
-      // 页面未变化 → 复用上次 snapshot
+    if (!forceRescreenshot && lastHash === compositeHash && lastSnapshot && lastSnapshot.elements.length > 0) {
+      // 页面未变化且上次已抓到元素 → 复用上次 snapshot。
+      // 上次元素为空通常意味着页面还没加载好，这种"未变化"是假象：不能复用，
+      // 否则模型会反复拿到空快照、被告知"unchanged/reusing previous"而误以为页面无变化放弃。
       return {
         snapshot: lastSnapshot,
         hasChanges: false,

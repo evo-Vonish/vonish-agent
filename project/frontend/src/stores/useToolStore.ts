@@ -17,11 +17,35 @@ interface ToolState {
   getCategories: () => ToolCategoryType[];
 }
 
+// Fallback list shown before loadToolsFromBackend() replaces it with the live
+// registry (/api/tools). Kept in sync with the real tool names + schemas so the
+// initial render and offline fallback are not misleading.
 const mockTools: ToolDefinition[] = [
   // File Operations
   {
+    name: 'file_read',
+    description: 'Read a workspace file (line-numbered, paged; base64 for binary)',
+    category: 'file_ops',
+    capabilities: ['read_only'],
+    approvalLevel: 'auto',
+    isEnabled: true,
+    isReadOnly: true,
+    supportsParallel: true,
+    schema: {
+      type: 'object',
+      properties: {
+        path: { type: 'string', description: 'Relative path to the file' },
+        start_line: { type: 'number', description: 'First line to read (1-based)' },
+        max_lines: { type: 'number', description: 'Maximum lines to read' },
+        encoding: { type: 'string', enum: ['utf-8', 'base64'], description: 'Text or binary' },
+      },
+      required: ['path'],
+    },
+    useCount: 0,
+  },
+  {
     name: 'write_to_file',
-    description: 'Create or overwrite files in the workspace',
+    description: 'Create a new file or fully overwrite one; returns a unified diff',
     category: 'file_ops',
     capabilities: ['writes_files'],
     approvalLevel: 'suggest',
@@ -31,17 +55,16 @@ const mockTools: ToolDefinition[] = [
     schema: {
       type: 'object',
       properties: {
-        file_path: { type: 'string', description: 'Path to the file to write' },
-        content: { type: 'string', description: 'Content to write to the file' },
+        path: { type: 'string', description: 'Relative path to the file (created if missing)' },
+        content: { type: 'string', description: 'Full content to write' },
       },
-      required: ['file_path', 'content'],
+      required: ['path', 'content'],
     },
-    lastUsed: '2025-05-28T09:15:00Z',
-    useCount: 342,
+    useCount: 0,
   },
   {
     name: 'edit_file',
-    description: 'Edit files with search/replace operations',
+    description: 'One precise search/replace edit on an existing file; returns a diff',
     category: 'file_ops',
     capabilities: ['writes_files'],
     approvalLevel: 'suggest',
@@ -51,18 +74,17 @@ const mockTools: ToolDefinition[] = [
     schema: {
       type: 'object',
       properties: {
-        file_path: { type: 'string', description: 'Path to the file to edit' },
-        old_string: { type: 'string', description: 'String to search for' },
-        new_string: { type: 'string', description: 'Replacement string' },
+        path: { type: 'string', description: 'Relative path to the file' },
+        old_string: { type: 'string', description: 'Exact text to replace (must be unique in the file)' },
+        new_string: { type: 'string', description: 'Replacement text' },
       },
-      required: ['file_path', 'old_string', 'new_string'],
+      required: ['path', 'old_string', 'new_string'],
     },
-    lastUsed: '2025-05-27T16:45:00Z',
-    useCount: 567,
+    useCount: 0,
   },
   {
     name: 'apply_patch',
-    description: 'Apply unified diff patches to files',
+    description: 'Apply a unified-diff patch across one or more files (transactional)',
     category: 'file_ops',
     capabilities: ['writes_files'],
     approvalLevel: 'suggest',
@@ -72,17 +94,15 @@ const mockTools: ToolDefinition[] = [
     schema: {
       type: 'object',
       properties: {
-        file_path: { type: 'string', description: 'Path to the file to patch' },
-        patch: { type: 'string', description: 'Unified diff patch to apply' },
+        patch: { type: 'string', description: 'Unified diff to apply' },
       },
-      required: ['file_path', 'patch'],
+      required: ['patch'],
     },
-    lastUsed: undefined,
     useCount: 0,
   },
   {
     name: 'delete_file',
-    description: 'Delete workspace files',
+    description: 'Delete a workspace file (destructive; requires approval)',
     category: 'file_ops',
     capabilities: ['writes_files', 'requires_approval'],
     approvalLevel: 'required',
@@ -92,38 +112,16 @@ const mockTools: ToolDefinition[] = [
     schema: {
       type: 'object',
       properties: {
-        file_path: { type: 'string', description: 'Path to the file to delete' },
-        confirm: { type: 'boolean', description: 'Confirm deletion' },
-      },
-      required: ['file_path', 'confirm'],
-    },
-    lastUsed: '2025-05-20T08:00:00Z',
-    useCount: 23,
-  },
-  // Workspace
-  {
-    name: 'list_workspace_files',
-    description: 'List all files in the workspace',
-    category: 'workspace',
-    capabilities: ['read_only'],
-    approvalLevel: 'auto',
-    isEnabled: true,
-    isReadOnly: true,
-    supportsParallel: true,
-    schema: {
-      type: 'object',
-      properties: {
-        path: { type: 'string', description: 'Directory path to list' },
-        recursive: { type: 'boolean', description: 'List recursively' },
+        path: { type: 'string', description: 'Relative path to the file to delete' },
       },
       required: ['path'],
     },
-    lastUsed: '2025-05-28T11:00:00Z',
-    useCount: 892,
+    useCount: 0,
   },
+  // Workspace
   {
-    name: 'read_workspace_file',
-    description: 'Read a file from the workspace with metadata',
+    name: 'list_directory',
+    description: 'List files and subdirectories (optionally recursive)',
     category: 'workspace',
     capabilities: ['read_only'],
     approvalLevel: 'auto',
@@ -133,38 +131,72 @@ const mockTools: ToolDefinition[] = [
     schema: {
       type: 'object',
       properties: {
-        file_path: { type: 'string', description: 'Path to the file' },
-        encoding: { type: 'string', description: 'File encoding', enum: ['utf-8', 'base64'] },
+        path: { type: 'string', description: 'Directory path (default: workspace root)' },
+        recursive: { type: 'boolean', description: 'List recursively' },
       },
-      required: ['file_path'],
     },
-    lastUsed: '2025-05-28T10:45:00Z',
-    useCount: 756,
+    useCount: 0,
   },
   {
-    name: 'create_workspace_snapshot',
-    description: 'Create a snapshot of the current workspace state',
+    name: 'search_workspace',
+    description: 'Search file contents (literal or regex) with surrounding context',
+    category: 'workspace',
+    capabilities: ['read_only'],
+    approvalLevel: 'auto',
+    isEnabled: true,
+    isReadOnly: true,
+    supportsParallel: true,
+    schema: {
+      type: 'object',
+      properties: {
+        pattern: { type: 'string', description: 'Text or regex to search for' },
+        path: { type: 'string', description: 'Directory to search (default: root)' },
+        regex: { type: 'boolean', description: 'Treat pattern as a regex' },
+        max_results: { type: 'number', description: 'Maximum matches to return' },
+      },
+      required: ['pattern'],
+    },
+    useCount: 0,
+  },
+  {
+    name: 'create_directories',
+    description: 'Create directories (batch, cross-platform safe)',
     category: 'workspace',
     capabilities: ['writes_files'],
-    approvalLevel: 'suggest',
+    approvalLevel: 'auto',
     isEnabled: true,
     isReadOnly: false,
     supportsParallel: false,
     schema: {
       type: 'object',
       properties: {
-        name: { type: 'string', description: 'Snapshot name' },
-        include_files: { type: 'array', items: { type: 'string' }, description: 'Files to include' },
+        paths: { type: 'array', items: { type: 'string' }, description: 'Relative directory paths to create' },
       },
-      required: ['name'],
+      required: ['paths'],
     },
-    lastUsed: '2025-05-25T14:20:00Z',
-    useCount: 45,
+    useCount: 0,
   },
-  // Web Search
+  {
+    name: 'snapshot',
+    description: 'Snapshot the workspace file tree for before/after comparison',
+    category: 'workspace',
+    capabilities: ['read_only'],
+    approvalLevel: 'auto',
+    isEnabled: true,
+    isReadOnly: true,
+    supportsParallel: true,
+    schema: {
+      type: 'object',
+      properties: {
+        include_files: { type: 'boolean', description: 'Include the file list' },
+      },
+    },
+    useCount: 0,
+  },
+  // Web
   {
     name: 'web_search',
-    description: 'Search the web for information',
+    description: 'Search the web (multi-query, ranked, deduped)',
     category: 'web_search',
     capabilities: ['read_only'],
     approvalLevel: 'auto',
@@ -174,23 +206,18 @@ const mockTools: ToolDefinition[] = [
     schema: {
       type: 'object',
       properties: {
-        query: { type: 'string', description: 'Search query' },
-        num_results: { type: 'number', description: 'Number of results to return' },
-        max_time_ms: { type: 'number', description: 'Overall search and crawl budget in ms' },
-        max_content_length: { type: 'number', description: 'Maximum returned text length' },
-        per_url_timeout_ms: { type: 'number', description: 'Per-page crawl timeout in ms' },
-        max_per_url: { type: 'number', description: 'Maximum extracted text per page' },
+        queries: { type: 'array', items: { type: 'string' }, description: 'One or more search queries' },
+        count: { type: 'number', description: 'Results per query' },
       },
-      required: ['query'],
+      required: ['queries'],
     },
-    lastUsed: undefined,
     useCount: 0,
   },
   {
     name: 'web_fetch',
-    description: 'Fetch content from a specific URL',
+    description: 'Deep-fetch and analyze a specific URL',
     category: 'web_search',
-    capabilities: ['read_only', 'requires_approval'],
+    capabilities: ['read_only'],
     approvalLevel: 'auto',
     isEnabled: true,
     isReadOnly: true,
@@ -199,17 +226,34 @@ const mockTools: ToolDefinition[] = [
       type: 'object',
       properties: {
         url: { type: 'string', description: 'URL to fetch' },
-        method: { type: 'string', enum: ['GET', 'POST'], description: 'HTTP method' },
+        mode: { type: 'string', enum: ['auto', 'static', 'dynamic'], description: 'Fetch mode' },
       },
       required: ['url'],
     },
-    lastUsed: undefined,
     useCount: 0,
   },
-  // System
   {
-    name: 'exec_shell',
-    description: 'Execute shell commands',
+    name: 'deep_research',
+    description: 'Full research pipeline: search, crawl, dedupe, evidence pack',
+    category: 'web_search',
+    capabilities: ['read_only'],
+    approvalLevel: 'auto',
+    isEnabled: true,
+    isReadOnly: true,
+    supportsParallel: true,
+    schema: {
+      type: 'object',
+      properties: {
+        query: { type: 'string', description: 'Research question' },
+      },
+      required: ['query'],
+    },
+    useCount: 0,
+  },
+  // System / Python
+  {
+    name: 'shell_command',
+    description: 'Execute a shell command in the workspace (PowerShell on Windows)',
     category: 'system',
     capabilities: ['writes_files', 'requires_approval'],
     approvalLevel: 'required',
@@ -221,16 +265,15 @@ const mockTools: ToolDefinition[] = [
       properties: {
         command: { type: 'string', description: 'Shell command to execute' },
         timeout: { type: 'number', description: 'Timeout in seconds' },
-        cwd: { type: 'string', description: 'Working directory' },
+        cwd: { type: 'string', description: 'Working directory (relative to workspace)' },
       },
       required: ['command'],
     },
-    lastUsed: undefined,
     useCount: 0,
   },
   {
     name: 'ipython',
-    description: 'Execute Python code in a persistent IPython kernel',
+    description: 'Execute Python in a persistent IPython kernel bound to the workspace',
     category: 'python_ops',
     capabilities: ['writes_files', 'requires_approval'],
     approvalLevel: 'required',
@@ -248,7 +291,6 @@ const mockTools: ToolDefinition[] = [
       },
       required: ['code'],
     },
-    lastUsed: undefined,
     useCount: 0,
   },
 ];

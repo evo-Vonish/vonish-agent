@@ -451,25 +451,21 @@ class ToolExecutor:
         permission_mode: str = "default",
         directory_access_mode: str = "locked_workspace",
         **_: Any,
-    ) -> dict[str, Any]:
-        """Create or overwrite a file in the workspace."""
-        ws = self._workspace_dir(conversation_id, workspace_id)
-        allow_escape = self._full_access(permission_mode, directory_access_mode)
-        raw_path = Path(path)
-        fp = raw_path.resolve() if allow_escape and raw_path.is_absolute() else (ws / raw_path).resolve()
-        if not allow_escape and not str(fp).startswith(str(ws)):
-            return {"success": False, "path": path, "error": "Path escape blocked"}
-        try:
-            fp.parent.mkdir(parents=True, exist_ok=True)
-            fp.write_text(content, encoding="utf-8")
-            return {
-                "success": True,
-                "path": path,
-                "size": len(content),
-                "lines": content.count("\n") + 1,
-            }
-        except Exception as e:
-            return {"success": False, "path": path, "error": str(e)}
+    ) -> Any:
+        """Create or overwrite a file in the workspace.
+
+        Delegates to WriteFileTool so writes go through the same path-resolution
+        and sandbox guard as edit_file/apply_patch, and return a unified diff +
+        content hashes (auto-fed into the next turn — no separate git_diff needed).
+        """
+        from tools.file_tools import WriteFileTool
+
+        result = await WriteFileTool().execute(
+            self._tool_context(conversation_id, workspace_id, permission_mode, directory_access_mode),
+            path=path,
+            content=content,
+        )
+        return self._tool_result_payload(result)
 
     async def _handle_shell_command(
         self,
@@ -2073,56 +2069,6 @@ class ToolExecutor:
 
 
 # ---------------------------------------------------------------------------
-# Workspace Tool Handlers
-# ---------------------------------------------------------------------------
-
-
-def register_workspace_handlers(executor: ToolExecutor) -> None:
-    """Register handlers for all workspace tools.
-
-    Each handler is wrapped so that *conversation_id* is automatically
-    injected from the ToolCallRequest into the tool arguments.
-    """
-    # Lazy import to avoid circular dependencies
-    from workspace.tools import (
-        get_workspace_summary,
-        list_workspace_files,
-        read_workspace_file,
-    )
-
-    def _inject_conversation_id(
-        handler, request_attr: str = "conversation_id"
-    ):
-        """Wrap a handler to inject conversation_id from the request."""
-
-        async def _wrapper(**kwargs):
-            # conversation_id is injected by execute() via the closure below
-            return await handler(**kwargs)
-
-        return _wrapper
-
-    # Register list_workspace_files
-    executor.register_handler(
-        "list_workspace_files",
-        list_workspace_files,
-    )
-
-    # Register read_workspace_file
-    executor.register_handler(
-        "read_workspace_file",
-        read_workspace_file,
-    )
-
-    # Register get_workspace_summary
-    executor.register_handler(
-        "get_workspace_summary",
-        get_workspace_summary,
-    )
-
-    logger.info("Registered 3 workspace tool handlers")
-
-
-# ---------------------------------------------------------------------------
 # Global Executor Instance
 # ---------------------------------------------------------------------------
 
@@ -2130,12 +2076,8 @@ _executor: ToolExecutor | None = None
 
 
 def get_tool_executor() -> ToolExecutor:
-    """Get the global tool executor instance.
-
-    Automatically registers workspace tool handlers on first creation.
-    """
+    """Get the global tool executor instance."""
     global _executor
     if _executor is None:
         _executor = ToolExecutor()
-        register_workspace_handlers(_executor)
     return _executor
