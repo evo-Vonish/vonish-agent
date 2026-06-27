@@ -127,6 +127,28 @@ async def _git(root: Path, args: list[str], timeout: float = 30.0) -> tuple[int,
     return await GitRuntimeManager.run(args, cwd=root, timeout=timeout, home=_shadow_home(root.parent.parent if root.name == "shadow_worktree" else root))
 
 
+def _clear_stale_git_locks(git_dir: Path) -> None:
+    """Remove lock files left behind by a killed/interrupted git process.
+
+    A crash or restart mid-commit leaves .git/index.lock (and ref locks), which makes
+    every subsequent git command block until timeout — the root cause of the per-turn
+    checkpoint stall. The shadow repo is single-writer and operations are serialized,
+    so clearing these is safe.
+    """
+    if not git_dir.exists():
+        return
+    candidates = [git_dir / "index.lock", git_dir / "HEAD.lock", git_dir / "config.lock"]
+    try:
+        candidates += list((git_dir / "refs").glob("**/*.lock"))
+    except OSError:
+        pass
+    for lock in candidates:
+        try:
+            lock.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+
 async def ensure_shadow_repo(workspace_id: str) -> dict[str, Any]:
     root = workspace_path(workspace_id)
     shadow = _shadow_root(root)
@@ -134,6 +156,9 @@ async def ensure_shadow_repo(workspace_id: str) -> dict[str, Any]:
     runtime = await GitRuntimeManager.detect()
     if not runtime.available:
         return {"success": False, "workspace_id": workspace_id, "git_runtime": runtime.__dict__, "error": runtime.error}
+    # Clear stale locks from a previously-killed git process before any git command,
+    # otherwise add/commit would block for the full timeout window.
+    _clear_stale_git_locks(shadow / ".git")
     if not (shadow / ".git").exists():
         code, stdout, stderr = await GitRuntimeManager.run(["init"], cwd=shadow, timeout=10.0, home=_shadow_home(root))
         if code != 0:
