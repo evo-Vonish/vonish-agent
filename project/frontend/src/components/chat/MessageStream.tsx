@@ -4,7 +4,7 @@ import type { Message } from '@/types';
 import { MessageBubble } from './MessageBubble';
 import { WelcomeScreen } from './WelcomeScreen';
 import { useChatStore } from '@/stores/chatStore';
-import { MessageSquare } from 'lucide-react';
+import { Loader2, MessageSquare } from 'lucide-react';
 
 interface MessageStreamProps {
   className?: string;
@@ -13,6 +13,7 @@ interface MessageStreamProps {
 export function MessageStream({ className }: MessageStreamProps) {
   const messages = useChatStore((s) => s.messages);
   const editingTurn = useChatStore((s) => s.editingTurn);
+  const isLoadingConversation = useChatStore((s) => s.isLoadingConversation);
   const bottomRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const [userScrolled, setUserScrolled] = useState(false);
@@ -39,6 +40,17 @@ export function MessageStream({ className }: MessageStreamProps) {
     setUserScrolled(false);
     setShowScrollBtn(false);
   }, []);
+
+  // Loading a switched-into conversation — show a loader, never the welcome screen
+  // (a slow message-load must not look like an empty/blank conversation).
+  if (messages.length === 0 && isLoadingConversation) {
+    return (
+      <div className="flex flex-1 items-center justify-center py-10" role="status" aria-live="polite">
+        <Loader2 className="h-5 w-5 animate-spin text-foreground-subtle" />
+        <span className="ml-2 text-sm text-foreground-subtle">正在加载对话…</span>
+      </div>
+    );
+  }
 
   // Empty state — Welcome Screen
   if (messages.length === 0) {

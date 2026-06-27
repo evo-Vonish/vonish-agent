@@ -26,6 +26,15 @@ logger = get_logger(__name__)
 
 router = APIRouter(prefix="/api")
 
+# Fire-and-forget background tasks (e.g. best-effort git checkpoints). Keep strong refs
+# so they are not garbage-collected mid-flight.
+_bg_tasks: set = set()
+
+
+def _track_bg_task(task) -> None:
+    _bg_tasks.add(task)
+    task.add_done_callback(_bg_tasks.discard)
+
 
 # ---------------------------------------------------------------------------
 # Request/Response Models
@@ -203,21 +212,23 @@ async def chat_stream(
         try:
             from services.git_timeline_service import record_turn_start
 
-            # Hard time-bound: this git checkpoint runs BEFORE the streaming response
-            # begins, so if it ever stalls (slow/locked git on Windows) it would hang the
-            # whole turn with zero output. The checkpoint is best-effort — retry/rollback
-            # degrades gracefully without it — so on timeout we skip it and stream anyway.
-            await _asyncio.wait_for(
-                record_turn_start(
-                    conversation_id,
-                    selected_workspace_id,
-                    user_turn_id,
-                    message_preview=request.message,
-                ),
-                timeout=10,
-            )
+            # Best-effort "before turn" git checkpoint (enables retry/rollback). Runs in the
+            # BACKGROUND so it can never delay or wedge the streaming response — a slow
+            # checkpoint (the workspace copy runs in a thread and can't be cancelled by a
+            # timeout) must not block the user's answer. Retry degrades gracefully if the
+            # checkpoint isn't ready yet.
+            _ws_id, _turn = selected_workspace_id, user_turn_id
+            _preview = request.message
+
+            async def _bg_turn_start() -> None:
+                try:
+                    await record_turn_start(conversation_id, _ws_id, _turn, message_preview=_preview)
+                except Exception as exc:  # noqa: BLE001
+                    logger.warning(f"Turn start checkpoint failed: {exc}")
+
+            _track_bg_task(_asyncio.create_task(_bg_turn_start()))
         except Exception as exc:
-            logger.warning(f"Turn start checkpoint skipped (slow/failed): {exc}")
+            logger.warning(f"Turn start checkpoint not scheduled: {exc}")
 
     # Collect assistant response from SSE events
     assistant_parts: list[str] = []
@@ -771,19 +782,19 @@ async def chat_stream(
             try:
                 from services.git_timeline_service import record_turn_end
 
-                # Time-bound: a stalled end-checkpoint must not keep the SSE stream open
-                # forever (frontend would stay "streaming"). Best-effort, skip on timeout.
-                await _asyncio.wait_for(
-                    record_turn_end(
-                        conversation_id,
-                        selected_workspace_id,
-                        user_turn_id,
-                        status=turn_final_status,
-                    ),
-                    timeout=10,
-                )
+                # Background, best-effort: a stalled end-checkpoint must not keep the SSE
+                # stream open (frontend would stay "streaming") or delay completion.
+                _ws_id2, _turn2, _status2 = selected_workspace_id, user_turn_id, turn_final_status
+
+                async def _bg_turn_end() -> None:
+                    try:
+                        await record_turn_end(conversation_id, _ws_id2, _turn2, status=_status2)
+                    except Exception as exc:  # noqa: BLE001
+                        logger.warning(f"Turn end checkpoint failed: {exc}")
+
+                _track_bg_task(_asyncio.create_task(_bg_turn_end()))
             except Exception as exc:
-                logger.warning(f"Turn end checkpoint skipped (slow/failed): {exc}")
+                logger.warning(f"Turn end checkpoint not scheduled: {exc}")
 
     return StreamingResponse(
         event_generator(),

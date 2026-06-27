@@ -21,8 +21,11 @@ function Start-Backend {
         return $true
     }
     Write-Host "[VonishAgent] 启动后端..."
+    # 输出落盘，崩溃/traceback 事后可查（stdout/stderr 必须分两个文件）
     $proc = Start-Process -FilePath $venvPython -ArgumentList $mainPy `
-        -WorkingDirectory $backend -WindowStyle Minimized -PassThru
+        -WorkingDirectory $backend -WindowStyle Minimized -PassThru `
+        -RedirectStandardOutput (Join-Path $backend "backend.console.log") `
+        -RedirectStandardError (Join-Path $backend "backend.err.log")
     $script:backendProcess = $proc
 
     if ($wait) {

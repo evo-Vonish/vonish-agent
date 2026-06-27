@@ -17,6 +17,19 @@ logger = get_logger(__name__)
 
 _runtime_process: asyncio.subprocess.Process | None = None
 
+# Shared HTTP client. Building an httpx client per request synchronously creates an SSL
+# context (slow on Windows — it loads the system CA store), which runs ON the event loop
+# and blocks it. The browser-status poll hits this every few seconds, wedging the entire
+# backend (chat, /health, everything). Reuse one client so the context is built once.
+_http_client: "httpx.AsyncClient | None" = None
+
+
+def _get_http_client() -> "httpx.AsyncClient":
+    global _http_client
+    if _http_client is None or _http_client.is_closed:
+        _http_client = httpx.AsyncClient(trust_env=False)
+    return _http_client
+
 
 class BrowserRuntimeError(RuntimeError):
     """Structured Browser Runtime failure."""
@@ -233,8 +246,8 @@ class BrowserRuntimeClient:
     ) -> dict[str, Any]:
         url = f"{self.base_url}{path}"
         try:
-            async with httpx.AsyncClient(timeout=timeout or self.timeout, trust_env=False) as client:
-                response = await client.request(method, url, json=json_data)
+            client = _get_http_client()
+            response = await client.request(method, url, json=json_data, timeout=timeout or self.timeout)
         except httpx.TimeoutException as exc:
             raise BrowserRuntimeError("BROWSER_RUNTIME_TIMEOUT", f"{method} {url} timed out", detail={"url": url}) from exc
         except httpx.ConnectError as exc:
@@ -300,6 +313,11 @@ async def start_browser_runtime() -> None:
         stdout=out_log,
         stderr=err_log,
     )
+    # Tie node (and any chromium it spawns) to this backend's lifetime so it can never
+    # be orphaned if the backend dies abnormally — orphans pile up and exhaust resources.
+    from core.win_job import tie_process_to_backend_lifetime
+
+    tie_process_to_backend_lifetime(_runtime_process.pid)
 
 
 async def shutdown_browser_runtime() -> None:

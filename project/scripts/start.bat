@@ -30,7 +30,8 @@ if %errorlevel% equ 0 (
 )
 
 echo [启动] 后端服务...
-start "VonishAgent-Backend" /MIN "%VENV_PYTHON%" "%BACKEND%\main.py"
+:: 输出落盘到 backend.console.log，崩溃/异常可事后排查（原来只进最小化窗口，关掉就丢）
+start "VonishAgent-Backend" /MIN cmd /c ""%VENV_PYTHON%" "%BACKEND%\main.py" > "%BACKEND%\backend.console.log" 2>&1"
 
 :: Wait for backend to be ready
 echo [等待] 后端就绪...

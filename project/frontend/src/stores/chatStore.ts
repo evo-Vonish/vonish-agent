@@ -117,6 +117,9 @@ interface ChatState {
   availableProfiles: ContextProfile[];
   contextUsage: ContextUsage | null;
   isStreaming: boolean;
+  /** True while a conversation's messages are being fetched on switch (shows a loader,
+   *  not the welcome screen, so a slow load never looks like an empty/blank conversation). */
+  isLoadingConversation: boolean;
   inputText: string;
   attachments: { id: string; file: File; uploading: boolean }[];
   suggestions: string[];
@@ -740,6 +743,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
   availableProfiles: contextProfiles,
   contextUsage: null,
   isStreaming: false,
+  isLoadingConversation: false,
   inputText: '',
   attachments: [],
   suggestions: [],
@@ -1778,6 +1782,8 @@ export const useChatStore = create<ChatState>((set, get) => ({
       return {
         currentConversationId: id,
         messages: localMessages,
+        // Fetching from the server below — show a loader, not the welcome screen.
+        isLoadingConversation: localMessages.length === 0,
         ...currentRuntimePatch({ ...state, currentConversationId: id }, state.conversationRuntimes),
       };
     });
@@ -1842,6 +1848,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
     set((state) => {
       if (state.currentConversationId !== id) return state;
       return {
+        isLoadingConversation: false,
         ...currentRuntimePatch(state, state.conversationRuntimes),
       };
     });
@@ -1854,9 +1861,10 @@ export const useChatStore = create<ChatState>((set, get) => ({
 
   createConversation: async (title = 'New chat') => {
     if (createConversationPromise) return createConversationPromise;
-    // Optimistic: clear the conversation view immediately so clicking "新建对话" feels
-    // instant (shows the welcome screen) instead of freezing on the backend round-trip.
-    set({ messages: [], apiError: null, editingTurn: null, inputText: '' });
+    // NOTE: do NOT clear messages here. The switch to the new (empty) conversation happens
+    // atomically below once the backend returns the id — clearing early would wipe the
+    // CURRENT conversation's bubbles while still showing it, which looked like the old
+    // conversation lost its content and didn't switch. The create is fast now.
     createConversationPromise = (async () => {
       const projectId = useSessionDraftStore.getState().workspaceId;
       const projectConversation = projectId

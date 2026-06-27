@@ -109,6 +109,17 @@ _result_store = ResearchResultStore()
 _runtime_process: asyncio.subprocess.Process | None = None
 _start_lock: asyncio.Lock | None = None
 
+# Shared HTTP client — see browser_runtime_client: a per-request httpx client builds an
+# SSL context synchronously on the event loop (slow on Windows), blocking the backend.
+_http_client: "httpx.AsyncClient | None" = None
+
+
+def _get_http_client() -> "httpx.AsyncClient":
+    global _http_client
+    if _http_client is None or _http_client.is_closed:
+        _http_client = httpx.AsyncClient(trust_env=False)
+    return _http_client
+
 
 def _get_start_lock() -> asyncio.Lock:
     """Single-flight lock so concurrent tool calls don't each spawn the runtime."""
@@ -507,8 +518,8 @@ class HollowSearchCoreClient:
     ) -> dict[str, Any]:
         url = f"{self.base_url}{path}"
         try:
-            async with httpx.AsyncClient(timeout=timeout or self.timeout, trust_env=False) as client:
-                response = await client.request(method, url, json=json_data)
+            client = _get_http_client()
+            response = await client.request(method, url, json=json_data, timeout=timeout or self.timeout)
         except httpx.TimeoutException as exc:
             raise ResearchRuntimeError("RESEARCH_TIMEOUT", f"{method} {url} timed out", detail={"url": url}) from exc
         except httpx.ConnectError as exc:
@@ -574,6 +585,11 @@ async def start_hollow_search_core() -> None:
             stdout=out_log,
             stderr=err_log,
         )
+        # Tie node to this backend's lifetime so it can never be orphaned on abnormal
+        # backend death (orphans accumulate across restarts and exhaust resources).
+        from core.win_job import tie_process_to_backend_lifetime
+
+        tie_process_to_backend_lifetime(_runtime_process.pid)
 
 
 async def shutdown_hollow_search_core() -> None:
