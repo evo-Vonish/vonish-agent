@@ -922,6 +922,7 @@ def _message_plain_text(message: Message) -> str:
     if isinstance(content, str):
         return content
     texts: list[str] = []
+    seg_texts: list[str] = []
     if isinstance(content, list):
         for block in content:
             if not isinstance(block, dict):
@@ -932,8 +933,11 @@ def _message_plain_text(message: Message) -> str:
             elif btype == "segments":
                 for seg in block.get("segments") or []:
                     if isinstance(seg, dict) and seg.get("type") == "text":
-                        texts.append(str(seg.get("content", "")))
-    return "\n\n".join(text for text in texts if text.strip())
+                        seg_texts.append(str(seg.get("content", "")))
+    # 最终答案以顶层 text block 为准；只有完全没有顶层 text 时才回退到 segments 里的 text。
+    # 否则同一段回复会被 text block + segment text 各算一遍，导出里凭空多出一份。
+    chosen = texts if any(t.strip() for t in texts) else seg_texts
+    return "\n\n".join(text for text in chosen if text.strip())
 
 
 def _model_label(conversation: Conversation, opts: dict[str, Any]) -> str:
@@ -1002,10 +1006,8 @@ def _append_execution_step_md(lines: list[str], step: dict[str, Any], conversati
 def _append_segment_md(lines: list[str], segment: dict[str, Any], conversation: Conversation, opts: dict[str, Any]) -> None:
     stype = str(segment.get("type") or "")
     if stype == "text":
-        if opts.get("includeFinalText", True):
-            text = _maybe_anonymize(str(segment.get("content") or ""), conversation, opts)
-            if text.strip():
-                lines += [text, ""]
+        # 回复正文已由 _message_plain_text 在消息开头统一输出一次；此处不再重复输出 segment
+        # 里的 text，否则同一段回复会在导出里出现多份（流式累积 + 最终消息 + 处理区间事件回放）。
         return
     if stype == "thinking":
         if opts.get("includeThinking", True):
