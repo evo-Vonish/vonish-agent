@@ -1,0 +1,256 @@
+pageType: content
+background:
+  type: solid
+  color: "$background"
+elements:
+  - elementId: title-bar
+    elementType: shape
+    bounds: [60, 50, 3, 28]
+    shapeName: rect
+    fill: {type: solid, color: "$accent"}
+  - elementId: page-title
+    elementType: text
+    bounds: [76, 48, 900, 36]
+    content:
+      style: "$title"
+      fontSize: 30
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p>Workspace 系统：会话级文件隔离与版本追踪</p>
+  - elementId: left-section
+    elementType: text
+    bounds: [60, 110, 300, 26]
+    content:
+      style: "$heading"
+      fontSize: 18
+      color: "$accent"
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p>核心功能</p>
+  - elementId: feat1-bg
+    elementType: shape
+    bounds: [60, 150, 560, 70]
+    shapeName: rect
+    fill: {type: solid, color: "$card"}
+  - elementId: feat1-icon
+    elementType: icon
+    bounds: [80, 168, 28, 28]
+    iconName: "fas:shield-halved"
+    fill: {type: solid, color: "$primary"}
+  - elementId: feat1-title
+    elementType: text
+    bounds: [120, 158, 200, 24]
+    content:
+      style: "$heading"
+      fontSize: 18
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p>会话级隔离</p>
+  - elementId: feat1-desc
+    elementType: text
+    bounds: [120, 186, 480, 24]
+    content:
+      style: "$body"
+      fontSize: 14
+      color: "$secondary"
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p>每个对话拥有独立 Workspace，文件操作相互隔离</p>
+  - elementId: feat2-bg
+    elementType: shape
+    bounds: [60, 230, 560, 70]
+    shapeName: rect
+    fill: {type: solid, color: "$card"}
+  - elementId: feat2-icon
+    elementType: icon
+    bounds: [80, 248, 28, 28]
+    iconName: "fas:lock"
+    fill: {type: solid, color: "$primary"}
+  - elementId: feat2-title
+    elementType: text
+    bounds: [120, 238, 200, 24]
+    content:
+      style: "$heading"
+      fontSize: 18
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p>路径沙箱</p>
+  - elementId: feat2-desc
+    elementType: text
+    bounds: [120, 266, 480, 24]
+    content:
+      style: "$body"
+      fontSize: 14
+      color: "$secondary"
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p>限制在 /workspaces/{user_id}/{conversation_id}/ 内，禁止 ../ 遍历</p>
+  - elementId: feat3-bg
+    elementType: shape
+    bounds: [60, 310, 560, 70]
+    shapeName: rect
+    fill: {type: solid, color: "$card"}
+  - elementId: feat3-icon
+    elementType: icon
+    bounds: [80, 328, 28, 28]
+    iconName: "fas:hard-drive"
+    fill: {type: solid, color: "$primary"}
+  - elementId: feat3-title
+    elementType: text
+    bounds: [120, 318, 200, 24]
+    content:
+      style: "$heading"
+      fontSize: 18
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p>双存储模式</p>
+  - elementId: feat3-desc
+    elementType: text
+    bounds: [120, 346, 480, 24]
+    content:
+      style: "$body"
+      fontSize: 14
+      color: "$secondary"
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p>Server Provider + Local Provider，支持本地缓存兜底</p>
+  - elementId: feat4-bg
+    elementType: shape
+    bounds: [60, 390, 560, 70]
+    shapeName: rect
+    fill: {type: solid, color: "$card"}
+  - elementId: feat4-icon
+    elementType: icon
+    bounds: [80, 408, 28, 28]
+    iconName: "fas:clock-rotate-left"
+    fill: {type: solid, color: "$primary"}
+  - elementId: feat4-title
+    elementType: text
+    bounds: [120, 398, 200, 24]
+    content:
+      style: "$heading"
+      fontSize: 18
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p>快照与 Diff</p>
+  - elementId: feat4-desc
+    elementType: text
+    bounds: [120, 426, 480, 24]
+    content:
+      style: "$body"
+      fontSize: 14
+      color: "$secondary"
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p>自动记录文件变更前后的 file_manifest，对比 Workspace 变更</p>
+  - elementId: right-section
+    elementType: text
+    bounds: [660, 110, 300, 26]
+    content:
+      style: "$heading"
+      fontSize: 18
+      color: "$accent"
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p>安全机制</p>
+  - elementId: sec1-bg
+    elementType: shape
+    bounds: [660, 150, 560, 70]
+    shapeName: rect
+    fill: {type: solid, color: "$card"}
+  - elementId: sec1-icon
+    elementType: icon
+    bounds: [680, 168, 28, 28]
+    iconName: "fas:check-double"
+    fill: {type: solid, color: "$success"}
+  - elementId: sec1-text
+    elementType: text
+    bounds: [720, 158, 480, 52]
+    content:
+      style: "$body"
+      fontSize: 16
+      lineHeight: 1.5
+      align: [left, middle]
+      text: |
+        <p>路径归一化 + 符号链接检测</p>
+  - elementId: sec2-bg
+    elementType: shape
+    bounds: [660, 230, 560, 70]
+    shapeName: rect
+    fill: {type: solid, color: "$card"}
+  - elementId: sec2-icon
+    elementType: icon
+    bounds: [680, 248, 28, 28]
+    iconName: "fas:file-shield"
+    fill: {type: solid, color: "$success"}
+  - elementId: sec2-text
+    elementType: text
+    bounds: [720, 238, 480, 52]
+    content:
+      style: "$body"
+      fontSize: 16
+      lineHeight: 1.5
+      align: [left, middle]
+      text: |
+        <p>文件大小限制 50MB，MIME 类型白名单</p>
+  - elementId: sec3-bg
+    elementType: shape
+    bounds: [660, 310, 560, 70]
+    shapeName: rect
+    fill: {type: solid, color: "$card"}
+  - elementId: sec3-icon
+    elementType: icon
+    bounds: [680, 328, 28, 28]
+    iconName: "fas:file-import"
+    fill: {type: solid, color: "$success"}
+  - elementId: sec3-text
+    elementType: text
+    bounds: [720, 318, 480, 52]
+    content:
+      style: "$body"
+      fontSize: 16
+      lineHeight: 1.5
+      align: [left, middle]
+      text: |
+        <p>自动解析 PDF/DOCX/PPTX 并建立向量索引</p>
+  - elementId: sec4-bg
+    elementType: shape
+    bounds: [660, 390, 560, 70]
+    shapeName: rect
+    fill: {type: solid, color: "$card"}
+  - elementId: sec4-icon
+    elementType: icon
+    bounds: [680, 408, 28, 28]
+    iconName: "fas:key"
+    fill: {type: solid, color: "$success"}
+  - elementId: sec4-text
+    elementType: text
+    bounds: [720, 398, 480, 52]
+    content:
+      style: "$body"
+      fontSize: 16
+      lineHeight: 1.5
+      align: [left, middle]
+      text: |
+        <p>JWT 认证占位 + 工具参数 JSON Schema 严格校验</p>
+  - elementId: page-num
+    elementType: text
+    bounds: [1160, 680, 60, 20]
+    content:
+      style: "$caption"
+      fontSize: 14
+      align: [right, middle]
+      wrap: false
+      text: |
+        <p>10</p>

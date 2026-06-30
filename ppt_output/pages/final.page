@@ -1,0 +1,70 @@
+pageType: final
+background:
+  type: solid
+  color: "$background"
+elements:
+  - elementId: deco-line-top
+    elementType: shape
+    bounds: [540, 220, 200, 0]
+    shapeName: straightConnector1
+    border: {style: solid, width: 2, color: "$accent"}
+  - elementId: main-title
+    elementType: text
+    bounds: [140, 250, 1000, 70]
+    content:
+      style: "$title"
+      fontSize: 40
+      letterSpacing: 3
+      align: [center, middle]
+      wrap: false
+      text: |
+        <p>持续进化，构建更智能的 Agent 工作台</p>
+  - elementId: subtitle
+    elementType: text
+    bounds: [240, 340, 800, 40]
+    content:
+      style: "$subtitle"
+      fontSize: 20
+      align: [center, middle]
+      wrap: false
+      text: |
+        <p>多模型 · 多工具 · 流式交互 · 智能上下文</p>
+  - elementId: deco-line-bottom
+    elementType: shape
+    bounds: [540, 400, 200, 0]
+    shapeName: straightConnector1
+    border: {style: solid, width: 2, color: "$accent"}
+  - elementId: next-steps
+    elementType: text
+    bounds: [240, 430, 800, 120]
+    content:
+      style: "$body"
+      fontSize: 16
+      lineHeight: 1.8
+      color: "$secondary"
+      align: [center, top]
+      text: |
+        <p>下一步：Toast 系统完善 | DOCX 导出 | 文件预览页面</p>
+        <p>write_to_file 工具启用 | 更多模型接入</p>
+  - elementId: github-link
+    elementType: text
+    bounds: [340, 560, 600, 30]
+    content:
+      style: "$caption"
+      fontSize: 16
+      align: [center, middle]
+      wrap: false
+      text: |
+        <p><a href="https://github.com/evo-Vonish/vonish-agent">github.com/evo-Vonish/vonish-agent</a></p>
+  - elementId: bg-deco-1
+    elementType: shape
+    bounds: [40, 80, 100, 100]
+    shapeName: ellipse
+    opacity: 0.05
+    fill: {type: solid, color: "$primary"}
+  - elementId: bg-deco-2
+    elementType: shape
+    bounds: [1140, 540, 80, 80]
+    shapeName: ellipse
+    opacity: 0.04
+    fill: {type: solid, color: "$accent"}

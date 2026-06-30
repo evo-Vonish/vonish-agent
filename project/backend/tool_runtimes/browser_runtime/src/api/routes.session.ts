@@ -64,6 +64,8 @@ interface CreateSessionResponse {
   title: string;
   /** 视口尺寸 */
   viewport: { width: number; height: number };
+  /** Browser Runtime is always headless; UI is mirrored in Workbench. */
+  headless: boolean;
 }
 
 /**
@@ -161,7 +163,7 @@ export default async function sessionRoutes(
       };
     }
 
-    const { url, session_id, headless, viewport_width, viewport_height, user_agent, locale, timezone } =
+    const { url, session_id, viewport_width, viewport_height, user_agent, locale, timezone } =
       request.body;
 
     // 参数校验
@@ -181,7 +183,9 @@ export default async function sessionRoutes(
         height: viewport_height || (fastify as any).runtimeConfig?.defaultViewport?.height || 720,
       };
       const config: Partial<SessionConfig> = {
-        headless: headless ?? (fastify as any).runtimeConfig?.headless ?? false,
+        // VonishAgent mirrors browser state inside the Workbench. The runtime
+        // must never pop a native Chrome window, regardless of request payload.
+        headless: true,
         viewport,
       };
 
@@ -213,6 +217,7 @@ export default async function sessionRoutes(
         url: result.url,
         title: result.title,
         viewport,
+        headless: true,
       };
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
@@ -349,6 +354,78 @@ export default async function sessionRoutes(
       return {
         sessions: [],
         total: 0,
+      };
+    }
+  });
+
+  /**
+   * POST /api/browser/content — 返回当前活动页渲染后的完整 HTML
+   *
+   * 供 VonishAgent 的 web_scrape / 应用内阅读视图复用本运行时已有的浏览器渲染能力，
+   * 避免为抓取再安装第二套 Chromium。取活动页 page.content() 原样返回，
+   * 交给上层（Scrapling Selector）做选择器抽取 / 阅读器排版。
+   *
+   * 请求体: { "session_id": "xxx", "page_id"?: "yyy" }
+   * 成功:   { "success": true, "session_id", "url", "html" }
+   */
+  fastify.post<{
+    Body: { session_id: string; page_id?: string };
+  }>('/api/browser/content', async (request, reply) => {
+    const sessionManager = (fastify as any).browserSessionManager;
+    if (!sessionManager) {
+      reply.status(500);
+      return {
+        success: false,
+        error_code: 'RUNTIME_NOT_AVAILABLE',
+        error_message: 'Browser session manager not initialized',
+      };
+    }
+
+    const { session_id } = (request.body || {}) as { session_id?: string };
+    if (!session_id) {
+      reply.status(400);
+      return {
+        success: false,
+        error_code: 'INVALID_PARAMETER',
+        error_message: 'Parameter "session_id" is required',
+      };
+    }
+
+    if (sessionManager.hasSession && !sessionManager.hasSession(session_id)) {
+      reply.status(400);
+      return {
+        success: false,
+        error_code: 'INVALID_SESSION',
+        error_message: `Session not found: ${session_id}`,
+      };
+    }
+
+    try {
+      const page = sessionManager.getActivePage(session_id);
+      if (!page) {
+        reply.status(400);
+        return {
+          success: false,
+          error_code: 'INVALID_SESSION',
+          error_message: `No active page for session: ${session_id}`,
+        };
+      }
+      const html: string = await page.content();
+      reply.status(200);
+      return {
+        success: true,
+        session_id,
+        url: page.url(),
+        html,
+      };
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      log.error({ err: message, session_id }, 'Failed to get page content');
+      reply.status(500);
+      return {
+        success: false,
+        error_code: 'CONTENT_FETCH_FAILED',
+        error_message: `Failed to get page content: ${message}`,
       };
     }
   });

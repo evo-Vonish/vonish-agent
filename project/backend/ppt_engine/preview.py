@@ -16,6 +16,7 @@ from typing import Protocol
 
 from PIL import Image, ImageDraw, ImageFont
 
+from .image_assets import fit_image_to_box, resolve_image_source
 from .schema import (
     PX_PER_PT,
     Align,
@@ -122,24 +123,29 @@ class PreviewProvider(Protocol):
 class PillowPreviewProvider:
     """Default provider: deterministic SlideIR -> PNG, no external office."""
 
-    def render_slide(self, ir: SlideIR, tokens: ThemeTokens, scale: float = 1.0) -> Image.Image:
+    def render_slide(self, ir: SlideIR, tokens: ThemeTokens, scale: float = 1.0,
+                     workspace_root=None) -> Image.Image:
         W = int(ir.canvas.width * scale)
         H = int(ir.canvas.height * scale)
         img = Image.new("RGB", (W, H), _hex(ir.background.color))
         draw = ImageDraw.Draw(img)
         for el in sorted(ir.elements, key=lambda e: e.z_index):
-            self._draw(draw, el, tokens, scale)
+            self._draw(draw, el, tokens, scale, img, workspace_root)
         return img
 
-    def _draw(self, draw, el: SlideElement, tokens: ThemeTokens, scale: float) -> None:
+    def _draw(self, draw, el: SlideElement, tokens: ThemeTokens, scale: float,
+              canvas: Image.Image | None = None, workspace_root=None) -> None:
         t = el.type.value
         if t == "group":
             for c in sorted(el.children, key=lambda e: e.z_index):
-                self._draw(draw, c, tokens, scale)
+                self._draw(draw, c, tokens, scale, canvas, workspace_root)
             return
         b = el.bbox
         x0, y0 = b.x * scale, b.y * scale
         x1, y1 = b.x2 * scale, b.y2 * scale
+        if t == "image":
+            self._draw_image(draw, el, scale, canvas, workspace_root)
+            return
         if t in ("shape", "line"):
             st = el.shape_style
             fill = _hex(st.fill) if st and st.fill else None
@@ -247,6 +253,46 @@ class PillowPreviewProvider:
                           label, font=font, fill=axis)
 
 
+    def _draw_image(self, draw, el: SlideElement, scale: float,
+                    canvas: Image.Image | None, workspace_root=None) -> None:
+        """Paste a fitted bitmap into the slide image; degrade to a placeholder.
+
+        Mirrors the .pptx renderer: the source is crop+fit+opacity-processed to
+        the box size, then composited. A missing/unreadable source or any Pillow
+        error draws a neutral placeholder box instead of crashing the preview.
+        """
+        b = el.bbox
+        bw = max(1, int(round(b.width * scale)))
+        bh = max(1, int(round(b.height * scale)))
+        ox, oy = int(round(b.x * scale)), int(round(b.y * scale))
+        img = el.image
+        src = resolve_image_source(img, workspace_root)
+        if src is not None and img is not None and canvas is not None:
+            fitted = fit_image_to_box(
+                src, b.width, b.height, fit=img.fit, opacity=img.opacity,
+                crop=img.crop, scale=scale)
+            if fitted is not None:
+                try:
+                    canvas.paste(fitted, (ox, oy), fitted)
+                    return
+                except Exception:
+                    pass  # fall through to placeholder
+        # placeholder: light grey box with a thin border + alt label
+        x0, y0 = b.x * scale, b.y * scale
+        x1, y1 = b.x2 * scale, b.y2 * scale
+        draw.rectangle([x0, y0, x1, y1], fill=_hex("#E5E7EB"),
+                       outline=_hex("#9CA3AF"), width=max(1, int(scale)))
+        alt = (img.alt_text if img and img.alt_text else "image")
+        try:
+            font = _font("body", int(12 * scale), False)
+            label = f"[{alt}]"
+            lw = draw.textlength(label, font=font)
+            draw.text((x0 + (bw - lw) / 2, y0 + bh / 2 - 6 * scale),
+                      label, font=font, fill=_hex("#6B7280"))
+        except Exception:
+            pass
+
+
 def _hex(color: str | None, fallback: str = "#000000") -> tuple[int, int, int]:
     h = (color or fallback).lstrip("#")
     if len(h) == 3:
@@ -260,13 +306,14 @@ _provider = PillowPreviewProvider()
 
 
 def render_previews(slides: list[SlideIR], tokens: ThemeTokens, out_dir: str | Path,
-                    *, scale: float = 1.0, prefix: str = "slide") -> list[str]:
+                    *, scale: float = 1.0, prefix: str = "slide",
+                    workspace_root=None) -> list[str]:
     """Render each slide to ``out_dir/<prefix>-NN.png``; return relative file names."""
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     names: list[str] = []
     for ir in slides:
-        img = _provider.render_slide(ir, tokens, scale)
+        img = _provider.render_slide(ir, tokens, scale, workspace_root=workspace_root)
         name = f"{prefix}-{ir.slide_index:02d}.png"
         img.save(str(out / name), "PNG")
         names.append(name)

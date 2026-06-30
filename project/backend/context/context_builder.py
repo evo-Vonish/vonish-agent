@@ -38,6 +38,7 @@ from context.minimal_context import (
     MAX_CONTEXT_TOKENS,
     THINKING_RETENTION_TURNS,
     ContextLimitExceededError,
+    apply_image_lifecycle,
     consume_expansion_build,
     estimate_tokens,
     format_tool_result_for_context,
@@ -237,35 +238,51 @@ class ContextBuilder:
         sys_tokens = self._estimate_tokens(system_prompt)
         budget.add_usage(sys_tokens)
 
-        # 4b: User Memory
-        user_memory_text = await self._build_user_memory(conversation_id, user_query, profile)
+        # 4b-4f: Build the independent context blocks CONCURRENTLY.
+        # Each helper opens its own DB session / hits filesystem|git|recall and has
+        # its own try/except (never raises), so gather is safe. This collapses six
+        # sequential round-trips — whose SUM was the bulk of the pre-first-token
+        # latency the user feels after sending a message — into a single slowest one.
+        import asyncio
+
+        (
+            user_memory_text,
+            briefing_text,
+            ws_refs_text,
+            workspace_status_text,
+            vccs_context_text,
+            recent_messages,
+        ) = await asyncio.gather(
+            self._build_user_memory(conversation_id, user_query, profile),
+            self._build_cycle_briefing(conversation_id),
+            self._build_workspace_refs(conversation_id, profile),
+            self._build_workspace_status(conversation_id),
+            self._build_vccs_context(conversation_id),
+            self._fetch_recent_messages(conversation_id, profile),
+        )
+
+        # Token accounting (sync, cheap). add_usage is additive — order is irrelevant.
         ctx.user_memory_text = user_memory_text
         mem_tokens = self._estimate_tokens(user_memory_text)
         budget.add_usage(mem_tokens)
 
-        # 4c: Cycle Briefing (if applicable)
-        briefing_text = await self._build_cycle_briefing(conversation_id)
         ctx.cycle_briefing_text = briefing_text
         brief_tokens = self._estimate_tokens(briefing_text)
         budget.add_usage(brief_tokens)
 
-        # 4d: Workspace References
-        ws_refs_text = await self._build_workspace_refs(conversation_id, profile)
         ctx.workspace_refs_text = ws_refs_text
         ws_tokens = self._estimate_tokens(ws_refs_text)
         budget.add_usage(ws_tokens)
 
-        workspace_status_text = await self._build_workspace_status(conversation_id)
         ctx.workspace_status_text = workspace_status_text
         workspace_status_tokens = self._estimate_tokens(workspace_status_text)
         budget.add_usage(workspace_status_tokens)
 
-        vccs_context_text = await self._build_vccs_context(conversation_id)
         ctx.vccs_context_text = vccs_context_text
         vccs_tokens = self._estimate_tokens(vccs_context_text)
         budget.add_usage(vccs_tokens)
 
-        # 4e: Tool Definitions (alphabetically sorted for cache stability)
+        # 4e: Tool Definitions (sync, alphabetically sorted for cache stability)
         tool_defs = self._fetch_tool_definitions()
         tool_defs.sort(key=lambda t: t.get("name", ""))  # Stable alphabetical order
         ctx.tools = tool_defs
@@ -276,8 +293,7 @@ class ContextBuilder:
         )
         budget.add_usage(tool_tokens)
 
-        # 4f: Recent Messages (Sacred Window — append-only)
-        recent_messages = await self._fetch_recent_messages(conversation_id, profile)
+        # 4f: Recent Messages (Sacred Window — append-only); fetched in the gather above.
         if recent_messages and recent_messages[-1].get("role") == "user":
             # chat_stream stores the user message before AgentLoop starts; the
             # current query is appended separately below, so drop that duplicate.
@@ -596,16 +612,19 @@ class ContextBuilder:
             status = await git_status(conversation_id)
             file_count = 0
             if root.exists():
-                for path in root.rglob("*"):
-                    if not path.is_file():
-                        continue
-                    try:
-                        rel_parts = path.relative_to(root).parts
-                    except ValueError:
-                        continue
-                    if ".git" in rel_parts or ".workspace" in rel_parts:
-                        continue
-                    file_count += 1
+                # Bounded walk: prune heavy/infra dirs (never descend) and cap the
+                # count. The old rglob("*") traversed the ENTIRE tree — node_modules,
+                # caches, .extracted images — on every single message.
+                import os
+
+                _SKIP_DIRS = {".git", ".workspace", "node_modules", "__pycache__",
+                              ".venv", ".extracted", ".cache"}
+                _FILE_CAP = 5000
+                for _dirpath, _dirnames, _filenames in os.walk(root):
+                    _dirnames[:] = [d for d in _dirnames if d not in _SKIP_DIRS]
+                    file_count += len(_filenames)
+                    if file_count >= _FILE_CAP:
+                        break
 
             dirty_count = sum(
                 len(status.get(key, []) or [])
@@ -793,6 +812,20 @@ class ContextBuilder:
                 for _, _, event_messages in events
                 for message in event_messages
             ]
+            # Multimodal image lifecycle: keep full image blocks only for the
+            # most recent rounds (default 2) and up to max_live (default 3)
+            # images; degrade older/excess images to caption + content_ref text.
+            # No-op when no message carries an image block (pure-text path).
+            try:
+                from core.config import settings as _settings
+
+                messages = apply_image_lifecycle(
+                    messages,
+                    rounds=_settings.image_context_rounds,
+                    max_live=_settings.image_context_max_live,
+                )
+            except Exception as e:  # never break the text path on lifecycle errors
+                logger.debug(f"Image lifecycle skipped: {e}")
             consume_expansion_build(conversation_id)
             try:
                 from context.context_memory import consume_context_recall_turn

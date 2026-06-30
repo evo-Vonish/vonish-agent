@@ -34,7 +34,6 @@ import {
   type ExportConversationOptions,
 } from '@/services/api';
 import { useWorkbenchStore } from '@/stores/workbenchStore';
-import { Logo } from './Logo';
 
 interface SidebarProps {
   className?: string;
@@ -125,11 +124,11 @@ function SectionHeader({
   action?: React.ReactNode;
 }) {
   return (
-    <div className="group flex h-8 items-center gap-1 px-2">
+    <div className="group flex h-8 items-center gap-1 px-3">
       <button
         type="button"
         onClick={onToggle}
-        className="flex min-w-0 flex-1 items-center gap-2 rounded-lg px-1.5 py-1 text-left text-[12px] font-medium text-foreground-muted transition-colors hover:text-foreground"
+        className="flex min-w-0 flex-1 items-center gap-2 rounded px-0.5 py-1 text-left text-[12px] font-medium text-foreground-muted transition-colors hover:text-foreground"
       >
         <span className="grid h-4 w-4 place-items-center text-foreground-subtle">
           {expanded ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
@@ -160,7 +159,7 @@ function SidebarIconButton({
       onClick={onClick}
       title={title}
       className={cn(
-        'grid h-6 w-6 place-items-center rounded-md text-foreground-subtle opacity-0 transition-all hover:bg-white/[0.07] group-hover:opacity-100',
+        'grid h-6 w-6 place-items-center rounded text-foreground-subtle opacity-0 transition-all hover:bg-white/[0.08] group-hover:opacity-100',
         danger ? 'hover:text-error' : 'hover:text-foreground',
       )}
     >
@@ -195,14 +194,20 @@ function ConversationRow({
       onClick={onSelect}
       onKeyDown={(event) => event.key === 'Enter' && onSelect()}
       className={cn(
-        'group flex min-h-9 cursor-pointer items-start gap-2 rounded-md px-2 py-2 text-left transition-colors',
+        'group flex min-h-9 cursor-pointer items-start gap-3 rounded-md px-3 py-1.5 text-left transition-colors',
         nested ? 'ml-8' : 'ml-0',
         active
-          ? 'bg-primary/10 text-foreground shadow-[inset_0_0_0_1px_var(--v-accent-24)]'
-          : 'text-foreground-muted hover:bg-surface-hover hover:text-foreground',
+          ? 'bg-white/[0.105] text-foreground'
+          : 'text-foreground-muted hover:bg-white/[0.055] hover:text-foreground',
       )}
     >
-      <MessageSquare className="mt-0.5 h-3.5 w-3.5 shrink-0 text-foreground-subtle" />
+      <span
+        className={cn(
+          'mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full border border-foreground-subtle',
+          active && 'border-foreground-muted bg-foreground-muted',
+          isRunning && 'border-primary bg-primary',
+        )}
+      />
       <div className="min-w-0 flex-1">
         <div className="truncate text-[13px] font-medium leading-4">{conversation.title}</div>
         {searchResult?.matches.length ? (
@@ -220,7 +225,7 @@ function ConversationRow({
         )}
       </div>
       <div className="flex shrink-0 items-center gap-0.5">
-        {isRunning && <Loader2 className="mr-1 mt-0.5 h-3.5 w-3.5 animate-spin text-primary" />}
+        {isRunning && <Loader2 className="mr-1 mt-0.5 h-3.5 w-3.5 animate-spin text-foreground-muted" />}
         <SidebarIconButton title="导出" onClick={(event) => { event.stopPropagation(); onExport(); }}>
           <Download className="h-3.5 w-3.5" />
         </SidebarIconButton>
@@ -312,16 +317,16 @@ function ExportModal({
       <div className="fixed inset-0 z-[90] bg-black/55 backdrop-blur-sm" onClick={onClose} />
       <div className="fixed inset-0 z-[91] grid place-items-center p-3 sm:p-4" onClick={onClose}>
         <div
-          className="flex max-h-[calc(100vh-24px)] w-[min(720px,calc(100vw-24px))] min-w-0 flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#1d1d1d] shadow-[0_24px_80px_rgba(0,0,0,0.55)]"
+          className="flex max-h-[calc(100vh-24px)] w-[min(720px,calc(100vw-24px))] min-w-0 flex-col overflow-hidden rounded-md border border-white/10 bg-[#1d1d1d] shadow-[0_24px_80px_rgba(0,0,0,0.55)]"
           onClick={(event) => event.stopPropagation()}
         >
-          <div className="shrink-0 border-b border-white/10 bg-[radial-gradient(circle_at_20%_0%,rgba(99,102,241,0.22),transparent_34%),#202020] px-5 py-4">
+          <div className="shrink-0 border-b border-white/10 bg-[#202020] px-5 py-4">
             <div className="flex items-start justify-between gap-4">
               <div className="min-w-0">
                 <div className="text-sm font-semibold text-foreground">导出会话模板</div>
                 <div className="mt-1 truncate text-xs text-foreground-subtle">{conversation.title}</div>
               </div>
-              <button className="rounded-lg p-1 text-foreground-muted hover:bg-white/10 hover:text-foreground" onClick={onClose}>
+              <button className="rounded p-1 text-foreground-muted hover:bg-white/10 hover:text-foreground" onClick={onClose}>
                 <X className="h-4 w-4" />
               </button>
             </div>
@@ -330,14 +335,14 @@ function ExportModal({
             <div className="space-y-3">
               <div>
                 <div className="mb-1 text-[11px] font-medium text-foreground-subtle">格式</div>
-                <div className="grid grid-cols-3 gap-1 rounded-xl bg-black/20 p-1">
+                <div className="grid grid-cols-3 gap-1 rounded-md bg-black/20 p-1">
                   {(['html', 'md', 'txt'] as const).map((format) => (
                     <button
                       key={format}
                       type="button"
                       onClick={() => setOption('format', format)}
                       className={cn(
-                        'rounded-lg px-2 py-1.5 text-xs font-medium transition-colors',
+                        'rounded px-2 py-1.5 text-xs font-medium transition-colors',
                         options.format === format ? 'bg-white/12 text-foreground' : 'text-foreground-muted hover:text-foreground',
                       )}
                     >
@@ -351,7 +356,7 @@ function ExportModal({
                 <input
                   value={options.customTitle || ''}
                   onChange={(event) => setOption('customTitle', event.target.value)}
-                  className="w-full rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-sm text-foreground outline-none transition-colors focus:border-white/20"
+                  className="w-full rounded-md border border-white/10 bg-black/20 px-3 py-2 text-sm text-foreground outline-none transition-colors focus:border-white/20"
                 />
               </div>
               <div>
@@ -359,7 +364,7 @@ function ExportModal({
                 <select
                   value={options.modelNameMode}
                   onChange={(event) => setOption('modelNameMode', event.target.value as ExportConversationOptions['modelNameMode'])}
-                  className="w-full rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-sm text-foreground outline-none"
+                  className="w-full rounded-md border border-white/10 bg-black/20 px-3 py-2 text-sm text-foreground outline-none"
                 >
                   <option value="generic">通用名称</option>
                   <option value="actual">真实模型</option>
@@ -372,7 +377,7 @@ function ExportModal({
                   value={options.customModelName || ''}
                   onChange={(event) => setOption('customModelName', event.target.value)}
                   placeholder="例如：研究助手"
-                  className="w-full rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-sm text-foreground outline-none"
+                  className="w-full rounded-md border border-white/10 bg-black/20 px-3 py-2 text-sm text-foreground outline-none"
                 />
               )}
             </div>
@@ -394,7 +399,7 @@ function ExportModal({
                 {checkbox('includeAttachments', '附件列表')}
                 {checkbox('includeSystemEvents', '系统/工作流事件')}
               </div>
-              {error && <div className="rounded-xl border border-error/30 bg-error/10 px-3 py-2 text-xs text-error">{error}</div>}
+              {error && <div className="rounded-md border border-error/30 bg-error/10 px-3 py-2 text-xs text-error">{error}</div>}
             </div>
           </div>
           <div className="flex shrink-0 flex-col gap-3 border-t border-white/10 px-5 py-3 sm:flex-row sm:items-center sm:justify-between">
@@ -403,7 +408,7 @@ function ExportModal({
               type="button"
               onClick={saveBlob}
               disabled={exporting}
-              className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-primary-hover disabled:opacity-60"
+              className="inline-flex items-center gap-2 rounded-md bg-white/[0.12] px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-white/[0.18] disabled:opacity-60"
             >
               <Download className="h-4 w-4" />
               {exporting ? '导出中' : '导出'}
@@ -462,16 +467,16 @@ function CreateProjectModal({
       <div className="fixed inset-0 z-50 bg-black/55 backdrop-blur-sm" onClick={onClose} />
       <div className="fixed inset-0 z-50 flex items-center justify-center p-4" onClick={onClose}>
         <div
-          className="w-full max-w-lg overflow-hidden rounded-2xl border border-white/10 bg-[#1d1d1d] shadow-[0_24px_80px_rgba(0,0,0,0.55)]"
+          className="w-full max-w-lg overflow-hidden rounded-md border border-white/10 bg-[#1d1d1d] shadow-[0_24px_80px_rgba(0,0,0,0.55)]"
           onClick={(event) => event.stopPropagation()}
         >
-          <div className="bg-[radial-gradient(circle_at_15%_-10%,rgba(34,211,238,0.22),transparent_34%),radial-gradient(circle_at_78%_0%,rgba(168,85,247,0.22),transparent_28%),#202020] px-5 py-4">
+          <div className="border-b border-white/10 bg-[#202020] px-5 py-4">
             <div className="flex items-center justify-between">
               <div>
                 <div className="text-sm font-semibold text-foreground">创建项目 Workspace</div>
                 <div className="mt-1 text-xs text-foreground-subtle">选择目录后会创建项目 workspace，并自动新建第一条会话。</div>
               </div>
-              <button className="rounded-lg p-1 text-foreground-muted hover:bg-white/10 hover:text-foreground" onClick={onClose}>
+              <button className="rounded p-1 text-foreground-muted hover:bg-white/10 hover:text-foreground" onClick={onClose}>
                 <X className="h-4 w-4" />
               </button>
             </div>
@@ -483,7 +488,7 @@ function CreateProjectModal({
                 value={name}
                 onChange={(event) => setName(event.target.value)}
                 placeholder="例如 VonishAgent"
-                className="w-full rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-sm text-foreground outline-none transition-colors focus:border-white/20"
+                className="w-full rounded-md border border-white/10 bg-black/20 px-3 py-2 text-sm text-foreground outline-none transition-colors focus:border-white/20"
               />
             </div>
             <div>
@@ -493,12 +498,12 @@ function CreateProjectModal({
                   value={directoryPath}
                   onChange={(event) => setDirectoryPath(event.target.value)}
                   placeholder="F:\\Projects\\YourProject"
-                  className="min-w-0 flex-1 rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-sm text-foreground outline-none transition-colors focus:border-white/20"
+                  className="min-w-0 flex-1 rounded-md border border-white/10 bg-black/20 px-3 py-2 text-sm text-foreground outline-none transition-colors focus:border-white/20"
                 />
                 <button
                   type="button"
                   onClick={chooseDirectory}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 px-3 py-2 text-sm text-foreground-muted transition-colors hover:bg-white/[0.07] hover:text-foreground"
+                  className="inline-flex items-center gap-1.5 rounded-md border border-white/10 px-3 py-2 text-sm text-foreground-muted transition-colors hover:bg-white/[0.07] hover:text-foreground"
                 >
                   <Folder className="h-4 w-4" />
                   选择
@@ -508,14 +513,14 @@ function CreateProjectModal({
                 浏览器无法读取完整路径时，可手动填入；后端会创建内部 workspace 并记录该目录。
               </div>
             </div>
-            {error && <div className="rounded-xl border border-error/30 bg-error/10 px-3 py-2 text-xs text-error">{error}</div>}
+            {error && <div className="rounded-md border border-error/30 bg-error/10 px-3 py-2 text-xs text-error">{error}</div>}
           </div>
           <div className="flex items-center justify-end gap-2 border-t border-white/10 px-5 py-3">
-            <button className="rounded-xl px-3 py-2 text-sm text-foreground-muted hover:bg-white/[0.06]" onClick={onClose}>
+            <button className="rounded-md px-3 py-2 text-sm text-foreground-muted hover:bg-white/[0.06]" onClick={onClose}>
               取消
             </button>
             <button
-              className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-medium text-white hover:bg-primary-hover disabled:opacity-60"
+              className="inline-flex items-center gap-2 rounded-md bg-white/[0.12] px-4 py-2 text-sm font-medium text-foreground hover:bg-white/[0.18] disabled:opacity-60"
               onClick={submit}
               disabled={creating}
             >
@@ -542,7 +547,6 @@ export function Sidebar({ className }: SidebarProps) {
     isMobile,
     mobileSidebarOpen,
     setMobileSidebarOpen,
-    setRightPanelOpen,
   } = useUIStore();
   const {
     conversations,
@@ -702,27 +706,19 @@ export function Sidebar({ className }: SidebarProps) {
 
   const sidebarBody = (
     <>
-      <div className="flex items-center justify-between px-3 py-3">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <Logo size={22} />
-          <div className="min-w-0">
-            <div className="truncate font-evidence-title text-[18px] font-bold text-foreground">
-              VonishAgent
-            </div>
-            <div className="font-mono-code text-[10.5px] uppercase tracking-[0.14em] text-foreground-subtle">
-              Evidence Desk
-            </div>
-          </div>
+      <div className="flex items-center justify-between px-3 pb-2 pt-3">
+        <div className="min-w-0 font-mono-code text-[11px] font-semibold uppercase tracking-[0.16em] text-foreground-subtle">
+          Vonish
         </div>
         <Tooltip content="收起">
-          <button className="rounded-md p-1.5 text-foreground-muted transition-colors hover:bg-surface-hover hover:text-foreground" onClick={toggleSidebar}>
+          <button className="rounded p-1.5 text-foreground-muted transition-colors hover:bg-white/[0.08] hover:text-foreground" onClick={toggleSidebar}>
             <ChevronLeft className="h-4 w-4" />
           </button>
         </Tooltip>
       </div>
 
       <div className="px-2">
-        <div className="grid grid-cols-3 gap-1 rounded-md border border-border bg-surface p-1">
+        <div className="grid grid-cols-3 gap-1 rounded-md bg-white/[0.055] p-1">
           {modeTabs.map((tab) => (
             <button
               key={tab.id}
@@ -734,8 +730,8 @@ export function Sidebar({ className }: SidebarProps) {
               className={cn(
                 'flex items-center justify-center gap-1.5 rounded px-2 py-1.5 text-[12px] font-semibold transition-colors',
                 activeMode === tab.id
-                  ? 'bg-foreground/10 text-foreground shadow-[0_0_0_1px_var(--v-border-strong)]'
-                  : 'text-foreground-muted hover:bg-surface-hover hover:text-foreground',
+                  ? 'bg-white/[0.18] text-foreground shadow-[inset_0_0_0_1px_rgba(255,255,255,0.08)]'
+                  : 'text-foreground-muted hover:bg-white/[0.07] hover:text-foreground',
               )}
             >
               <tab.icon className="h-3.5 w-3.5" />
@@ -746,37 +742,35 @@ export function Sidebar({ className }: SidebarProps) {
       </div>
 
       <>
-          <div className="space-y-2 px-2 py-3">
+          <div className="space-y-1 px-2 py-3">
             <button
               onClick={() => {
                 setDraftWorkspaceId(null);
                 void createConversation();
               }}
-              className="flex w-full items-center justify-center gap-2 rounded-md border border-border bg-surface-hover px-3 py-2 text-[13px] font-semibold text-foreground transition-colors hover:border-border-hover hover:bg-foreground/10"
+              className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-[13px] font-semibold text-foreground-muted transition-colors hover:bg-white/[0.075] hover:text-foreground"
             >
               <Plus className="h-4 w-4" />
               {copy.newLabel}
             </button>
-            <div className="grid grid-cols-2 gap-1">
-              <button
-                type="button"
-                onClick={() => {
-                  setRightPanelOpen(true);
-                }}
-                className="flex items-center justify-center gap-1.5 rounded-md border border-border px-2 py-1.5 text-[11.5px] text-foreground-muted transition-colors hover:border-primary/40 hover:bg-primary/10 hover:text-primary"
-              >
-                <Folder className="h-3.5 w-3.5" />
-                Files
-              </button>
-              <button
-                type="button"
-                onClick={() => useWorkbenchStore.getState().openSpecialTab('settings')}
-                className="flex items-center justify-center gap-1.5 rounded-md border border-border px-2 py-1.5 text-[11.5px] text-foreground-muted transition-colors hover:border-primary/40 hover:bg-primary/10 hover:text-primary"
-              >
-                <Settings className="h-3.5 w-3.5" />
-                Customize
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => {
+                useWorkbenchStore.getState().openSpecialTab('workspace');
+              }}
+              className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-[13px] font-semibold text-foreground-muted transition-colors hover:bg-white/[0.075] hover:text-foreground"
+            >
+              <Folder className="h-4 w-4" />
+              Files
+            </button>
+            <button
+              type="button"
+              onClick={() => useWorkbenchStore.getState().openSpecialTab('settings')}
+              className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-[13px] font-semibold text-foreground-muted transition-colors hover:bg-white/[0.075] hover:text-foreground"
+            >
+              <Settings className="h-4 w-4" />
+              Settings
+            </button>
             <div className="relative">
               <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-foreground-subtle" />
               <input
@@ -784,7 +778,7 @@ export function Sidebar({ className }: SidebarProps) {
                 placeholder={searchLoading ? '搜索中...' : copy.searchPlaceholder || t('chat.search')}
                 value={searchQuery}
                 onChange={(event) => setSearchQuery(event.target.value)}
-                className="w-full rounded-md border border-border bg-background/45 py-2 pl-9 pr-3 text-[13px] text-foreground outline-none transition-colors placeholder:text-foreground-subtle focus:border-primary/45 focus:bg-background/70"
+                className="mt-2 w-full rounded-md border border-white/[0.09] bg-black/15 py-2 pl-9 pr-3 text-[13px] text-foreground outline-none transition-colors placeholder:text-foreground-subtle focus:border-white/[0.18] focus:bg-black/25"
               />
             </div>
           </div>
@@ -814,7 +808,7 @@ export function Sidebar({ className }: SidebarProps) {
                     const expanded = expandedProjects.has(project.id);
                     return (
                       <div key={project.id}>
-                        <div className="group flex min-h-9 items-center gap-1 rounded-md px-2 py-1 text-[13px] text-foreground-muted transition-colors hover:bg-surface-hover hover:text-foreground">
+                        <div className="group flex min-h-9 items-center gap-1 rounded-md px-3 py-1 text-[13px] text-foreground-muted transition-colors hover:bg-white/[0.055] hover:text-foreground">
                           <button className="flex min-w-0 flex-1 items-center gap-2 text-left" onClick={() => toggleProject(project.id)}>
                             <span className="grid h-4 w-4 place-items-center text-foreground-subtle">
                               {expanded ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
@@ -935,9 +929,9 @@ export function Sidebar({ className }: SidebarProps) {
           </div>
 
           {!isSearching && conversations.length > 0 && (
-            <div className="border-t border-border p-2">
+            <div className="border-t border-white/[0.08] p-2">
               <button
-                className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-xs text-error/80 transition-colors hover:bg-error/10 hover:text-error"
+                className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-xs text-foreground-subtle transition-colors hover:bg-error/10 hover:text-error"
                 onClick={() => {
                   const token = 'CLEAR_ALL_CONVERSATIONS';
                   const typed = window.prompt(`清空所有项目、会话和工作目录？此操作不可撤销。\n请输入 ${token} 确认。`);
@@ -959,7 +953,7 @@ export function Sidebar({ className }: SidebarProps) {
         {mobileSidebarOpen && (
           <>
             <div className="fixed inset-0 z-40 bg-black/55" onClick={() => setMobileSidebarOpen(false)} />
-            <aside className={cn('fixed bottom-0 left-0 top-0 z-50 flex w-[300px] flex-col border-r border-border bg-surface/95 backdrop-blur-xl', className)}>
+            <aside className={cn('fixed bottom-0 left-0 top-0 z-50 flex w-[300px] flex-col border-r border-white/[0.1] bg-[#202020]', className)}>
               {sidebarBody}
             </aside>
             {createProjectOpen && <CreateProjectModal onClose={() => setCreateProjectOpen(false)} onCreate={createProjectAndExpand} />}
@@ -973,18 +967,18 @@ export function Sidebar({ className }: SidebarProps) {
   if (!sidebarOpen) {
     return (
       <div className="relative flex-shrink-0" onMouseEnter={handleMouseEnter} onMouseLeave={handleMouseLeave}>
-        <div className={cn('flex h-full w-10 flex-col items-center gap-2 border-r border-border bg-surface/90 py-3 backdrop-blur-xl', className)}>
-          <button className="rounded-md p-1.5 text-foreground-muted hover:bg-primary/10 hover:text-primary" onClick={toggleSidebar}>
+        <div className={cn('flex h-full w-10 flex-col items-center gap-2 border-r border-white/[0.1] bg-[#202020] py-3', className)}>
+          <button className="rounded p-1.5 text-foreground-muted hover:bg-white/[0.08] hover:text-foreground" onClick={toggleSidebar}>
             <ChevronRight className="h-4 w-4" />
           </button>
-          <div className="h-px w-5 bg-border" />
-          <button className="rounded-md p-1.5 text-foreground-muted hover:bg-primary/10 hover:text-primary" onClick={() => void createConversation()}>
+          <div className="h-px w-5 bg-white/[0.08]" />
+          <button className="rounded p-1.5 text-foreground-muted hover:bg-white/[0.08] hover:text-foreground" onClick={() => void createConversation()}>
             <MessageSquare className="h-4 w-4" />
           </button>
         </div>
         {sidebarHoverOpen && (
-          <div className="absolute left-full top-2 z-40 ml-2 w-[240px] overflow-hidden rounded-lg border border-border bg-surface/95 shadow-2xl backdrop-blur-xl">
-            <div className="border-b border-border px-3 py-2 text-xs font-medium text-foreground">最近对话</div>
+          <div className="absolute left-full top-2 z-40 ml-2 w-[240px] overflow-hidden rounded-md border border-white/[0.1] bg-[#202020] shadow-2xl">
+            <div className="border-b border-white/[0.08] px-3 py-2 text-xs font-medium text-foreground">最近对话</div>
             <div className="max-h-[360px] space-y-1 overflow-y-auto p-2">
               {conversations.slice(0, 8).map((conversation) => (
                 <button
@@ -1009,12 +1003,12 @@ export function Sidebar({ className }: SidebarProps) {
 
   return (
     <aside
-      className={cn('relative flex flex-shrink-0 flex-col border-r border-border bg-surface/92 backdrop-blur-xl', className)}
+      className={cn('relative flex flex-shrink-0 flex-col border-r border-white/[0.1] bg-[#202020]', className)}
       style={{ width: sidebarWidth }}
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
     >
-      <div className="absolute bottom-0 right-0 top-0 z-30 w-1.5 cursor-col-resize transition-colors hover:bg-primary/35" onMouseDown={handleMouseDown} />
+      <div className="absolute bottom-0 right-0 top-0 z-30 w-1.5 cursor-col-resize transition-colors hover:bg-white/[0.12]" onMouseDown={handleMouseDown} />
       {sidebarBody}
       {createProjectOpen && <CreateProjectModal onClose={() => setCreateProjectOpen(false)} onCreate={createProjectAndExpand} />}
       {exportTarget && <ExportModal conversation={exportTarget} onClose={() => setExportConversationId(null)} />}

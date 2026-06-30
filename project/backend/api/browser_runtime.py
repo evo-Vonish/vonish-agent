@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Response
 
 from core.auth import User, get_current_user
 from core.config import settings
@@ -30,6 +30,7 @@ async def browser_runtime_status(_: User = Depends(get_current_user)) -> dict[st
             "sessions": status.get("sessions", []),
             "total": total,
             "health": status.get("health", {}),
+            "error": status.get("error"),
         }
     except BrowserRuntimeError as error:
         return {
@@ -70,3 +71,27 @@ async def stop_browser_runtime(_: User = Depends(get_current_user)) -> dict[str,
         "closed": close_result.get("closed", []),
         "failed": close_result.get("failed", []),
     }
+
+
+@router.get("/screenshot/{ref}", response_model=None)
+async def browser_runtime_screenshot(ref: str, _: User = Depends(get_current_user)) -> Any:
+    """Proxy Browser Runtime screenshots through the main backend origin."""
+    if not settings.browser_runtime_enabled:
+        return {"success": False, "error": "browser_runtime is disabled"}
+
+    import httpx
+
+    url = f"{settings.browser_runtime_url.rstrip('/')}/api/screenshot/{ref}"
+    try:
+        async with httpx.AsyncClient(trust_env=False, timeout=20) as client:
+            response = await client.get(url)
+    except httpx.HTTPError as exc:
+        return {"success": False, "error": str(exc)}
+
+    if response.status_code >= 400:
+        return {"success": False, "error": response.text[:1000], "status": response.status_code}
+    return Response(
+        content=response.content,
+        media_type=response.headers.get("content-type", "image/jpeg"),
+        headers={"Cache-Control": "public, max-age=120"},
+    )

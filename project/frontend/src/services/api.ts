@@ -819,6 +819,7 @@ export async function streamChat(
     permissionMode?: string;
     directoryAccessMode?: string;
     references?: Array<Record<string, unknown>>;
+    chatMode?: string;
   },
 ): Promise<void> {
   const response = await fetch(`/api/chat/${conversationId}/stream`, {
@@ -833,6 +834,7 @@ export async function streamChat(
       workspace_id: options?.workspaceId || null,
       permission_mode: options?.permissionMode || 'default',
       directory_access_mode: options?.directoryAccessMode || 'locked_workspace',
+      chat_mode: options?.chatMode || 'chat',
       references: options?.references ?? [],
       resources: resources.map((file) => ({
         uri: file.resourceUri,

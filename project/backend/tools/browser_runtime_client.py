@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import sys
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
@@ -29,6 +30,14 @@ def _get_http_client() -> "httpx.AsyncClient":
     if _http_client is None or _http_client.is_closed:
         _http_client = httpx.AsyncClient(trust_env=False)
     return _http_client
+
+
+async def _close_http_client() -> None:
+    global _http_client
+    client = _http_client
+    _http_client = None
+    if client and not client.is_closed:
+        await client.aclose()
 
 
 class BrowserRuntimeError(RuntimeError):
@@ -70,13 +79,37 @@ def _runtime_env(runtime_dir: Path) -> dict[str, str]:
         env["BROWSER_RUNTIME_HOST"] = parsed.hostname
     if parsed.port:
         env["BROWSER_RUNTIME_PORT"] = str(parsed.port)
-    env["HEADLESS"] = "true" if settings.browser_runtime_headless else "false"
+    # Browser Runtime is rendered through the Workbench, not as an OS window.
+    # Keep the child runtime headless even if old env/config values ask otherwise.
+    env["HEADLESS"] = "true"
     env.setdefault("SCREENSHOT_DIR", str(runtime_dir / "screenshots"))
     env.setdefault("TRACE_DIR", str(runtime_dir / "traces"))
     env.setdefault("DOWNLOADS_DIR", str(runtime_dir / "downloads"))
     if settings.browser_runtime_executable_path:
         env["BROWSER_EXECUTABLE_PATH"] = settings.browser_runtime_executable_path
     return env
+
+
+async def _runtime_port_open(base_url: str, timeout: float = 0.25) -> bool:
+    parsed = urlparse(base_url)
+    if not parsed.hostname or not parsed.port:
+        return True
+    writer: asyncio.StreamWriter | None = None
+    try:
+        _, writer = await asyncio.wait_for(
+            asyncio.open_connection(parsed.hostname, parsed.port),
+            timeout=timeout,
+        )
+        return True
+    except (OSError, asyncio.TimeoutError):
+        return False
+    finally:
+        if writer:
+            writer.close()
+            try:
+                await writer.wait_closed()
+            except Exception:
+                pass
 
 
 class BrowserRuntimeClient:
@@ -137,7 +170,9 @@ class BrowserRuntimeClient:
         await self.ensure_ready()
         payload: dict[str, Any] = {
             "url": url,
-            "headless": settings.browser_runtime_headless if headless is None else headless,
+            # The public tool parameter is kept for compatibility, but the
+            # product policy is fixed: never launch a visible Chrome window.
+            "headless": True,
             "viewport_width": viewport_width,
             "viewport_height": viewport_height,
         }
@@ -198,13 +233,49 @@ class BrowserRuntimeClient:
         await self.ensure_ready()
         return await self._request("POST", "/api/browser/close", json_data={"session_id": session_id})
 
+    async def content(
+        self,
+        session_id: str,
+        *,
+        page_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Return the active page's fully-rendered HTML via /api/browser/content.
+
+        Lets Scrapling-backed scraping and the in-app reader view reuse this
+        runtime's already-rendered browser instead of launching a second Chromium.
+        Returns {"success", "session_id", "url", "html"}.
+        """
+        await self.ensure_ready()
+        payload: dict[str, Any] = {"session_id": session_id}
+        if page_id:
+            payload["page_id"] = page_id
+        return await self._request("POST", "/api/browser/content", json_data=payload)
+
     async def sessions(self) -> dict[str, Any]:
         await self.ensure_ready()
         return await self._request("GET", "/api/browser/sessions")
 
     async def status(self) -> dict[str, Any]:
         """Probe the runtime without auto-starting it."""
-        sessions = await self._request("GET", "/api/browser/sessions", timeout=2)
+        if not await _runtime_port_open(self.base_url):
+            return {
+                "ok": False,
+                "runtime": "browser_runtime",
+                "health": {},
+                "sessions": [],
+                "total": 0,
+            }
+        try:
+            sessions = await self._request("GET", "/api/browser/sessions", timeout=0.75)
+        except BrowserRuntimeError as error:
+            return {
+                "ok": False,
+                "runtime": "browser_runtime",
+                "health": {},
+                "sessions": [],
+                "total": 0,
+                "error": error.to_dict(),
+            }
         return {
             "ok": True,
             "runtime": "browser_runtime",
@@ -325,6 +396,8 @@ async def shutdown_browser_runtime() -> None:
     proc = _runtime_process
     if not proc or proc.returncode is not None:
         _runtime_process = None
+        await _kill_runtime_port_processes()
+        await _close_http_client()
         return
     # The process may already have exited between checks; ProcessLookupError on
     # terminate()/kill() must not bubble up as an uncaught exception on the stop path.
@@ -343,3 +416,58 @@ async def shutdown_browser_runtime() -> None:
             pass
     finally:
         _runtime_process = None
+        await _kill_runtime_port_processes()
+        await _close_http_client()
+
+
+async def _kill_runtime_port_processes() -> None:
+    """Best-effort cleanup for orphaned runtime processes holding the runtime port."""
+    if not sys.platform.startswith("win"):
+        return
+
+    parsed = urlparse(settings.browser_runtime_url)
+    port = parsed.port
+    if not port:
+        return
+
+    try:
+        proc = await asyncio.create_subprocess_exec(
+            "netstat",
+            "-ano",
+            "-p",
+            "tcp",
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.DEVNULL,
+        )
+        stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=5)
+    except Exception:
+        return
+
+    pids: set[str] = set()
+    for raw_line in stdout.decode(errors="ignore").splitlines():
+        parts = raw_line.split()
+        if len(parts) < 5:
+            continue
+        local_address = parts[1]
+        state = parts[3].upper()
+        pid = parts[4]
+        if state == "LISTENING" and local_address.rsplit(":", 1)[-1] == str(port) and pid.isdigit():
+            pids.add(pid)
+
+    current_pid = str(os.getpid())
+    for pid in sorted(pids):
+        if pid == current_pid:
+            continue
+        try:
+            killer = await asyncio.create_subprocess_exec(
+                "taskkill",
+                "/PID",
+                pid,
+                "/T",
+                "/F",
+                stdout=asyncio.subprocess.DEVNULL,
+                stderr=asyncio.subprocess.DEVNULL,
+            )
+            await asyncio.wait_for(killer.wait(), timeout=5)
+        except Exception:
+            logger.warning(f"Failed to kill orphaned browser_runtime process on port {port}: {pid}")

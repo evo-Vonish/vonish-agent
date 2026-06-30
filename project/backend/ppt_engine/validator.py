@@ -23,6 +23,7 @@ from .schema import (
     ValidationSummary,
     ValidatorIssue,
 )
+from .image_assets import resolve_image_source
 from .text_metrics import measure_in_box
 
 # roles that are decorative / engine-controlled and exempt from some checks
@@ -78,11 +79,12 @@ def nearest_theme_color(color: str, palette: list[str]) -> str:
 
 # ---------------------------------------------------------------------------
 class PptValidator:
-    def __init__(self, theme: Theme):
+    def __init__(self, theme: Theme, workspace_root=None):
         self.theme = theme
         self.tk = theme.tokens
         self.cons = theme.constraints
         self.palette = set(self.tk.palette())
+        self.workspace_root = workspace_root
         self._counter = 0
 
     def _issue(self, **kw) -> ValidatorIssue:
@@ -121,6 +123,8 @@ class PptValidator:
                 self._check_font_size(ir, el, out)
                 self._check_title_length(ir, el, out)
                 self._check_contrast(ir, el, elements, out)
+            if el.type.value == "image":
+                self._check_image(ir, el, out)
             self._check_color_theme(ir, el, out)
 
         self._check_empty(ir, text_chars, elements, out)
@@ -200,6 +204,42 @@ class PptValidator:
                 current_value={"length": len(el.text.strip())},
                 fixable=False, fix_strategy=FixStrategy.AGENT,
                 suggested_fix=SuggestedFix(action="shorten_title")))
+
+    def _check_image(self, ir, el, out):
+        """Image elements must name a source and (when resolvable) it must exist.
+
+        Bounds / margin overflow for the image bbox is already covered by
+        :meth:`_check_bounds` (IMAGE is not a decorative role), so this rule only
+        guards the source ref: a missing ``path``/``asset_ref`` is an error; a
+        named-but-unresolvable file is a warning (the renderer degrades to a
+        placeholder, so it is non-blocking). Resolution is only attempted when a
+        ``workspace_root`` is known — otherwise a relative path can't be judged.
+        """
+        img = el.image
+        ref = (img.resolved_ref().strip() if img else "")
+        if not ref:
+            out.append(self._issue(
+                type=IssueType.IMAGE_MISSING, severity=Severity.ERROR,
+                slide_id=ir.slide_id, slide_index=ir.slide_index,
+                element_id=el.element_id, element_role=el.role.value,
+                message="Image element has neither path nor asset_ref",
+                current_value={"path": "", "asset_ref": ""},
+                fixable=False, fix_strategy=FixStrategy.AGENT,
+                suggested_fix=SuggestedFix(action="set_image_source")))
+            return
+        # Only verify on-disk existence when we have a root to resolve against.
+        if self.workspace_root is not None:
+            resolved = resolve_image_source(img, self.workspace_root)
+            if resolved is None:
+                out.append(self._issue(
+                    type=IssueType.IMAGE_MISSING, severity=Severity.WARNING,
+                    slide_id=ir.slide_id, slide_index=ir.slide_index,
+                    element_id=el.element_id, element_role=el.role.value,
+                    message=f"Image source '{ref}' could not be resolved to a file",
+                    current_value={"ref": ref},
+                    fixable=False, fix_strategy=FixStrategy.AGENT,
+                    suggested_fix=SuggestedFix(action="set_image_source",
+                                               parameters={"ref": ref})))
 
     def _check_color_theme(self, ir, el, out):
         colors: list[str] = []
@@ -378,5 +418,6 @@ class PptValidator:
         return report
 
 
-def validate_deck(slides: list[SlideIR], theme: Theme) -> ValidationReport:
-    return PptValidator(theme).validate(slides)
+def validate_deck(slides: list[SlideIR], theme: Theme,
+                  workspace_root=None) -> ValidationReport:
+    return PptValidator(theme, workspace_root=workspace_root).validate(slides)

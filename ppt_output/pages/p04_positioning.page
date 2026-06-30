@@ -1,0 +1,270 @@
+pageType: content
+background:
+  type: solid
+  color: "$background"
+elements:
+  - elementId: title-bar
+    elementType: shape
+    bounds: [60, 50, 3, 28]
+    shapeName: rect
+    fill: {type: solid, color: "$accent"}
+  - elementId: page-title
+    elementType: text
+    bounds: [76, 48, 900, 36]
+    content:
+      style: "$title"
+      fontSize: 30
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p>产品定位：下一代 AI Agent 工作台</p>
+  - elementId: intro-text
+    elementType: text
+    bounds: [60, 110, 700, 120]
+    content:
+      style: "$body"
+      fontSize: 18
+      lineHeight: 1.6
+      align: [left, top]
+      text: |
+        <p>VonishAgent 是面向开发者和专业用户的 AI Agent 工作台系统，支持多模型（DeepSeek V4 Pro / Kimi K2 系列）的 Agent 交互平台。</p>
+        <p>具备多工具调用、流式 SSE 输出、Workspace 文件隔离、人机交互暂停/恢复等核心能力。</p>
+  - elementId: card1-bg
+    elementType: shape
+    bounds: [60, 260, 270, 200]
+    shapeName: rect
+    fill: {type: solid, color: "$card"}
+  - elementId: card1-icon
+    elementType: icon
+    bounds: [80, 280, 32, 32]
+    iconName: "fas:microchip"
+    fill: {type: solid, color: "$primary"}
+  - elementId: card1-title
+    elementType: text
+    bounds: [80, 322, 230, 26]
+    content:
+      style: "$heading"
+      fontSize: 18
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p>多模型适配</p>
+  - elementId: card1-desc
+    elementType: text
+    bounds: [80, 354, 230, 90]
+    content:
+      style: "$body"
+      fontSize: 14
+      lineHeight: 1.5
+      color: "$secondary"
+      align: [left, top]
+      text: |
+        <p>DeepSeek V4 Pro + Kimi K2 双模型引擎，支持 1M 上下文与多模态</p>
+  - elementId: card2-bg
+    elementType: shape
+    bounds: [350, 260, 270, 200]
+    shapeName: rect
+    fill: {type: solid, color: "$card"}
+  - elementId: card2-icon
+    elementType: icon
+    bounds: [370, 280, 32, 32]
+    iconName: "fas:wrench"
+    fill: {type: solid, color: "$primary"}
+  - elementId: card2-title
+    elementType: text
+    bounds: [370, 322, 230, 26]
+    content:
+      style: "$heading"
+      fontSize: 18
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p>多工具生态</p>
+  - elementId: card2-desc
+    elementType: text
+    bounds: [370, 354, 230, 90]
+    content:
+      style: "$body"
+      fontSize: 14
+      lineHeight: 1.5
+      color: "$secondary"
+      align: [left, top]
+      text: |
+        <p>16 个内置工具覆盖文件操作、工作区、终端、Python、Web 与系统交互</p>
+  - elementId: card3-bg
+    elementType: shape
+    bounds: [640, 260, 270, 200]
+    shapeName: rect
+    fill: {type: solid, color: "$card"}
+  - elementId: card3-icon
+    elementType: icon
+    bounds: [660, 280, 32, 32]
+    iconName: "fas:stream"
+    fill: {type: solid, color: "$primary"}
+  - elementId: card3-title
+    elementType: text
+    bounds: [660, 322, 230, 26]
+    content:
+      style: "$heading"
+      fontSize: 18
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p>流式 SSE 交互</p>
+  - elementId: card3-desc
+    elementType: text
+    bounds: [660, 354, 230, 90]
+    content:
+      style: "$body"
+      fontSize: 14
+      lineHeight: 1.5
+      color: "$secondary"
+      align: [left, top]
+      text: |
+        <p>24 种 SSE 事件驱动实时交互，支持思考过程、工具调用、文件变更</p>
+  - elementId: card4-bg
+    elementType: shape
+    bounds: [930, 260, 290, 200]
+    shapeName: rect
+    fill: {type: solid, color: "$card"}
+  - elementId: card4-icon
+    elementType: icon
+    bounds: [950, 280, 32, 32]
+    iconName: "fas:brain"
+    fill: {type: solid, color: "$primary"}
+  - elementId: card4-title
+    elementType: text
+    bounds: [950, 322, 250, 26]
+    content:
+      style: "$heading"
+      fontSize: 18
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p>智能上下文管理</p>
+  - elementId: card4-desc
+    elementType: text
+    bounds: [950, 354, 250, 90]
+    content:
+      style: "$body"
+      fontSize: 14
+      lineHeight: 1.5
+      color: "$secondary"
+      align: [left, top]
+      text: |
+        <p>六层 Context OS + 智能压缩 + 向量记忆召回，支持 4 档预算配置</p>
+  - elementId: stats-divider
+    elementType: shape
+    bounds: [60, 490, 1160, 0]
+    shapeName: straightConnector1
+    border: {style: solid, width: 1, color: "$divider"}
+  - elementId: stat1-num
+    elementType: text
+    bounds: [60, 520, 200, 60]
+    content:
+      style: "$big_number"
+      fontSize: 44
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p>16</p>
+  - elementId: stat1-label
+    elementType: text
+    bounds: [60, 585, 200, 24]
+    content:
+      style: "$caption"
+      fontSize: 16
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p>内置工具</p>
+  - elementId: stat2-num
+    elementType: text
+    bounds: [320, 520, 200, 60]
+    content:
+      style: "$big_number"
+      fontSize: 44
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p>24</p>
+  - elementId: stat2-label
+    elementType: text
+    bounds: [320, 585, 200, 24]
+    content:
+      style: "$caption"
+      fontSize: 16
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p>SSE 事件类型</p>
+  - elementId: stat3-num
+    elementType: text
+    bounds: [580, 520, 200, 60]
+    content:
+      style: "$big_number"
+      fontSize: 44
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p>6</p>
+  - elementId: stat3-label
+    elementType: text
+    bounds: [580, 585, 200, 24]
+    content:
+      style: "$caption"
+      fontSize: 16
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p>支持语言</p>
+  - elementId: stat4-num
+    elementType: text
+    bounds: [840, 520, 200, 60]
+    content:
+      style: "$big_number"
+      fontSize: 44
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p>16K+</p>
+  - elementId: stat4-label
+    elementType: text
+    bounds: [840, 585, 200, 24]
+    content:
+      style: "$caption"
+      fontSize: 16
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p>后端代码行</p>
+  - elementId: stat5-num
+    elementType: text
+    bounds: [1080, 520, 140, 60]
+    content:
+      style: "$big_number"
+      fontSize: 44
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p>2K+</p>
+  - elementId: stat5-label
+    elementType: text
+    bounds: [1080, 585, 140, 24]
+    content:
+      style: "$caption"
+      fontSize: 16
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p>前端代码行</p>
+  - elementId: page-num
+    elementType: text
+    bounds: [1160, 680, 60, 20]
+    content:
+      style: "$caption"
+      fontSize: 14
+      align: [right, middle]
+      wrap: false
+      text: |
+        <p>04</p>

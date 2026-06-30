@@ -8,6 +8,21 @@ class ToolPromptRegistry:
     """Registry that generates prompt blocks for enabled tools."""
 
     TOOL_PROMPTS: dict[str, dict] = {
+        "web_scrape": {
+            "intro": (
+                "## Tool: web_scrape\n"
+                "Fetch a page with Scrapling and return structured content for in-app reading or data extraction.\n"
+                "Modes:\n"
+                "- reader (default): clean reading view — title, byline, main text, ordered blocks, de-duplicated images & links, ads/nav stripped, plus ready-to-render markdown. Use for the 'open a link inside the app' reading experience and whenever the user wants a page cleaned up / laid out by AI.\n"
+                "- extract: pass selectors={name: css}; returns the text each CSS selector matches (supports ::text and ::attr(href)). Use to scrape specific fields.\n"
+                "- raw: cleaned full-page text only.\n"
+                "Tiers — escalate only when needed, each is slower:\n"
+                "- default = fast HTTP, no browser; good for most articles/blogs/docs.\n"
+                "- render=true = render JavaScript (SPA / content loaded by JS).\n"
+                "- stealth=true = bypass anti-bot / Cloudflare (HTTP 0 / 403 blocks).\n"
+                "Prefer web_scrape over web_fetch when you need CSS-selector extraction, a reader view with images/links, or to get past anti-bot blocks. The full reader text is stored and returned via content_ref like web_fetch.\n"
+            ),
+        },
         "file_read": {
             "intro": (
                 "## Tool: file_read\n"
@@ -16,7 +31,9 @@ class ToolPromptRegistry:
                 "- Read a file before you edit it. Never build an edit from memory or assumption.\n"
                 "- Large files are returned with line numbers and paging; pass start_line/max_lines to read only the region you need.\n"
                 "- To find where something lives across many files, run search_workspace first, then file_read the specific lines.\n"
-                "- Text must be UTF-8; for binary content request encoding=base64.\n"
+                "- pdf/docx/xlsx/pptx are UNPACKED for you into structured JSON — text, tables (rows/spans), charts (series/values), slides, shapes, speaker notes, animations, cell formulas, and image metadata — each tagged with its source location. Just file_read the file; the result IS the parsed structure.\n"
+                "- NEVER hand-extract these formats yourself: do NOT open them via ipython / python-pptx / python-docx / openpyxl / PyMuPDF to walk shapes or pull text. file_read already did it, more completely and with provenance. Use ipython only to further process data you already file_read.\n"
+                "- Text is decoded as utf-8/utf-8-sig/gbk/gb18030 automatically (see metadata.encoding); for raw binary request encoding=base64.\n"
             ),
         },
         "edit_file": {
@@ -127,18 +144,18 @@ class ToolPromptRegistry:
         "list_artifact_skills": {
             "intro": (
                 "## Tool: list_artifact_skills\n"
-                "List bundled artifact-production skills for polished deliverables.\n"
-                "Use when planning DOCX, XLSX, PDF, or PPTX work and you need to confirm available skill files.\n"
+                "List bundled production skills: artifact deliverables (DOCX/XLSX/PDF/PPTX) and research workflow skills.\n"
+                "Use when planning polished files or evidence-heavy research and you need to confirm available skill files.\n"
             ),
         },
         "read_artifact_skill": {
             "intro": (
                 "## Tool: read_artifact_skill\n"
-                "Read the bundled artifact-production skill instructions for DOCX, XLSX, PDF, or PPTX.\n"
-                "Mandatory before creating or heavily editing polished deliverables in those formats.\n"
-                "Choose the skill matching the target output: docx, xlsx, pdf, or pptx.\n"
+                "Read bundled production skill instructions. It supports artifact skills (docx, xlsx, pdf, pptx) and research skills (deep-research-swarm, report-writing, research-advisor).\n"
+                "Mandatory before creating or heavily editing polished deliverables. For complex research, read deep-research-swarm; for written reports, read report-writing; for research-system critique, read research-advisor.\n"
+                "Choose the skill matching the target output or workflow.\n"
                 "Default files include SKILL.md, procedure.yaml, validators.yaml, and design_tokens.yaml; include_shared also loads Artifact Plan, Priority System, Visual Review, and Context Recall guidance.\n"
-                "After reading, follow the skill's procedure graph, P0/P1 gates, visual review, and recall checkpoints. If a referenced CLI or route file is missing, adapt using available tools and clearly avoid pretending it ran.\n"
+                "For research skills, files may include markdown references and style guides instead of artifact YAML files. After reading, follow the skill's procedure graph, P0/P1 gates, visual review/research checks, and recall checkpoints. If a referenced CLI or route file is missing, adapt using available tools and clearly avoid pretending it ran.\n"
             ),
         },
         "web_fetch": {
@@ -162,6 +179,17 @@ class ToolPromptRegistry:
                 "Use for web search. It routes intent, searches multiple engines, cleans URLs, ranks quality, and deduplicates.\n"
                 "Returns compact snippets only. Follow with research_fetch for specific pages or deep_research for full research.\n"
                 "If downstream fetch/extract fails repeatedly, stop retrying the same query path and summarize available successful evidence.\n"
+            ),
+        },
+        "research": {
+            "intro": (
+                "## Tool: research\n"
+                "High-level research workflow over the existing search/fetch/evidence pipeline.\n"
+                "Use it for broad investigation, evidence gathering before reports, current/source-backed questions, and tasks that need several sources.\n"
+                "It does NOT create report files. After evidence is ready, use normal file/artifact tools to write reports, DOCX/PDF/PPTX/XLSX, or open artifacts.\n"
+                "If you need research methodology, first call read_artifact_skill with skill='deep-research-swarm'. If the deliverable is a report, also read skill='report-writing'.\n"
+                "Browser tools are allowed only as auxiliary evidence collection: use them for rendered/interactive pages, DOM/screenshot verification, forms, or user-requested live inspection. They are not required for ordinary research.\n"
+                "Do not repeatedly call low-level fetch tools after research failures; use warnings/gaps/content_refs and proceed with limitations or ask the user.\n"
             ),
         },
         "research_fetch": {
@@ -191,13 +219,14 @@ class ToolPromptRegistry:
             "intro": (
                 "## Tool: browser_status\n"
                 "Check the local Browser Runtime before interactive browser automation or when browser actions fail.\n"
-                "Use browser tools only when a rendered page, DOM snapshot, clicking, typing, scrolling, screenshot, download, or visual verification is required. For ordinary source lookup, prefer research_search/research_fetch.\n"
+                "Use browser tools only when a rendered page, DOM snapshot, clicking, typing, scrolling, screenshot, download, visual verification, or user-requested live inspection is required. For ordinary source lookup, prefer research/research_search/research_fetch.\n"
             ),
         },
         "browser_open": {
             "intro": (
                 "## Tool: browser_open\n"
                 "Open a URL in the local Browser Runtime and create a browser session. Save session_id/page_id from the result.\n"
+                "The browser always runs headless; the user sees the page mirrored in the Workbench browser tab.\n"
                 "After opening, call browser_snapshot to inspect available elements before choosing actions.\n"
             ),
         },
@@ -320,6 +349,37 @@ class ToolPromptRegistry:
             "intro": (
                 "## Tool: unpin_memory\n"
                 "Deactivate a pinned memory item by pin id when it is no longer relevant or has been superseded.\n"
+            ),
+        },
+        "visual_asset_search": {
+            "intro": (
+                "## Tool: visual_asset_search\n"
+                "Find candidate images for a layout, slide, or report. This is the FIRST step of the image supply chain.\n"
+                "Rules:\n"
+                "- Returns ONLY thumbnails + metadata (title, source, license, dimensions). It NEVER downloads or returns the original image bytes.\n"
+                "- Local-first and zero-key: a bundled seed library + any <workspace>/assets/ files are searched offline. External providers (Pexels/Pixabay/Openverse) only appear when their API key is configured.\n"
+                "- Each candidate carries a license_status: 'cleared' (safe to deliver), 'candidate_only' (license unclear — preview/ideas only), or 'blocked'. Prefer 'cleared' for anything you will hand to the user.\n"
+                "- Pick an asset_id from the results, then call visual_asset_fetch to actually obtain the image.\n"
+            ),
+        },
+        "visual_asset_fetch": {
+            "intro": (
+                "## Tool: visual_asset_fetch\n"
+                "Download one chosen candidate's full bytes into the workspace content-addressed asset store (outputs/visual_assets/, hashed + deduped).\n"
+                "Rules:\n"
+                "- This is the ONLY step that downloads bytes. Call it with an asset_id from visual_asset_search (pass the same query to help re-locate the candidate).\n"
+                "- A final license check runs here: 'cleared' assets are deliverable; license-unclear assets are still saved but flagged candidate_only — do NOT place those in a final deliverable; 'blocked' licenses are refused outright.\n"
+                "- Re-fetching the same image dedups to one file. The returned path is workspace-relative; use it with visual_asset_prepare or in an artifact.\n"
+            ),
+        },
+        "visual_asset_prepare": {
+            "intro": (
+                "## Tool: visual_asset_prepare\n"
+                "Process a fetched asset with Pillow to fit a layout: resize/crop and optionally darken.\n"
+                "Rules:\n"
+                "- Input is the workspace-relative path returned by visual_asset_fetch. The original file is never modified; a new content-addressed file is written.\n"
+                "- fit: 'cover' (fill + center-crop, default), 'contain' (fit inside), or 'stretch'. Provide width and/or height; if one is omitted the aspect ratio is preserved.\n"
+                "- darken (0.0-1.0) blends a black overlay — useful to make overlay text readable on top of a photo.\n"
             ),
         },
     }

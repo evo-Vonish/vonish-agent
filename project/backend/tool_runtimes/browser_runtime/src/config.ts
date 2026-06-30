@@ -120,7 +120,7 @@ function loadConfig(): RuntimeConfig {
     process.env.SESSION_TIMEOUT,
     30 * 60 * 1000, // 30 分钟
   );
-  const headless = parseBoolean(process.env.HEADLESS, false);
+  const headless = parseBoolean(process.env.HEADLESS, true);
 
   // 视口配置：支持通过 WIDTHxHEIGHT 格式设置
   const viewportStr = process.env.VIEWPORT || '1280x720';

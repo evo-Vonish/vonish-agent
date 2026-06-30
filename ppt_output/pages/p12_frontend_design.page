@@ -1,0 +1,272 @@
+pageType: content
+background:
+  type: solid
+  color: "$background"
+elements:
+  - elementId: title-bar
+    elementType: shape
+    bounds: [60, 50, 3, 28]
+    shapeName: rect
+    fill: {type: solid, color: "$accent"}
+  - elementId: page-title
+    elementType: text
+    bounds: [76, 48, 900, 36]
+    content:
+      style: "$title"
+      fontSize: 30
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p>前端设计：现代化交互界面与流式体验</p>
+  - elementId: left-title
+    elementType: text
+    bounds: [60, 110, 300, 26]
+    content:
+      style: "$heading"
+      fontSize: 18
+      color: "$accent"
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p>界面布局</p>
+  - elementId: layout-bg
+    elementType: shape
+    bounds: [60, 148, 560, 296]
+    shapeName: rect
+    fill: {type: solid, color: "$card"}
+  - elementId: layout-topbar
+    elementType: shape
+    bounds: [80, 162, 520, 30]
+    shapeName: rect
+    fill: {type: solid, color: "$primary"}
+  - elementId: layout-topbar-text
+    elementType: text
+    bounds: [80, 162, 520, 30]
+    content:
+      fontSize: 12
+      color: "#FFFFFF"
+      fontFamily: "QuattrocentoSans, MiSans"
+      align: [center, middle]
+      wrap: false
+      text: |
+        <p>TopBar — 品牌名 + 窗口控制</p>
+  - elementId: layout-sidebar
+    elementType: shape
+    bounds: [80, 200, 120, 210]
+    shapeName: rect
+    fill: {type: solid, color: "#2A2A35"}
+  - elementId: layout-sidebar-text
+    elementType: text
+    bounds: [80, 200, 120, 210]
+    content:
+      fontSize: 12
+      color: "$secondary"
+      fontFamily: "QuattrocentoSans, MiSans"
+      align: [center, middle]
+      text: |
+        <p>Sidebar</p>
+        <p>会话</p>
+        <p>文件树</p>
+        <p>Skills</p>
+        <p>Search</p>
+  - elementId: layout-main
+    elementType: shape
+    bounds: [210, 200, 390, 210]
+    shapeName: rect
+    fill: {type: solid, color: "#1E1E28"}
+  - elementId: layout-main-text
+    elementType: text
+    bounds: [210, 200, 390, 210]
+    content:
+      fontSize: 12
+      color: "$secondary"
+      fontFamily: "QuattrocentoSans, MiSans"
+      align: [center, middle]
+      text: |
+        <p>Main Content</p>
+        <p>Message Stream</p>
+        <p>Composer</p>
+  - elementId: layout-statusbar
+    elementType: shape
+    bounds: [80, 420, 520, 24]
+    shapeName: rect
+    fill: {type: solid, color: "#2A2A35"}
+  - elementId: layout-statusbar-text
+    elementType: text
+    bounds: [80, 420, 520, 24]
+    content:
+      fontSize: 12
+      color: "$secondary"
+      fontFamily: "QuattrocentoSans, MiSans"
+      align: [center, middle]
+      wrap: false
+      text: |
+        <p>StatusBar — 语言 / 账户 / 设置</p>
+  - elementId: right-title
+    elementType: text
+    bounds: [660, 110, 300, 26]
+    content:
+      style: "$heading"
+      fontSize: 18
+      color: "$accent"
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p>核心组件</p>
+  - elementId: comp1-bg
+    elementType: shape
+    bounds: [660, 148, 270, 120]
+    shapeName: rect
+    fill: {type: solid, color: "$card"}
+  - elementId: comp1-icon
+    elementType: icon
+    bounds: [680, 162, 24, 24]
+    iconName: "fas:comments"
+    fill: {type: solid, color: "$primary"}
+  - elementId: comp1-title
+    elementType: text
+    bounds: [712, 160, 200, 26]
+    content:
+      style: "$heading"
+      fontSize: 16
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p>MessageStream</p>
+  - elementId: comp1-desc
+    elementType: text
+    bounds: [680, 192, 230, 60]
+    content:
+      style: "$body"
+      fontSize: 14
+      lineHeight: 1.5
+      color: "$secondary"
+      align: [left, top]
+      text: |
+        <p>消息流式渲染，支持思考卡片、工具卡片、Markdown</p>
+  - elementId: comp2-bg
+    elementType: shape
+    bounds: [950, 148, 270, 120]
+    shapeName: rect
+    fill: {type: solid, color: "$card"}
+  - elementId: comp2-icon
+    elementType: icon
+    bounds: [970, 162, 24, 24]
+    iconName: "fas:pen-to-square"
+    fill: {type: solid, color: "$primary"}
+  - elementId: comp2-title
+    elementType: text
+    bounds: [1002, 160, 200, 26]
+    content:
+      style: "$heading"
+      fontSize: 16
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p>Composer</p>
+  - elementId: comp2-desc
+    elementType: text
+    bounds: [970, 192, 230, 60]
+    content:
+      style: "$body"
+      fontSize: 14
+      lineHeight: 1.5
+      color: "$secondary"
+      align: [left, top]
+      text: |
+        <p>输入框 + 附件 + 模型切换</p>
+  - elementId: comp3-bg
+    elementType: shape
+    bounds: [660, 284, 270, 120]
+    shapeName: rect
+    fill: {type: solid, color: "$card"}
+  - elementId: comp3-icon
+    elementType: icon
+    bounds: [680, 298, 24, 24]
+    iconName: "fas:sliders"
+    fill: {type: solid, color: "$primary"}
+  - elementId: comp3-title
+    elementType: text
+    bounds: [712, 296, 200, 26]
+    content:
+      style: "$heading"
+      fontSize: 16
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p>ContextManager</p>
+  - elementId: comp3-desc
+    elementType: text
+    bounds: [680, 326, 230, 60]
+    content:
+      style: "$body"
+      fontSize: 14
+      lineHeight: 1.5
+      color: "$secondary"
+      align: [left, top]
+      text: |
+        <p>上下文管理抽屉，支持 Cheap/Balanced/Max 切换</p>
+  - elementId: comp4-bg
+    elementType: shape
+    bounds: [950, 284, 270, 120]
+    shapeName: rect
+    fill: {type: solid, color: "$card"}
+  - elementId: comp4-icon
+    elementType: icon
+    bounds: [970, 298, 24, 24]
+    iconName: "fas:hand"
+    fill: {type: solid, color: "$primary"}
+  - elementId: comp4-title
+    elementType: text
+    bounds: [1002, 296, 200, 26]
+    content:
+      style: "$heading"
+      fontSize: 16
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p>InteractionBar</p>
+  - elementId: comp4-desc
+    elementType: text
+    bounds: [970, 326, 230, 60]
+    content:
+      style: "$body"
+      fontSize: 14
+      lineHeight: 1.5
+      color: "$secondary"
+      align: [left, top]
+      text: |
+        <p>人机交互面板，Ask / Approval</p>
+  - elementId: bottom-title
+    elementType: text
+    bounds: [60, 460, 300, 26]
+    content:
+      style: "$heading"
+      fontSize: 18
+      color: "$accent"
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p>技术栈与状态管理</p>
+  - elementId: stack-text
+    elementType: text
+    bounds: [60, 500, 600, 60]
+    content:
+      style: "$body"
+      fontSize: 16
+      lineHeight: 1.6
+      color: "$secondary"
+      align: [left, top]
+      text: |
+        <p>React 19 + Vite + TypeScript + Tailwind CSS + Zustand | 6 个 Zustand Store</p>
+        <p>6 种语言国际化：zh-CN, en-US, ja-JP, ko-KR, fr-FR, de-DE</p>
+  - elementId: page-num
+    elementType: text
+    bounds: [1160, 680, 60, 20]
+    content:
+      style: "$caption"
+      fontSize: 14
+      align: [right, middle]
+      wrap: false
+      text: |
+        <p>12</p>

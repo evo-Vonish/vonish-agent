@@ -1,0 +1,46 @@
+{
+  "sessionId": "google_browser_test",
+  "startedAt": "2026-06-27T22:03:45.892Z",
+  "steps": [
+    {
+      "stepIndex": 0,
+      "traceStepId": "2b434d02-1376-4b36-899c-0eecc3db18c0",
+      "timestamp": "2026-06-27T22:03:45.892Z",
+      "sessionId": "google_browser_test",
+      "pageId": "default",
+      "action": {
+        "type": "wait",
+        "condition": "load",
+        "timeout": 10000
+      },
+      "observation": {
+        "url": "chrome-error://chromewebdata/",
+        "title": "",
+        "snapshotId": "snap_1782597826088_9",
+        "screenshotRef": "af633fcf60cf9bda"
+      },
+      "result": {
+        "success": true,
+        "actionId": "action_1782597825883_1oadii",
+        "status": "success",
+        "durationMs": 11,
+        "pageChanges": {
+          "urlChanged": false,
+          "domHashChanged": false
+        },
+        "screenshotRef": "af633fcf60cf9bda",
+        "traceStepId": "2b434d02-1376-4b36-899c-0eecc3db18c0",
+        "snapshotId": "snap_1782597826088_9"
+      },
+      "duration": 20,
+      "safetyCheck": {
+        "passed": true,
+        "riskLevel": "safe",
+        "rulesTriggered": [],
+        "approvalRequired": false
+      }
+    }
+  ],
+  "stepCount": 1,
+  "endedAt": "2026-06-27T22:04:02.817Z"
+}

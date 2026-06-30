@@ -1,0 +1,353 @@
+pageType: content
+background:
+  type: solid
+  color: "$background"
+elements:
+  - elementId: title-bar
+    elementType: shape
+    bounds: [60, 50, 3, 28]
+    shapeName: rect
+    fill: {type: solid, color: "$accent"}
+  - elementId: page-title
+    elementType: text
+    bounds: [76, 48, 900, 36]
+    content:
+      style: "$title"
+      fontSize: 30
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p>项目统计与里程碑</p>
+  - elementId: stat1-bg
+    elementType: shape
+    bounds: [60, 110, 220, 150]
+    shapeName: rect
+    fill: {type: solid, color: "$card"}
+  - elementId: stat1-num
+    elementType: text
+    bounds: [60, 120, 220, 70]
+    content:
+      style: "$big_number"
+      fontSize: 48
+      align: [center, middle]
+      wrap: false
+      text: |
+        <p>60</p>
+  - elementId: stat1-label
+    elementType: text
+    bounds: [60, 196, 220, 24]
+    content:
+      style: "$heading"
+      fontSize: 16
+      align: [center, middle]
+      wrap: false
+      text: |
+        <p>后端 Python 文件</p>
+  - elementId: stat1-sub
+    elementType: text
+    bounds: [60, 224, 220, 24]
+    content:
+      style: "$caption"
+      fontSize: 14
+      align: [center, middle]
+      wrap: false
+      text: |
+        <p>~16,000 行代码</p>
+  - elementId: stat2-bg
+    elementType: shape
+    bounds: [300, 110, 220, 150]
+    shapeName: rect
+    fill: {type: solid, color: "$card"}
+  - elementId: stat2-num
+    elementType: text
+    bounds: [300, 120, 220, 70]
+    content:
+      style: "$big_number"
+      fontSize: 48
+      align: [center, middle]
+      wrap: false
+      text: |
+        <p>26</p>
+  - elementId: stat2-label
+    elementType: text
+    bounds: [300, 196, 220, 24]
+    content:
+      style: "$heading"
+      fontSize: 16
+      align: [center, middle]
+      wrap: false
+      text: |
+        <p>前端 TS/TSX 文件</p>
+  - elementId: stat2-sub
+    elementType: text
+    bounds: [300, 224, 220, 24]
+    content:
+      style: "$caption"
+      fontSize: 14
+      align: [center, middle]
+      wrap: false
+      text: |
+        <p>~2,000 行代码</p>
+  - elementId: stat3-bg
+    elementType: shape
+    bounds: [540, 110, 220, 150]
+    shapeName: rect
+    fill: {type: solid, color: "$card"}
+  - elementId: stat3-num
+    elementType: text
+    bounds: [540, 120, 220, 70]
+    content:
+      style: "$big_number"
+      fontSize: 48
+      align: [center, middle]
+      wrap: false
+      text: |
+        <p>16</p>
+  - elementId: stat3-label
+    elementType: text
+    bounds: [540, 196, 220, 24]
+    content:
+      style: "$heading"
+      fontSize: 16
+      align: [center, middle]
+      wrap: false
+      text: |
+        <p>Prompt 模板</p>
+  - elementId: stat3-sub
+    elementType: text
+    bounds: [540, 224, 220, 24]
+    content:
+      style: "$caption"
+      fontSize: 14
+      align: [center, middle]
+      wrap: false
+      text: |
+        <p>覆盖系统/Agent/工具/上下文</p>
+  - elementId: stat4-bg
+    elementType: shape
+    bounds: [780, 110, 220, 150]
+    shapeName: rect
+    fill: {type: solid, color: "$card"}
+  - elementId: stat4-num
+    elementType: text
+    bounds: [780, 120, 220, 70]
+    content:
+      style: "$big_number"
+      fontSize: 48
+      align: [center, middle]
+      wrap: false
+      text: |
+        <p>25+</p>
+  - elementId: stat4-label
+    elementType: text
+    bounds: [780, 196, 220, 24]
+    content:
+      style: "$heading"
+      fontSize: 16
+      align: [center, middle]
+      wrap: false
+      text: |
+        <p>API 端点</p>
+  - elementId: stat4-sub
+    elementType: text
+    bounds: [780, 224, 220, 24]
+    content:
+      style: "$caption"
+      fontSize: 14
+      align: [center, middle]
+      wrap: false
+      text: |
+        <p>RESTful + SSE Stream</p>
+  - elementId: stat5-bg
+    elementType: shape
+    bounds: [1020, 110, 200, 150]
+    shapeName: rect
+    fill: {type: solid, color: "$card"}
+  - elementId: stat5-num
+    elementType: text
+    bounds: [1020, 120, 200, 70]
+    content:
+      style: "$big_number"
+      fontSize: 48
+      align: [center, middle]
+      wrap: false
+      text: |
+        <p>15</p>
+  - elementId: stat5-label
+    elementType: text
+    bounds: [1020, 196, 200, 24]
+    content:
+      style: "$heading"
+      fontSize: 16
+      align: [center, middle]
+      wrap: false
+      text: |
+        <p>数据库表</p>
+  - elementId: stat5-sub
+    elementType: text
+    bounds: [1020, 224, 200, 24]
+    content:
+      style: "$caption"
+      fontSize: 14
+      align: [center, middle]
+      wrap: false
+      text: |
+        <p>PostgreSQL / SQLite</p>
+  - elementId: milestone-title
+    elementType: text
+    bounds: [60, 290, 300, 26]
+    content:
+      style: "$heading"
+      fontSize: 18
+      color: "$accent"
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p>关键里程碑</p>
+  - elementId: ms1-bg
+    elementType: shape
+    bounds: [60, 330, 360, 70]
+    shapeName: rect
+    fill: {type: solid, color: "$card"}
+  - elementId: ms1-icon
+    elementType: icon
+    bounds: [80, 348, 28, 28]
+    iconName: "fas:vial"
+    fill: {type: solid, color: "$success"}
+  - elementId: ms1-text
+    elementType: text
+    bounds: [120, 340, 280, 50]
+    content:
+      style: "$body"
+      fontSize: 16
+      lineHeight: 1.5
+      align: [left, middle]
+      text: |
+        <p>后端测试通过 <span style="color:$success;">16</span> 项</p>
+        <p>pytest 全部通过</p>
+  - elementId: ms2-bg
+    elementType: shape
+    bounds: [440, 330, 360, 70]
+    shapeName: rect
+    fill: {type: solid, color: "$card"}
+  - elementId: ms2-icon
+    elementType: icon
+    bounds: [460, 348, 28, 28]
+    iconName: "fas:box-open"
+    fill: {type: solid, color: "$success"}
+  - elementId: ms2-text
+    elementType: text
+    bounds: [500, 340, 280, 50]
+    content:
+      style: "$body"
+      fontSize: 16
+      lineHeight: 1.5
+      align: [left, middle]
+      text: |
+        <p>前端构建成功</p>
+        <p>Vite + React 19</p>
+  - elementId: ms3-bg
+    elementType: shape
+    bounds: [820, 330, 400, 70]
+    shapeName: rect
+    fill: {type: solid, color: "$card"}
+  - elementId: ms3-icon
+    elementType: icon
+    bounds: [840, 348, 28, 28]
+    iconName: "fas:server"
+    fill: {type: solid, color: "$success"}
+  - elementId: ms3-text
+    elementType: text
+    bounds: [880, 340, 320, 50]
+    content:
+      style: "$body"
+      fontSize: 16
+      lineHeight: 1.5
+      align: [left, middle]
+      text: |
+        <p>双模型支持：DeepSeek + Kimi</p>
+        <p>模型适配器自动切换</p>
+  - elementId: ms4-bg
+    elementType: shape
+    bounds: [60, 418, 360, 70]
+    shapeName: rect
+    fill: {type: solid, color: "$card"}
+  - elementId: ms4-icon
+    elementType: icon
+    bounds: [80, 436, 28, 28]
+    iconName: "fas:docker"
+    fill: {type: solid, color: "$success"}
+  - elementId: ms4-text
+    elementType: text
+    bounds: [120, 428, 280, 50]
+    content:
+      style: "$body"
+      fontSize: 16
+      lineHeight: 1.5
+      align: [left, middle]
+      text: |
+        <p>Docker Compose 一键部署</p>
+        <p>前后端 + 数据库</p>
+  - elementId: ms5-bg
+    elementType: shape
+    bounds: [440, 418, 360, 70]
+    shapeName: rect
+    fill: {type: solid, color: "$card"}
+  - elementId: ms5-icon
+    elementType: icon
+    bounds: [460, 436, 28, 28]
+    iconName: "fas:files"
+    fill: {type: solid, color: "$success"}
+  - elementId: ms5-text
+    elementType: text
+    bounds: [500, 428, 280, 50]
+    content:
+      style: "$body"
+      fontSize: 16
+      lineHeight: 1.5
+      align: [left, middle]
+      text: |
+        <p>批量上传 <span style="color:$success;">50</span> 文件</p>
+        <p>多格式解析 + 向量索引</p>
+  - elementId: ms6-bg
+    elementType: shape
+    bounds: [820, 418, 400, 70]
+    shapeName: rect
+    fill: {type: solid, color: "$card"}
+  - elementId: ms6-icon
+    elementType: icon
+    bounds: [840, 436, 28, 28]
+    iconName: "fas:markdown"
+    fill: {type: solid, color: "$success"}
+  - elementId: ms6-text
+    elementType: text
+    bounds: [880, 428, 320, 50]
+    content:
+      style: "$body"
+      fontSize: 16
+      lineHeight: 1.5
+      align: [left, middle]
+      text: |
+        <p>Markdown + KaTeX 渲染</p>
+        <p>数学公式完整支持</p>
+  - elementId: github-note
+    elementType: text
+    bounds: [60, 520, 1100, 50]
+    content:
+      style: "$body"
+      fontSize: 16
+      lineHeight: 1.5
+      color: "$secondary"
+      align: [left, middle]
+      text: |
+        <p>GitHub: <span style="color:$primary;"><a href="https://github.com/evo-Vonish/vonish-agent">github.com/evo-Vonish/vonish-agent</a></span>  |  46 个 Commits  |  主分支 main</p>
+  - elementId: page-num
+    elementType: text
+    bounds: [1160, 680, 60, 20]
+    content:
+      style: "$caption"
+      fontSize: 14
+      align: [right, middle]
+      wrap: false
+      text: |
+        <p>14</p>

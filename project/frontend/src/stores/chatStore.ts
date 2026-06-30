@@ -34,11 +34,12 @@ import {
 } from '@/services/api';
 import { generateId } from '@/lib/utils';
 import { useWorkspaceStore } from './workspaceStore';
+import { useUIStore } from './uiStore';
 import { useToolStore } from './useToolStore';
 import { useSessionDraftStore } from './sessionDraftStore';
 import { useReferenceStore } from './referenceStore';
 import { useContextToastStore } from './contextToastStore';
-import { useWorkbenchStore } from './workbenchStore';
+import { useWorkbenchStore, type BrowserWorkbenchPayload } from './workbenchStore';
 
 type InteractiveToolType = 'ask_user_question' | 'request_approval';
 
@@ -512,6 +513,74 @@ function normalizeExecutionSegment(raw: unknown): ExecutionSegment {
     summary: source.summary ? String(source.summary) : undefined,
     collapsible: Boolean(source.collapsible ?? true),
     defaultCollapsed: Boolean(source.defaultCollapsed ?? source.status !== 'running'),
+  };
+}
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === 'object' ? (value as Record<string, unknown>) : null;
+}
+
+function stringField(source: Record<string, unknown> | null | undefined, ...keys: string[]): string | undefined {
+  if (!source) return undefined;
+  for (const key of keys) {
+    const value = source[key];
+    if (typeof value === 'string' && value.trim()) return value;
+  }
+  return undefined;
+}
+
+function viewportField(value: unknown): { width: number; height: number } | undefined {
+  const source = asRecord(value);
+  const width = Number(source?.width);
+  const height = Number(source?.height);
+  return Number.isFinite(width) && Number.isFinite(height) ? { width, height } : undefined;
+}
+
+function isBrowserToolName(toolName: string): boolean {
+  return toolName === 'browser_open' || toolName === 'browser_snapshot' || toolName === 'browser_action';
+}
+
+function browserWorkbenchPayload(
+  toolName: string,
+  resultValue: unknown,
+  argsValue?: Record<string, unknown>,
+): BrowserWorkbenchPayload | null {
+  if (!isBrowserToolName(toolName)) return null;
+  const result = asRecord(resultValue);
+  const args = argsValue ?? {};
+  if (!result) return null;
+  const actionResult = toolName === 'browser_action' ? (result.result ?? result) : undefined;
+  const actionRecord = asRecord(actionResult);
+  const snapshot =
+    asRecord(result.snapshot) ??
+    asRecord(actionRecord?.snapshot) ??
+    (toolName === 'browser_snapshot' ? result : undefined);
+  const snapshotRecord = asRecord(snapshot);
+  const sessionId = stringField(result, 'session_id', 'sessionId') ?? stringField(args, 'session_id', 'sessionId');
+  const pageId = stringField(result, 'page_id', 'pageId') ?? stringField(args, 'page_id', 'pageId');
+  const screenshotRef =
+    stringField(result, 'somScreenshotRef', 'screenshotRef') ??
+    stringField(snapshotRecord, 'somScreenshotRef', 'screenshotRef') ??
+    stringField(actionRecord, 'somScreenshotRef', 'screenshotRef');
+  const url =
+    stringField(result, 'url') ??
+    stringField(snapshotRecord, 'url') ??
+    stringField(actionRecord, 'newUrl') ??
+    stringField(args, 'url');
+  const title =
+    stringField(result, 'title') ??
+    stringField(snapshotRecord, 'title') ??
+    stringField(actionRecord, 'newTitle');
+  return {
+    sessionId,
+    pageId,
+    url,
+    title,
+    viewport: viewportField(result.viewport) ?? viewportField(snapshotRecord?.viewport),
+    snapshot,
+    actionResult,
+    screenshotRef,
+    sourceTool: toolName,
   };
 }
 
@@ -1008,6 +1077,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
     let structuredExecutionActive = false;
     let shouldAutoResumeWorkflow = false;
     let backgroundCompletionNotified = false;
+    const browserToolArgs = new Map<string, { toolName: string; args: Record<string, unknown> }>();
 
     const currentAssistantMessage = () => messageForConversation(get(), conversationId, currentMsgId);
 
@@ -1345,16 +1415,19 @@ export const useChatStore = create<ChatState>((set, get) => ({
           }
 
           if (event === 'tool_call_start') {
-            if (structuredExecutionActive || activeExecutionSegmentId) return;
             const callId = String(data.call_id ?? '');
             const toolName = String(data.tool ?? '');
-            if (isInteractiveToolName(toolName)) {
-              return;
-            }
             const args =
               data.arguments && typeof data.arguments === 'object'
                 ? (data.arguments as Record<string, unknown>)
                 : {};
+            if (callId && isBrowserToolName(toolName)) {
+              browserToolArgs.set(callId, { toolName, args });
+            }
+            if (structuredExecutionActive || activeExecutionSegmentId) return;
+            if (isInteractiveToolName(toolName)) {
+              return;
+            }
             const newCall: ToolCall = {
               id: callId,
               name: toolName,
@@ -1399,11 +1472,17 @@ export const useChatStore = create<ChatState>((set, get) => ({
           }
 
           if (event === 'tool_result') {
-            if (structuredExecutionActive || activeExecutionSegmentId) return;
             const callId = String(data.call_id ?? '');
             const toolName = String(data.tool ?? '');
             const success = Boolean(data.success);
             const result = data.result ?? null;
+            const browserArgs = browserToolArgs.get(callId);
+            const browserPayload = browserWorkbenchPayload(toolName, result, browserArgs?.args);
+            if (browserPayload) {
+              useWorkbenchStore.getState().openBrowserTab(browserPayload);
+              browserToolArgs.delete(callId);
+            }
+            if (structuredExecutionActive || activeExecutionSegmentId) return;
             if (success && isInteractiveToolName(toolName) && result && typeof result === 'object') {
               const pending = normalizePendingInteraction(result as Record<string, unknown>, callId);
               if (pending) {
@@ -1531,6 +1610,9 @@ export const useChatStore = create<ChatState>((set, get) => ({
           workspaceId: selectedWorkspaceId,
           permissionMode: sessionDraft.permissionMode,
           directoryAccessMode: sessionDraft.directoryAccessMode,
+          // Capture the active mode at send time so the backend can tune the
+          // reply habit for this turn (Chat = result-first, Work = process-first).
+          chatMode: useUIStore.getState().activeMode,
           references: referenceList.map((ref) => ({
             sourceType: ref.sourceType,
             sourceId: ref.sourceId,

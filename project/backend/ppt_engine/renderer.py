@@ -8,6 +8,7 @@ image), which keeps the deliverable editable in PowerPoint / WPS.
 """
 from __future__ import annotations
 
+from io import BytesIO
 from pathlib import Path
 
 from pptx import Presentation
@@ -18,10 +19,12 @@ from pptx.enum.shapes import MSO_SHAPE
 from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.util import Emu, Pt
 
+from .image_assets import fit_image_to_png_bytes, resolve_image_source
 from .schema import (
     EMU_PER_PX,
     Align,
     ChartContent,
+    ImageContent,
     SlideElement,
     SlideIR,
     ThemeTokens,
@@ -59,7 +62,8 @@ class PptxRenderer:
     """Render a list of SlideIR into a single .pptx file."""
 
     def render(self, slides: list[SlideIR], out_path: str | Path,
-               tokens: ThemeTokens | None = None) -> str:
+               tokens: ThemeTokens | None = None,
+               workspace_root: str | Path | None = None) -> str:
         prs = Presentation()
         if slides:
             cv = slides[0].canvas
@@ -70,7 +74,7 @@ class PptxRenderer:
             slide = prs.slides.add_slide(blank)
             self._paint_background(slide, ir)
             for el in sorted(ir.elements, key=lambda e: e.z_index):
-                self._render_element(slide, el)
+                self._render_element(slide, el, workspace_root)
         out = Path(out_path)
         out.parent.mkdir(parents=True, exist_ok=True)
         prs.save(str(out))
@@ -91,11 +95,12 @@ class PptxRenderer:
             rect.line.fill.background()
 
     # -- elements ----------------------------------------------------------
-    def _render_element(self, slide, el: SlideElement) -> None:
+    def _render_element(self, slide, el: SlideElement,
+                        workspace_root: str | Path | None = None) -> None:
         t = el.type.value
         if t == "group":
             for child in sorted(el.children, key=lambda e: e.z_index):
-                self._render_element(slide, child)
+                self._render_element(slide, child, workspace_root)
             return
         if t == "text":
             self._render_text(slide, el)
@@ -103,7 +108,59 @@ class PptxRenderer:
             self._render_shape(slide, el)
         elif t == "chart":
             self._render_chart(slide, el)
-        # images intentionally unsupported in Phase 1 (no binary assets yet)
+        elif t == "image":
+            self._render_image(slide, el, workspace_root)
+
+    def _render_image(self, slide, el: SlideElement,
+                      workspace_root: str | Path | None = None) -> None:
+        """Place a bitmap, fitted to the element bbox. Degrades gracefully.
+
+        The image is pre-fitted (crop + cover/contain/fill + opacity) to PNG
+        bytes that exactly match the bbox, then dropped in with ``add_picture``.
+        A missing file, unreadable image, or any Pillow error falls back to a
+        neutral placeholder rectangle so the rest of the deck still renders.
+        """
+        b = el.bbox
+        ex, ey = Emu(_emu(b.x)), Emu(_emu(b.y))
+        ew, eh = Emu(_emu(b.width)), Emu(_emu(b.height))
+        img: ImageContent | None = el.image
+        src = resolve_image_source(img, workspace_root)
+        if src is not None and img is not None:
+            png = fit_image_to_png_bytes(
+                src, b.width, b.height,
+                fit=img.fit, opacity=img.opacity, crop=img.crop)
+            if png:
+                try:
+                    slide.shapes.add_picture(BytesIO(png), ex, ey, ew, eh)
+                    return
+                except Exception:
+                    pass  # fall through to placeholder
+        self._render_image_placeholder(slide, el)
+
+    def _render_image_placeholder(self, slide, el: SlideElement) -> None:
+        """Neutral placeholder when the image can't be loaded/placed."""
+        b = el.bbox
+        try:
+            shape = slide.shapes.add_shape(
+                MSO_SHAPE.RECTANGLE, Emu(_emu(b.x)), Emu(_emu(b.y)),
+                Emu(_emu(b.width)), Emu(_emu(b.height)))
+            shape.shadow.inherit = False
+            shape.fill.solid()
+            shape.fill.fore_color.rgb = _rgb("#E5E7EB")
+            shape.line.color.rgb = _rgb("#9CA3AF")
+            shape.line.width = Pt(1.0)
+            tf = shape.text_frame
+            tf.word_wrap = True
+            p = tf.paragraphs[0]
+            p.alignment = PP_ALIGN.CENTER
+            run = p.add_run()
+            alt = (el.image.alt_text if el.image and el.image.alt_text else "image")
+            run.text = f"[{alt}]"
+            run.font.size = Pt(12)
+            run.font.color.rgb = _rgb("#6B7280")
+        except Exception:
+            # Never let a placeholder failure abort the whole deck.
+            pass
 
     def _render_shape(self, slide, el: SlideElement) -> None:
         b = el.bbox
@@ -204,5 +261,6 @@ class PptxRenderer:
 
 
 def render_pptx(slides: list[SlideIR], out_path: str | Path,
-                tokens: ThemeTokens | None = None) -> str:
-    return PptxRenderer().render(slides, out_path, tokens)
+                tokens: ThemeTokens | None = None,
+                workspace_root: str | Path | None = None) -> str:
+    return PptxRenderer().render(slides, out_path, tokens, workspace_root)

@@ -22,3 +22,8 @@ jupyter_client>=8.6.0
 ipykernel>=6.29.0
 chromadb>=0.5.0
 pytest>=9.0.0
+# Web scraping (web_scrape tool + in-app reader). HTTP tier needs no browser;
+# render/stealth tiers need browsers via `scrapling install`. A trimmed vendored
+# copy lives in external/Scrapling (editable-installed in dev); PyPI is pinned here
+# for reproducible fresh installs.
+scrapling[fetchers]>=0.4.9

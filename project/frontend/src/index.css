@@ -4,18 +4,18 @@
 
 :root {
   --hand-light: #8FF6D2;
-  --paper-bone: #E7E1D0;
-  --coal-black: #11110F;
+  --paper-bone: #E0E0E0;
+  --coal-black: #0F0F12;
 
-  --v-bg: #11110F;
-  --v-rail: #1A1916;
-  --v-panel: #222026;
-  --v-panel-raised: #2A262E;
-  --v-border: #3D383F;
-  --v-border-strong: #524D55;
-  --v-text: #E7E1D0;
-  --v-text-muted: #A39B8F;
-  --v-text-faint: #6B6560;
+  --v-bg: #0F0F12;
+  --v-rail: #181818;
+  --v-panel: #2A2A2E;
+  --v-panel-raised: #323238;
+  --v-border: #3E3E42;
+  --v-border-strong: #56565C;
+  --v-text: #E0E0E0;
+  --v-text-muted: #A8A8A8;
+  --v-text-faint: #727272;
   --v-accent: #8FF6D2;
   --v-accent-08: #8FF6D214;
   --v-accent-16: #8FF6D229;
@@ -28,12 +28,12 @@
   --v-insert: #56F28C;
   --v-format: #F0B85A;
   --v-success: #56F28C;
-  --v-paper: #E7E1D0;
-  --v-coal: #11110F;
+  --v-paper: #E0E0E0;
+  --v-coal: #0F0F12;
 
   --font-title: "Noto Serif SC", "Source Han Serif SC", SimSun, serif;
-  --font-body: "Noto Sans SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
-  --font-mono: "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
+  --font-body: "Inter", "SF Pro Display", "Segoe UI", "Noto Sans SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Code", "Fira Code", Consolas, monospace;
 
   --topbar-h: 48px;
   --left-rail-w: 280px;
@@ -124,49 +124,25 @@
     inset: 0;
     z-index: 0;
     pointer-events: none;
-    background:
-      radial-gradient(circle at 52% 36%, rgba(143, 246, 210, 0.055), transparent 26%),
-      radial-gradient(circle at 78% 70%, rgba(231, 225, 208, 0.028), transparent 30%),
-      linear-gradient(180deg, rgba(17, 17, 15, 0.14), rgba(17, 17, 15, 0.9)),
-      repeating-linear-gradient(
-        90deg,
-        rgba(231, 225, 208, 0.026) 0,
-        rgba(231, 225, 208, 0.026) 1px,
-        transparent 1px,
-        transparent 26px
-      ),
-      repeating-linear-gradient(
-        0deg,
-        rgba(231, 225, 208, 0.018) 0,
-        rgba(231, 225, 208, 0.018) 1px,
-        transparent 1px,
-        transparent 26px
-      ),
-      var(--v-bg);
+    background: var(--v-bg);
   }
 
   .dissonance-field::before {
     content: "";
     position: absolute;
     inset: 0;
-    background:
-      radial-gradient(circle at center, transparent 0 44%, rgba(17,17,15,0.38) 76%, rgba(17,17,15,0.86) 100%);
-    opacity: 1;
+    background: transparent;
+    opacity: 0;
   }
 
   .dissonance-scan {
-    position: absolute;
-    inset: 0;
-    background:
-      linear-gradient(90deg, transparent 0%, var(--v-accent-08) 48%, transparent 100%);
-    opacity: 0.22;
-    transform: translateX(-60%);
-    animation: dissonance-scan var(--dur-scan) linear infinite;
+    display: none;
   }
 
   /* Markdown styles */
   .markdown-body {
     @apply text-sm leading-relaxed;
+    line-height: 1.62;
   }
 
   .markdown-body h1 {
@@ -261,22 +237,98 @@
   }
 
   /* Code blocks */
-  .markdown-body .code-block {
-    @apply block bg-[#0f0f0f] border border-border rounded-md p-3 my-2 overflow-x-auto;
-  }
-
-  .markdown-body .code-block code {
-    @apply text-xs leading-relaxed font-mono;
-    font-family: 'JetBrains Mono', monospace;
-  }
-
   .markdown-body .inline-code {
-    @apply px-1.5 py-0.5 bg-[#0f0f0f] border border-border rounded text-xs;
-    font-family: 'JetBrains Mono', monospace;
+    @apply px-1.5 py-0.5 border border-border rounded text-xs;
+    background: #252526;
+    color: #d4d4d4;
+    font-family: var(--font-mono);
   }
 
   .markdown-body pre {
     @apply text-xs leading-relaxed;
+  }
+
+  .va-code-block {
+    margin: 0.65rem 0;
+    overflow: hidden;
+    border: 1px solid #333338;
+    border-radius: var(--r3);
+    background: #1e1e1e;
+    color: #d4d4d4;
+    box-shadow: 0 14px 34px rgba(0, 0, 0, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.035);
+  }
+
+  .va-code-header {
+    display: flex;
+    min-height: 34px;
+    align-items: center;
+    gap: 0.5rem;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.075);
+    background: #252526;
+    padding: 0.25rem 0.5rem 0.25rem 0.75rem;
+    color: #858585;
+    font-size: 11px;
+  }
+
+  .va-code-block pre,
+  .va-code-block code,
+  .va-diff-code {
+    font-family: var(--font-mono);
+    font-feature-settings: 'liga', 'calt';
+  }
+
+  .va-diff-scroll {
+    max-height: 520px;
+    overflow: auto;
+    padding: 0.35rem 0;
+  }
+
+  .va-diff-row {
+    display: grid;
+    grid-template-columns: 3.2rem 3.2rem 1.35rem minmax(0, 1fr);
+    min-width: max-content;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    line-height: 1.55;
+  }
+
+  .va-diff-row.is-add {
+    background: rgba(46, 160, 67, 0.18);
+    box-shadow: inset 2px 0 0 #2ea043;
+  }
+
+  .va-diff-row.is-delete {
+    background: rgba(248, 81, 73, 0.17);
+    box-shadow: inset 2px 0 0 #f85149;
+  }
+
+  .va-diff-row.is-hunk {
+    background: rgba(79, 193, 255, 0.12);
+    color: #9cdcfe;
+  }
+
+  .va-diff-row.is-meta {
+    color: #858585;
+  }
+
+  .va-diff-num,
+  .va-diff-mark {
+    user-select: none;
+    color: #6e7681;
+    text-align: right;
+  }
+
+  .va-diff-num {
+    padding-right: 0.75rem;
+  }
+
+  .va-diff-mark {
+    padding-right: 0.5rem;
+  }
+
+  .va-diff-code {
+    white-space: pre;
+    padding-right: 1rem;
   }
 
   /* Selection */
@@ -321,6 +373,12 @@
   .message-stream-shell,
   .message-stream-shell * {
     min-width: 0;
+  }
+
+  .message-virtual-row {
+    contain: layout paint style;
+    content-visibility: auto;
+    contain-intrinsic-size: auto 220px;
   }
 
   .message-user-dock {

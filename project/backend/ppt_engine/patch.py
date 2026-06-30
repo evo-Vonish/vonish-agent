@@ -20,6 +20,10 @@ from .renderer import render_pptx
 from .schema import (
     Align,
     ElementPatch,
+    ElementRole,
+    ElementType,
+    ImageContent,
+    ImageCrop,
     PatchOperation,
     ShapeStyle,
     SlideElement,
@@ -155,6 +159,50 @@ def _apply_add_decoration(el: SlideElement, op: PatchOperation) -> None:
     return None
 
 
+def _apply_set_image(el: SlideElement, op: PatchOperation) -> None:
+    """Point an element at a (new) bitmap, turning it into an IMAGE element.
+
+    ``op.value`` is a shorthand for the image ``path``; ``op.changes`` may carry
+    any of ``path / asset_ref / fit / opacity / alt_text`` plus a nested
+    ``crop`` dict (``left/top/right/bottom`` fractions). The element type/role
+    are coerced to IMAGE so the renderer takes the image branch. Existing fields
+    are preserved unless overridden, so a re-point (e.g. swap the asset) keeps
+    fit/opacity.
+    """
+    ch = op.changes or {}
+    img = el.image or ImageContent()
+    if op.value is not None and not ch.get("path") and not ch.get("asset_ref"):
+        img.path = str(op.value)
+    if "path" in ch:
+        img.path = str(ch["path"] or "")
+    if "asset_ref" in ch:
+        img.asset_ref = str(ch["asset_ref"] or "")
+    if "fit" in ch and str(ch["fit"]).lower() in ("cover", "contain", "fill"):
+        img.fit = str(ch["fit"]).lower()
+    if "opacity" in ch:
+        op_v = _coerce_float(ch["opacity"])
+        if op_v is not None:
+            img.opacity = max(0.0, min(1.0, op_v))
+    if "alt_text" in ch and ch["alt_text"] is not None:
+        img.alt_text = str(ch["alt_text"])
+    crop = ch.get("crop")
+    if isinstance(crop, dict):
+        img.crop = ImageCrop(
+            left=_coerce_float(crop.get("left")) or 0.0,
+            top=_coerce_float(crop.get("top")) or 0.0,
+            right=_coerce_float(crop.get("right")) if crop.get("right") is not None else 1.0,
+            bottom=_coerce_float(crop.get("bottom")) if crop.get("bottom") is not None else 1.0,
+        )
+    elif crop is None and "crop" in ch:
+        img.crop = None
+    el.image = img
+    el.type = ElementType.IMAGE
+    # Promote a generic role to the image role so downstream checks treat it
+    # as a picture; keep an already-image role untouched.
+    if el.role != ElementRole.IMAGE:
+        el.role = ElementRole.IMAGE
+
+
 def apply_patch(slide_ir: SlideIR, patch: ElementPatch) -> SlideIR:
     """Return a new :class:`SlideIR` with ``patch`` applied to a deep copy.
 
@@ -184,6 +232,8 @@ def apply_patch(slide_ir: SlideIR, patch: ElementPatch) -> SlideIR:
                 _apply_resize(el, op)
             elif op.op == "add_decoration":
                 _apply_add_decoration(el, op)
+            elif op.op == "set_image":
+                _apply_set_image(el, op)
             # unknown op -> skip
         except Exception:
             # A single bad op must never corrupt the rest of the patch.
@@ -199,6 +249,7 @@ def apply_patch_and_rerender(
     out_pptx: str,
     out_preview_dir: str,
     tokens: Optional[ThemeTokens] = None,
+    workspace_root=None,
 ) -> dict:
     """Apply ``patch`` to the matching slide, then re-render deck + one preview.
 
@@ -223,9 +274,10 @@ def apply_patch_and_rerender(
 
         resolved_tokens = tokens if tokens is not None else theme.tokens
 
-        render_pptx(new_slides, out_pptx, resolved_tokens)
+        render_pptx(new_slides, out_pptx, resolved_tokens, workspace_root=workspace_root)
         Path(out_preview_dir).mkdir(parents=True, exist_ok=True)
-        render_previews([patched], resolved_tokens, out_preview_dir)
+        render_previews([patched], resolved_tokens, out_preview_dir,
+                        workspace_root=workspace_root)
 
         return {"success": True, "slide_index": patched.slide_index, "pptx": out_pptx}
     except Exception as exc:

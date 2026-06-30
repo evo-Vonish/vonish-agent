@@ -21,6 +21,7 @@ import { cn } from '@/lib/utils';
 import { formatBytes, copyToClipboard } from '@/lib/utils';
 import type { ArtifactRef, Message, MessageSegment, Reference, UploadedFileMeta } from '@/types';
 import { useI18n } from '@/i18n';
+import { useUIStore } from '@/stores/uiStore';
 import { useChatStore } from '@/stores/chatStore';
 import { useWorkbenchStore } from '@/stores/workbenchStore';
 import { useReferenceStore, type NewReference } from '@/stores/referenceStore';
@@ -31,6 +32,7 @@ import { TodoCard } from './TodoCard';
 import { ExecutionSegmentCard } from './ExecutionSegmentCard';
 import { WorkflowErrorCard } from './WorkflowErrorCard';
 import { ThinkingIndicator } from './ThinkingIndicator';
+import { ProcessPanel } from './ProcessPanel';
 import { elementPopoverPosition } from '@/lib/selectionRef';
 
 interface MessageBubbleProps {
@@ -40,10 +42,10 @@ interface MessageBubbleProps {
   dimmed?: boolean;
 }
 
-function AssistantTextBlock({ content }: { content: string }) {
+export function AssistantTextBlock({ content }: { content: string }) {
   if (!content) return null;
   return (
-    <div className="mb-1 w-full px-0.5 py-1 text-[15px] leading-7 text-[#e8e6e3]">
+    <div className="mb-1 w-full rounded-md border-l-2 border-primary/20 bg-white/[0.018] px-3 py-2 text-[14.5px] leading-[1.62] text-[#e0e0e0]">
       <div data-quote-source="chat">
         <MarkdownRenderer content={content} />
       </div>
@@ -51,7 +53,7 @@ function AssistantTextBlock({ content }: { content: string }) {
   );
 }
 
-function SegmentRenderer({ segment }: { segment: MessageSegment }) {
+export function SegmentRenderer({ segment }: { segment: MessageSegment }) {
   if (segment.type === 'thinking') {
     return null;
   }
@@ -365,6 +367,7 @@ export function MessageBubble({ message, className, dimmed }: MessageBubbleProps
   const visibleSegments = message.segments?.filter((segment) => segment.type !== 'thinking') ?? [];
   const hasSegments = visibleSegments.length > 0;
   const isRecentUserMessage = isUser && Date.now() - message.timestamp < 1500;
+  const activeMode = useUIStore((state) => state.activeMode);
   const { t } = useI18n();
   const conversationId = useChatStore((state) => state.currentConversationId);
   const isStreaming = useChatStore((state) => state.isStreaming);
@@ -375,6 +378,24 @@ export function MessageBubble({ message, className, dimmed }: MessageBubbleProps
     const conversation = state.conversations.find((item) => item.id === currentId);
     return String(conversation?.metadata?.workspace_id || conversation?.metadata?.project_id || currentId || '');
   });
+
+  // Chat mode tucks the messy middle into a collapsible ProcessPanel and only
+  // surfaces the final answer (trailing text segments) + artifacts in the main
+  // flow. Work/Code modes keep the existing inline timeline untouched.
+  const isChatMode = activeMode === 'chat';
+  // Final answer = the run of trailing `text` segments at the tail of the sequence.
+  let finalTextStart = visibleSegments.length;
+  while (finalTextStart > 0 && visibleSegments[finalTextStart - 1].type === 'text') {
+    finalTextStart -= 1;
+  }
+  const finalTextSegments = visibleSegments.slice(finalTextStart);
+  // Artifacts are deliverables — always shown in the main flow, never tucked away.
+  const artifactSegments = visibleSegments.filter((segment) => segment.type === 'artifact');
+  // Process = everything else (tool / execution / workflow_error / interleaved text),
+  // minus the trailing answer text and minus the artifacts that stay in the main flow.
+  const processSegments = visibleSegments
+    .slice(0, finalTextStart)
+    .filter((segment) => segment.type !== 'artifact');
 
   return (
     <div
@@ -444,10 +465,22 @@ export function MessageBubble({ message, className, dimmed }: MessageBubbleProps
           </div>
         )}
 
-        {!isUser && hasSegments && (
+        {!isUser && hasSegments && !isChatMode && (
           <div className="w-full space-y-2.5">
             {visibleSegments.map((segment, index) => (
               <SegmentRenderer key={`${segment.id}-${index}`} segment={segment} />
+            ))}
+          </div>
+        )}
+
+        {!isUser && hasSegments && isChatMode && (
+          <div className="w-full space-y-2.5">
+            {processSegments.length > 0 && <ProcessPanel segments={processSegments} message={message} />}
+            {finalTextSegments.map((segment, index) => (
+              <SegmentRenderer key={`${segment.id}-final-${index}`} segment={segment} />
+            ))}
+            {artifactSegments.map((segment, index) => (
+              <SegmentRenderer key={`${segment.id}-artifact-${index}`} segment={segment} />
             ))}
           </div>
         )}

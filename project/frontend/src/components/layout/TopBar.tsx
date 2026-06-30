@@ -1,5 +1,5 @@
 import { useCallback } from 'react';
-import { PanelLeft, Plus, MessageSquare, Settings, SlidersHorizontal } from 'lucide-react';
+import { FolderTree, PanelLeft, Plus, MessageSquare, Settings } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useUIStore } from '@/stores/uiStore';
 import { useWorkbenchStore } from '@/stores/workbenchStore';
@@ -12,7 +12,7 @@ interface TopBarProps {
 }
 
 export function TopBar({ className }: TopBarProps) {
-  const { toggleSidebar, sidebarOpen, isMobile, setMobileSidebarOpen, toggleRightPanel } = useUIStore();
+  const { toggleSidebar, sidebarOpen, isMobile, setMobileSidebarOpen } = useUIStore();
   const { createConversation, currentConversationId, conversations, selectedModelId, models } = useChatStore();
   const { t } = useI18n();
   const currentConv = conversations.find((c) => c.id === currentConversationId);
@@ -25,7 +25,7 @@ export function TopBar({ className }: TopBarProps) {
   return (
     <header
       className={cn(
-        'z-30 flex h-12 flex-shrink-0 select-none items-center justify-between border-b border-border bg-background/70 px-3 backdrop-blur-xl',
+        'z-30 flex h-12 flex-shrink-0 select-none items-center justify-between border-b border-white/[0.08] bg-background px-3',
         className
       )}
     >
@@ -34,7 +34,7 @@ export function TopBar({ className }: TopBarProps) {
           <Tooltip content={sidebarOpen ? t('nav.sidebar.collapse') : t('nav.sidebar.expand')}>
             <button
               onClick={toggleSidebar}
-              className="rounded-md p-1.5 text-foreground-muted transition-colors hover:bg-primary/10 hover:text-primary"
+              className="rounded p-1.5 text-foreground-muted transition-colors hover:bg-white/[0.08] hover:text-foreground"
             >
               <PanelLeft className="w-4 h-4" />
             </button>
@@ -44,7 +44,7 @@ export function TopBar({ className }: TopBarProps) {
           <Tooltip content={t('statusbar.more')}>
             <button
               onClick={() => setMobileSidebarOpen(true)}
-              className="rounded-md p-1.5 text-foreground-muted transition-colors hover:bg-primary/10 hover:text-primary"
+              className="rounded p-1.5 text-foreground-muted transition-colors hover:bg-white/[0.08] hover:text-foreground"
             >
               <MessageSquare className="w-4 h-4" />
             </button>
@@ -53,7 +53,7 @@ export function TopBar({ className }: TopBarProps) {
         <Tooltip content={t('chat.new')}>
           <button
             onClick={handleNewChat}
-            className="rounded-md p-1.5 text-foreground-muted transition-colors hover:bg-primary/10 hover:text-primary"
+            className="rounded p-1.5 text-foreground-muted transition-colors hover:bg-white/[0.08] hover:text-foreground"
           >
             <Plus className="w-4 h-4" />
           </button>
@@ -72,18 +72,18 @@ export function TopBar({ className }: TopBarProps) {
           <button
             type="button"
             onClick={() => useWorkbenchStore.getState().openSpecialTab('settings')}
-            className="rounded-md p-1.5 text-foreground-muted transition-colors hover:bg-primary/10 hover:text-primary"
+            className="rounded p-1.5 text-foreground-muted transition-colors hover:bg-white/[0.08] hover:text-foreground"
           >
             <Settings className="h-4 w-4" />
           </button>
         </Tooltip>
-        <Tooltip content="API / Tools">
+        <Tooltip content="Workspace">
           <button
             type="button"
-            onClick={toggleRightPanel}
-            className="rounded-md p-1.5 text-foreground-muted transition-colors hover:bg-primary/10 hover:text-primary"
+            onClick={() => useWorkbenchStore.getState().openSpecialTab('workspace')}
+            className="rounded p-1.5 text-foreground-muted transition-colors hover:bg-white/[0.08] hover:text-foreground"
           >
-            <SlidersHorizontal className="h-4 w-4" />
+            <FolderTree className="h-4 w-4" />
           </button>
         </Tooltip>
       </div>

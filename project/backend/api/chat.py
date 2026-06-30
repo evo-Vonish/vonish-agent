@@ -55,6 +55,10 @@ class ChatStreamRequest(BaseModel):
     workspace_id: str | None = Field(default=None, description="Selected workspace/project id")
     permission_mode: str = Field(default="default", description="default / auto_review / full_access")
     directory_access_mode: str = Field(default="locked_workspace", description="locked_workspace / request_external")
+    chat_mode: str = Field(
+        default="chat",
+        description="UI surface the turn was sent from: 'chat' (result-first) / 'work' / 'code' (process-first)",
+    )
     resources: list[dict[str, Any]] = Field(
         default_factory=list, description="Attached resource references"
     )
@@ -635,6 +639,7 @@ async def chat_stream(
                     workspace_id=request.workspace_id,
                     permission_mode=request.permission_mode,
                     directory_access_mode=request.directory_access_mode,
+                    chat_mode=request.chat_mode,
                 ):
                     await queue.put(produced)
             except Exception as exc:

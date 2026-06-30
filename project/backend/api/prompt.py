@@ -32,6 +32,7 @@ _tool_configs: dict[str, bool] = {
     # Web (unified: 3 tools backed by hollow-search-core)
     "web_search": True,
     "web_fetch": True,
+    "research": True,
     "deep_research": True,
     "browser_status": True,
     "browser_open": True,
@@ -48,6 +49,10 @@ _tool_configs: dict[str, bool] = {
     "analyze_reference_deck": True,
     "review_presentation": True,
     "experiment_svg_route": True,
+    # Visual Asset Engine (图片供应链)
+    "visual_asset_search": True,
+    "visual_asset_fetch": True,
+    "visual_asset_prepare": True,
     # Human Interaction
     "set_todo_list": True,
     "expand_tool_result": True,

@@ -9,6 +9,8 @@ Implements abstract ModelAdapter with stream_chat() interface.
 
 from __future__ import annotations
 
+import base64
+import io
 import json
 import os
 from abc import ABC, abstractmethod
@@ -18,10 +20,148 @@ import httpx
 from pydantic import BaseModel, Field
 
 from agent.message_sanitizer import sanitize_model_messages
+from context.minimal_context import (
+    IMAGE_BLOCK_TYPE,
+    image_block_to_text,
+    is_image_block,
+)
 from core.config import settings
 from core.logging import get_logger
 
 logger = get_logger(__name__)
+
+
+# ---------------------------------------------------------------------------
+# Multimodal image encoding helpers
+# ---------------------------------------------------------------------------
+
+# Extension -> mime fallback used when content sniffing is unavailable.
+_IMAGE_EXT_TO_MIME = {
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".webp": "image/webp",
+    ".gif": "image/gif",
+    ".bmp": "image/bmp",
+}
+
+# Magic-byte signatures for mime sniffing (covers the common web image formats).
+_IMAGE_MAGIC = (
+    (b"\x89PNG\r\n\x1a\n", "image/png"),
+    (b"\xff\xd8\xff", "image/jpeg"),
+    (b"GIF87a", "image/gif"),
+    (b"GIF89a", "image/gif"),
+    (b"BM", "image/bmp"),
+)
+
+
+def _sniff_image_mime(data: bytes, path: str) -> str:
+    """Guess an image mime type from magic bytes, falling back to extension."""
+    for signature, mime in _IMAGE_MAGIC:
+        if data.startswith(signature):
+            return mime
+    # WEBP: "RIFF....WEBP"
+    if len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp"
+    ext = os.path.splitext(path)[1].lower()
+    return _IMAGE_EXT_TO_MIME.get(ext, "image/png")
+
+
+def _encode_image_for_vision(
+    path: str,
+    *,
+    max_edge: int,
+    max_bytes: int,
+) -> tuple[str, str] | None:
+    """Read an image, optionally downscale it, and return (mime, base64).
+
+    Single-image protection: if the longest edge exceeds ``max_edge`` the image
+    is downscaled (aspect preserved) via Pillow before encoding, to avoid
+    blowing up the token budget. If the resulting encoded payload still exceeds
+    ``max_bytes`` the function returns None so the caller can degrade to text.
+
+    Returns None on any failure (missing file, unreadable, too large), which
+    signals the caller to fall back to a text placeholder. Never raises.
+    """
+    try:
+        with open(path, "rb") as fh:
+            raw = fh.read()
+    except Exception as e:
+        logger.warning(f"Vision image read failed for {path}: {e}")
+        return None
+
+    if not raw:
+        return None
+
+    mime = _sniff_image_mime(raw, path)
+    encoded_bytes = raw
+
+    # Downscale if too large on the longest edge (best-effort; Pillow optional).
+    try:
+        from PIL import Image  # type: ignore
+
+        with Image.open(io.BytesIO(raw)) as img:
+            width, height = img.size
+            longest = max(width, height)
+            needs_resize = max_edge > 0 and longest > max_edge
+            needs_shrink_bytes = len(raw) > max_bytes
+            if needs_resize or needs_shrink_bytes:
+                work = img
+                if needs_resize:
+                    scale = max_edge / float(longest)
+                    new_size = (
+                        max(1, int(width * scale)),
+                        max(1, int(height * scale)),
+                    )
+                    work = img.resize(new_size, Image.LANCZOS)
+                # Re-encode. Normalize to PNG/JPEG for broad provider support.
+                buf = io.BytesIO()
+                if mime == "image/jpeg":
+                    rgb = work.convert("RGB")
+                    rgb.save(buf, format="JPEG", quality=85, optimize=True)
+                    mime = "image/jpeg"
+                else:
+                    work.convert("RGBA").save(buf, format="PNG", optimize=True)
+                    mime = "image/png"
+                encoded_bytes = buf.getvalue()
+    except Exception as e:
+        # Pillow missing or decode failed: fall back to raw bytes, still gated
+        # by the max_bytes hard cap below.
+        logger.debug(f"Vision image resize skipped for {path}: {e}")
+        encoded_bytes = raw
+
+    if max_bytes > 0 and len(encoded_bytes) > max_bytes:
+        logger.warning(
+            f"Vision image too large after processing ({len(encoded_bytes)} bytes), "
+            f"degrading to text: {path}"
+        )
+        return None
+
+    b64 = base64.b64encode(encoded_bytes).decode("ascii")
+    return mime, b64
+
+
+def _image_block_to_image_url(
+    block: dict[str, Any],
+    *,
+    max_edge: int,
+    max_bytes: int,
+) -> dict[str, Any] | None:
+    """Convert an internal image marker to an OpenAI-compatible image_url block.
+
+    Returns None if the image cannot be encoded (caller degrades to text).
+    """
+    path = str(block.get("path", ""))
+    if not path:
+        return None
+    encoded = _encode_image_for_vision(path, max_edge=max_edge, max_bytes=max_bytes)
+    if encoded is None:
+        return None
+    mime, b64 = encoded
+    return {
+        "type": "image_url",
+        "image_url": {"url": f"data:{mime};base64,{b64}"},
+    }
 
 # ---------------------------------------------------------------------------
 # Type Definitions
@@ -170,6 +310,108 @@ class ModelAdapter(ABC):
         """Parse a single SSE line from the model's stream."""
         ...
 
+    # ------------------------------------------------------------------
+    # Multimodal content processing (shared by all OpenAI-compatible providers)
+    # ------------------------------------------------------------------
+
+    def _supports_vision(self) -> bool:
+        """Whether the current model can accept image_url blocks."""
+        try:
+            return bool(self.get_capabilities().get("supports_vision"))
+        except Exception:
+            return False
+
+    def _process_content_for_vision(
+        self, content: str | list[dict[str, Any]] | None
+    ) -> str | list[dict[str, Any]] | None:
+        """Unified multimodal entry point at the adapter boundary.
+
+        Dispatches by content shape:
+          - ``str`` / ``None``: returned unchanged. Image markers only ever live
+            inside *list* content, so plain strings never carry an image and the
+            pure-text path is byte-for-byte identical to before this feature.
+          - ``list``: if it contains at least one internal image marker, it is
+            converted via :meth:`_process_content_blocks` (image_url for vision
+            models, text placeholder otherwise). A list with no image marker is
+            returned untouched so existing non-image multimodal payloads are
+            unaffected.
+        """
+        if isinstance(content, list):
+            if any(is_image_block(b) for b in content):
+                return self._process_content_blocks(content)
+            return content
+        return content
+
+    def _process_content_blocks(
+        self, content: list[dict[str, Any]]
+    ) -> str | list[dict[str, Any]]:
+        """Convert a list content value into provider-ready content.
+
+        Handles the internal image marker ({"type": "image", ...}):
+          - vision model: encode -> {"type": "image_url", ...}; on encode
+            failure, degrade to a text block.
+          - non-vision model: ALWAYS degrade to a "[图片: ...]" text block;
+            an image_url is never emitted for a model that cannot see it.
+
+        Non-image blocks are passed through untouched. If, after processing,
+        the list contains no image_url block (e.g. all text), it is collapsed
+        back to a plain string so the pure-text path and providers that expect
+        string content are entirely unaffected.
+        """
+        supports_vision = self._supports_vision()
+        max_edge = int(getattr(settings, "image_max_edge_px", 1568) or 0)
+        max_bytes = int(getattr(settings, "image_max_bytes", 5_000_000) or 0)
+
+        processed: list[dict[str, Any]] = []
+        has_image_url = False
+        for block in content:
+            if is_image_block(block):
+                if supports_vision:
+                    image_url = _image_block_to_image_url(
+                        block, max_edge=max_edge, max_bytes=max_bytes
+                    )
+                    if image_url is not None:
+                        processed.append(image_url)
+                        has_image_url = True
+                        continue
+                    # Encode failed -> degrade to text (still vision-capable).
+                    processed.append(
+                        {"type": "text", "text": image_block_to_text(block, supported=True)}
+                    )
+                else:
+                    processed.append(
+                        {"type": "text", "text": image_block_to_text(block, supported=False)}
+                    )
+            elif isinstance(block, dict):
+                processed.append(block)
+            else:
+                # Unknown scalar inside a list — coerce to a text block.
+                processed.append({"type": "text", "text": str(block)})
+
+        if has_image_url:
+            # 强硬要求(owner)：把"看图→先描述再推理"焊进随图同行的指令，确保模型在思维链里
+            # 真正逐张审视图片而非一扫而过，显著提升视觉任务质量。仅在确有图片喂给视觉模型时注入。
+            processed.insert(0, {
+                "type": "text",
+                "text": (
+                    "[图像分析要求] 本条消息附带了图片。你必须在推理(思维链)中先逐一仔细观察并描述"
+                    "每张图实际呈现的内容——主体、文字、版式、颜色、图表/数据的关键数值——再据此得出"
+                    "结论或采取行动。禁止跳过图片或臆测其内容；未经审视的图片是视觉任务出错的首要原因。"
+                ),
+            })
+
+        if not has_image_url:
+            # Collapse text-only content back into a single string to preserve
+            # the exact prior behavior for non-image multimodal lists.
+            texts = [
+                str(b.get("text", ""))
+                for b in processed
+                if isinstance(b, dict) and b.get("type") == "text"
+            ]
+            if len(processed) == len(texts):
+                return "\n".join(t for t in texts if t)
+        return processed
+
     async def close(self) -> None:
         """Close the HTTP client."""
         if self._client and not self._client.is_closed:
@@ -284,6 +526,15 @@ class DeepSeekAdapter(ModelAdapter):
             if msg.content is not None:
                 if isinstance(msg.content, str):
                     api_msg["content"] = msg.content
+                elif isinstance(msg.content, list):
+                    # DeepSeek is non-vision: image markers degrade to text and
+                    # the list collapses back to a string. Lists with no image
+                    # markers keep the prior json.dumps behavior to avoid any
+                    # change for existing non-image multimodal payloads.
+                    if any(is_image_block(b) for b in msg.content):
+                        api_msg["content"] = self._process_content_blocks(msg.content)
+                    else:
+                        api_msg["content"] = json.dumps(msg.content)
                 else:
                     api_msg["content"] = json.dumps(msg.content)
 
@@ -556,7 +807,9 @@ class KimiAdapter(ModelAdapter):
     """
 
     MODEL_MAP = {
-        "kimi-k2-7": "kimi-k2.7",
+        # Moonshot has no plain "kimi-k2.7"; K2.7 ships only as the code variant.
+        # (k2.6 / k2.5 exist as-is.) VonishAgent is a coding agent, so this fits.
+        "kimi-k2-7": "kimi-k2.7-code",
         "kimi-k2-6": "kimi-k2.6",
         "kimi-k2-5": "kimi-k2.5",
     }
@@ -612,7 +865,10 @@ class KimiAdapter(ModelAdapter):
             api_msg: dict[str, Any] = {"role": msg.role}
 
             if msg.content is not None:
-                if isinstance(msg.content, str):
+                if isinstance(msg.content, (str, list)):
+                    # Vision-capable path. _process_content_for_vision is a no-op
+                    # for plain strings and for lists without image markers, so
+                    # only true image content materializes image_url blocks.
                     api_msg["content"] = self._process_content_for_vision(msg.content)
                 else:
                     api_msg["content"] = msg.content
@@ -660,21 +916,6 @@ class KimiAdapter(ModelAdapter):
             body["response_format"] = {"type": "json_object"}
 
         return body
-
-    def _process_content_for_vision(
-        self, content: str
-    ) -> str | list[dict[str, Any]]:
-        """Process content to inject base64 images for vision support.
-
-        Detects image references in content and converts to multimodal format.
-        """
-        # Simple detection: if content references an image path/URL
-        # For now, return as-is; full implementation will parse image references
-        # and convert to base64 content blocks
-        if content.startswith("![") and "](" in content:
-            # Contains markdown image - could convert to vision format
-            return content
-        return content
 
     def _parse_stream_line(self, line: str) -> StreamChunk | None:
         """Parse a Kimi SSE stream line.

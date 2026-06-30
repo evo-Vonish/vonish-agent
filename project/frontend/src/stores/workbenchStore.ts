@@ -4,7 +4,7 @@ import { previewWorkspaceFile, readWorkspaceFile, saveWorkspaceFile } from '@/se
 import { useUIStore } from '@/stores/uiStore';
 import { useWorkspaceStore } from '@/stores/workspaceStore';
 
-export type WorkbenchTabType = 'file' | 'settings' | 'state' | 'browser';
+export type WorkbenchTabType = 'file' | 'settings' | 'workspace' | 'browser';
 
 export interface WorkbenchTab {
   id: string;
@@ -27,6 +27,28 @@ export interface WorkbenchTab {
   loading?: boolean;
   error?: string | null;
   truncated?: boolean;
+  browserSessionId?: string;
+  browserPageId?: string;
+  browserUrl?: string;
+  browserTitle?: string;
+  browserViewport?: { width: number; height: number };
+  browserSnapshot?: unknown;
+  browserActionResult?: unknown;
+  browserScreenshotRef?: string;
+  browserSourceTool?: string;
+  browserUpdatedAt?: string;
+}
+
+export interface BrowserWorkbenchPayload {
+  sessionId?: string | null;
+  pageId?: string | null;
+  url?: string | null;
+  title?: string | null;
+  viewport?: { width: number; height: number } | null;
+  snapshot?: unknown;
+  actionResult?: unknown;
+  screenshotRef?: string | null;
+  sourceTool?: string;
 }
 
 export interface RevealTarget {
@@ -47,7 +69,7 @@ export interface RevealRequest extends RevealTarget {
   token: number;
 }
 
-const STATE_TAB: WorkbenchTab = { id: 'state', type: 'state', title: 'State' };
+const WORKSPACE_TAB: WorkbenchTab = { id: 'workspace', type: 'workspace', title: 'Workspace' };
 
 function clampWidth(width: number): number {
   const vw = typeof window !== 'undefined' ? window.innerWidth : 1440;
@@ -58,6 +80,26 @@ function clampWidth(width: number): number {
 function editorWidthFloor(current: number): number {
   const vw = typeof window !== 'undefined' ? window.innerWidth : 1440;
   return clampWidth(Math.max(current, Math.min(760, Math.round(vw * 0.5))));
+}
+
+function browserTitle(payload: BrowserWorkbenchPayload): string {
+  const explicit = String(payload.title ?? '').trim();
+  if (explicit) return explicit;
+  const rawUrl = String(payload.url ?? '').trim();
+  if (rawUrl) {
+    try {
+      return new URL(rawUrl).hostname || rawUrl;
+    } catch {
+      return rawUrl;
+    }
+  }
+  return 'Browser';
+}
+
+function browserTabId(payload: BrowserWorkbenchPayload): string {
+  const sessionId = String(payload.sessionId || 'session');
+  const pageId = String(payload.pageId || 'page');
+  return `browser:${sessionId}:${pageId}`;
 }
 
 let revealToken = 1;
@@ -73,7 +115,8 @@ interface WorkbenchState {
 
   setPanelWidth: (width: number | ((prev: number) => number)) => void;
   setActiveTab: (id: string) => void;
-  openSpecialTab: (type: 'settings' | 'state') => void;
+  openSpecialTab: (type: 'settings' | 'workspace') => void;
+  openBrowserTab: (payload: BrowserWorkbenchPayload) => void;
   signalArtifactRefresh: (workspaceId: string | null | undefined, path: string) => void;
   openFile: (
     workspaceId: string | null,
@@ -87,8 +130,8 @@ interface WorkbenchState {
 }
 
 export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
-  tabs: [STATE_TAB],
-  activeTabId: 'state',
+  tabs: [WORKSPACE_TAB],
+  activeTabId: 'workspace',
   panelWidth: 460,
   reveal: null,
   artifactRefresh: {},
@@ -111,8 +154,53 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
     useUIStore.getState().setRightPanelOpen(true);
     set((state) => {
       if (state.tabs.some((tab) => tab.id === type)) return { activeTabId: type };
-      const tab: WorkbenchTab = { id: type, type, title: type === 'settings' ? 'Settings' : 'State' };
+      const tab: WorkbenchTab = { id: type, type, title: type === 'settings' ? 'Settings' : 'Workspace' };
       return { tabs: [...state.tabs, tab], activeTabId: type };
+    });
+  },
+
+  openBrowserTab: (payload) => {
+    const id = browserTabId(payload);
+    const now = new Date().toISOString();
+    const title = browserTitle(payload);
+    useUIStore.getState().setRightPanelOpen(true);
+    set((state) => {
+      const existing = state.tabs.find((tab) => tab.id === id);
+      const nextPatch: Partial<WorkbenchTab> = {
+        title,
+        browserSessionId: payload.sessionId ? String(payload.sessionId) : existing?.browserSessionId,
+        browserPageId: payload.pageId ? String(payload.pageId) : existing?.browserPageId,
+        browserUrl: payload.url ? String(payload.url) : existing?.browserUrl,
+        browserTitle: payload.title ? String(payload.title) : existing?.browserTitle,
+        browserViewport: payload.viewport ?? existing?.browserViewport,
+        browserSnapshot: payload.snapshot ?? existing?.browserSnapshot,
+        browserActionResult: payload.actionResult ?? existing?.browserActionResult,
+        browserScreenshotRef: payload.screenshotRef ? String(payload.screenshotRef) : existing?.browserScreenshotRef,
+        browserSourceTool: payload.sourceTool ?? existing?.browserSourceTool,
+        browserUpdatedAt: now,
+        loading: false,
+        error: null,
+      };
+      if (existing) {
+        return {
+          tabs: state.tabs.map((tab) => (tab.id === id ? { ...tab, ...nextPatch } : tab)),
+          activeTabId: id,
+          panelWidth: editorWidthFloor(state.panelWidth),
+        };
+      }
+      const tab: WorkbenchTab = {
+        id,
+        type: 'browser',
+        title,
+        readonly: true,
+        editable: false,
+        ...nextPatch,
+      };
+      return {
+        tabs: [...state.tabs, tab],
+        activeTabId: id,
+        panelWidth: editorWidthFloor(state.panelWidth),
+      };
     });
   },
 

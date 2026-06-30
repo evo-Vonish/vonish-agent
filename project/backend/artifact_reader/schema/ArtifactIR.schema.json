@@ -1,0 +1,251 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://vonishagent.dev/schema/ArtifactIR.schema.json",
+  "title": "ArtifactIR",
+  "description": "Page-first single-JSON document de-compilation format. version 0.1.0. PPTX-first, designed for slide|word_page|sheet|pdf_page.",
+  "type": "object",
+  "required": ["artifact_ir_version", "source", "pages", "global_index", "issues"],
+  "additionalProperties": false,
+  "properties": {
+    "artifact_ir_version": { "const": "0.1.0" },
+    "source": { "$ref": "#/$defs/source" },
+    "pages": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/page" }
+    },
+    "global_index": { "$ref": "#/$defs/global_index" },
+    "issues": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/issue" }
+    },
+    "semantic_chunks": {
+      "type": "array",
+      "items": { "type": "object" }
+    }
+  },
+  "$defs": {
+    "support_level": {
+      "type": "string",
+      "enum": ["full", "partial", "detected_only", "unsupported", "failed"]
+    },
+    "element_type": {
+      "type": "string",
+      "enum": [
+        "text", "shape", "table", "chart", "image", "animation",
+        "connector", "group", "smartart", "ole",
+        "opaque_object", "unknown_object"
+      ]
+    },
+    "page_type": {
+      "type": "string",
+      "enum": ["slide", "word_page", "sheet", "pdf_page"]
+    },
+    "source": {
+      "type": "object",
+      "required": ["filename", "format", "bytes_sha256", "size_bytes", "parsed_at", "parser_version"],
+      "additionalProperties": false,
+      "properties": {
+        "filename": { "type": "string" },
+        "format": { "type": "string", "enum": ["pptx", "docx", "xlsx", "pdf"] },
+        "bytes_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "size_bytes": { "type": "integer", "minimum": 0 },
+        "parsed_at": { "type": "string" },
+        "parser_version": { "type": "string" }
+      }
+    },
+    "bbox": {
+      "type": ["object", "null"],
+      "required": ["x", "y", "w", "h", "unit", "coord_origin"],
+      "additionalProperties": false,
+      "properties": {
+        "x": { "type": "number" },
+        "y": { "type": "number" },
+        "w": { "type": "number" },
+        "h": { "type": "number" },
+        "unit": { "type": "string", "enum": ["EMU", "pt", "px"] },
+        "coord_origin": { "type": "string", "enum": ["top_left", "bottom_left"] }
+      }
+    },
+    "provenance_pptx": {
+      "type": "object",
+      "required": ["part", "xpath"],
+      "additionalProperties": false,
+      "properties": {
+        "part": { "type": "string", "pattern": "^ppt/.+\\.xml$" },
+        "xpath": { "type": "string", "minLength": 1 },
+        "shape_id": { "type": ["integer", "null"] },
+        "layout_ref": { "type": ["string", "null"] },
+        "master_ref": { "type": ["string", "null"] }
+      }
+    },
+    "page_ref": {
+      "type": "object",
+      "required": ["part"],
+      "additionalProperties": false,
+      "properties": {
+        "part": { "type": "string" },
+        "layout_ref": { "type": ["string", "null"] },
+        "master_ref": { "type": ["string", "null"] }
+      }
+    },
+    "page_size": {
+      "type": ["object", "null"],
+      "required": ["w", "h", "unit"],
+      "additionalProperties": false,
+      "properties": {
+        "w": { "type": "number" },
+        "h": { "type": "number" },
+        "unit": { "type": "string", "enum": ["EMU", "pt", "px"] }
+      }
+    },
+    "transition": {
+      "type": ["object", "null"],
+      "required": ["type"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "type": ["string", "null"] },
+        "speed": { "type": ["string", "null"] },
+        "advance_on_click": { "type": ["boolean", "null"] },
+        "advance_after_ms": { "type": ["number", "null"] }
+      }
+    },
+    "page": {
+      "type": "object",
+      "required": ["page_index", "page_type", "page_ref", "size", "elements", "issues"],
+      "additionalProperties": false,
+      "properties": {
+        "page_index": { "type": "integer", "minimum": 0 },
+        "page_type": { "$ref": "#/$defs/page_type" },
+        "page_ref": { "$ref": "#/$defs/page_ref" },
+        "size": { "$ref": "#/$defs/page_size" },
+        "transition": { "$ref": "#/$defs/transition" },
+        "title": { "type": ["string", "null"] },
+        "notes": { "type": ["string", "null"] },
+        "elements": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/element" }
+        },
+        "issues": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
+    },
+    "element": {
+      "type": "object",
+      "required": ["id", "type", "support_level", "native_type", "provenance", "content", "issue_refs"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "type": { "$ref": "#/$defs/element_type" },
+        "label": { "type": ["string", "null"] },
+        "support_level": { "$ref": "#/$defs/support_level" },
+        "native_type": { "type": "string", "minLength": 1 },
+        "bbox": { "$ref": "#/$defs/bbox" },
+        "z_index": { "type": ["integer", "null"] },
+        "provenance": { "$ref": "#/$defs/provenance_pptx" },
+        "parent_id": { "type": ["string", "null"] },
+        "children": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "content": { "type": ["object", "null"] },
+        "summary": { "type": ["string", "null"] },
+        "issue_refs": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      },
+      "allOf": [
+        {
+          "comment": "opaque/unknown objects must carry at least one issue_ref",
+          "if": {
+            "properties": { "type": { "enum": ["opaque_object", "unknown_object"] } }
+          },
+          "then": {
+            "properties": {
+              "issue_refs": { "type": "array", "minItems": 1 }
+            }
+          }
+        },
+        {
+          "comment": "animation content must carry the normalized target_id/order/trigger/effect_class",
+          "if": {
+            "properties": { "type": { "const": "animation" } }
+          },
+          "then": {
+            "properties": {
+              "content": {
+                "type": "object",
+                "required": ["target_id", "order", "trigger", "effect_class"]
+              }
+            }
+          }
+        }
+      ]
+    },
+    "global_index": {
+      "type": "object",
+      "required": ["by_id", "by_type", "text_index", "counts"],
+      "additionalProperties": false,
+      "properties": {
+        "by_id": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "required": ["page_index", "type"],
+            "additionalProperties": false,
+            "properties": {
+              "page_index": { "type": "integer" },
+              "type": { "$ref": "#/$defs/element_type" },
+              "label": { "type": ["string", "null"] }
+            }
+          }
+        },
+        "by_type": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": { "type": "string" }
+          }
+        },
+        "text_index": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["element_id", "page_index", "text"],
+            "additionalProperties": false,
+            "properties": {
+              "element_id": { "type": "string" },
+              "page_index": { "type": "integer" },
+              "text": { "type": "string" }
+            }
+          }
+        },
+        "counts": {
+          "type": "object",
+          "additionalProperties": { "type": "integer" }
+        }
+      }
+    },
+    "issue": {
+      "type": "object",
+      "required": ["id", "severity", "code", "message"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "severity": { "type": "string", "enum": ["info", "warning", "error"] },
+        "code": { "type": "string", "minLength": 1 },
+        "message": { "type": "string" },
+        "page_index": { "type": ["integer", "null"] },
+        "element_id": { "type": ["string", "null"] },
+        "provenance": {
+          "anyOf": [
+            { "type": "null" },
+            { "$ref": "#/$defs/provenance_pptx" }
+          ]
+        }
+      }
+    }
+  }
+}

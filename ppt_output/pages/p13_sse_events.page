@@ -1,0 +1,249 @@
+pageType: content
+background:
+  type: solid
+  color: "$background"
+elements:
+  - elementId: title-bar
+    elementType: shape
+    bounds: [60, 50, 3, 28]
+    shapeName: rect
+    fill: {type: solid, color: "$accent"}
+  - elementId: page-title
+    elementType: text
+    bounds: [76, 48, 900, 36]
+    content:
+      style: "$title"
+      fontSize: 30
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p>SSE 事件流：24 种事件驱动实时交互</p>
+  - elementId: cat1-title
+    elementType: text
+    bounds: [60, 110, 260, 26]
+    content:
+      style: "$heading"
+      fontSize: 18
+      color: "$accent"
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p>消息生命周期</p>
+  - elementId: cat1-bg
+    elementType: shape
+    bounds: [60, 144, 260, 160]
+    shapeName: rect
+    fill: {type: solid, color: "$card"}
+  - elementId: cat1-text
+    elementType: text
+    bounds: [76, 156, 228, 136]
+    content:
+      style: "$body"
+      fontSize: 14
+      lineHeight: 1.6
+      color: "$secondary"
+      align: [left, top]
+      text: |
+        <p>message_start</p>
+        <p>text_delta</p>
+        <p>markdown_delta</p>
+        <p>message_end</p>
+  - elementId: cat2-title
+    elementType: text
+    bounds: [340, 110, 260, 26]
+    content:
+      style: "$heading"
+      fontSize: 18
+      color: "$accent"
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p>思考过程</p>
+  - elementId: cat2-bg
+    elementType: shape
+    bounds: [340, 144, 260, 160]
+    shapeName: rect
+    fill: {type: solid, color: "$card"}
+  - elementId: cat2-text
+    elementType: text
+    bounds: [356, 156, 228, 136]
+    content:
+      style: "$body"
+      fontSize: 14
+      lineHeight: 1.6
+      color: "$secondary"
+      align: [left, top]
+      text: |
+        <p>thinking_start</p>
+        <p>thinking_delta</p>
+        <p>thinking_end</p>
+  - elementId: cat3-title
+    elementType: text
+    bounds: [620, 110, 260, 26]
+    content:
+      style: "$heading"
+      fontSize: 18
+      color: "$accent"
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p>工具调用</p>
+  - elementId: cat3-bg
+    elementType: shape
+    bounds: [620, 144, 260, 160]
+    shapeName: rect
+    fill: {type: solid, color: "$card"}
+  - elementId: cat3-text
+    elementType: text
+    bounds: [636, 156, 228, 136]
+    content:
+      style: "$body"
+      fontSize: 14
+      lineHeight: 1.6
+      color: "$secondary"
+      align: [left, top]
+      text: |
+        <p>tool_call_start</p>
+        <p>tool_call_delta</p>
+        <p>tool_call_end</p>
+        <p>tool_result</p>
+  - elementId: cat4-title
+    elementType: text
+    bounds: [900, 110, 320, 26]
+    content:
+      style: "$heading"
+      fontSize: 18
+      color: "$accent"
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p>文件变更</p>
+  - elementId: cat4-bg
+    elementType: shape
+    bounds: [900, 144, 320, 160]
+    shapeName: rect
+    fill: {type: solid, color: "$card"}
+  - elementId: cat4-text
+    elementType: text
+    bounds: [916, 156, 288, 136]
+    content:
+      style: "$body"
+      fontSize: 14
+      lineHeight: 1.6
+      color: "$secondary"
+      align: [left, top]
+      text: |
+        <p>file_created</p>
+        <p>file_modified</p>
+        <p>workspace_snapshot</p>
+        <p>workspace_diff</p>
+  - elementId: cat5-title
+    elementType: text
+    bounds: [60, 320, 260, 26]
+    content:
+      style: "$heading"
+      fontSize: 18
+      color: "$accent"
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p>交互控制</p>
+  - elementId: cat5-bg
+    elementType: shape
+    bounds: [60, 354, 260, 140]
+    shapeName: rect
+    fill: {type: solid, color: "$card"}
+  - elementId: cat5-text
+    elementType: text
+    bounds: [76, 366, 228, 116]
+    content:
+      style: "$body"
+      fontSize: 14
+      lineHeight: 1.6
+      color: "$secondary"
+      align: [left, top]
+      text: |
+        <p>interaction_required</p>
+        <p>ask_requested</p>
+        <p>approval_requested</p>
+        <p>agent_paused</p>
+        <p>agent_resumed</p>
+  - elementId: cat6-title
+    elementType: text
+    bounds: [340, 320, 260, 26]
+    content:
+      style: "$heading"
+      fontSize: 18
+      color: "$accent"
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p>上下文管理</p>
+  - elementId: cat6-bg
+    elementType: shape
+    bounds: [340, 354, 260, 140]
+    shapeName: rect
+    fill: {type: solid, color: "$card"}
+  - elementId: cat6-text
+    elementType: text
+    bounds: [356, 366, 228, 116]
+    content:
+      style: "$body"
+      fontSize: 14
+      lineHeight: 1.6
+      color: "$secondary"
+      align: [left, top]
+      text: |
+        <p>context_usage</p>
+        <p>todo_updated</p>
+  - elementId: cat7-title
+    elementType: text
+    bounds: [620, 320, 260, 26]
+    content:
+      style: "$heading"
+      fontSize: 18
+      color: "$accent"
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p>流程控制</p>
+  - elementId: cat7-bg
+    elementType: shape
+    bounds: [620, 354, 260, 140]
+    shapeName: rect
+    fill: {type: solid, color: "$card"}
+  - elementId: cat7-text
+    elementType: text
+    bounds: [636, 366, 228, 116]
+    content:
+      style: "$body"
+      fontSize: 14
+      lineHeight: 1.6
+      color: "$secondary"
+      align: [left, top]
+      text: |
+        <p>error</p>
+        <p>aborted</p>
+        <p>workflow_failure</p>
+  - elementId: flow-desc
+    elementType: text
+    bounds: [60, 520, 1100, 80]
+    content:
+      style: "$body"
+      fontSize: 16
+      lineHeight: 1.6
+      color: "$secondary"
+      align: [left, top]
+      text: |
+        <p>前端通过 EventSource API 消费 SSE 流，实时渲染各阶段内容。</p>
+        <p>支持用户中断（aborted）和 Agent 暂停/恢复（agent_paused / agent_resumed），实现人机协同。</p>
+  - elementId: page-num
+    elementType: text
+    bounds: [1160, 680, 60, 20]
+    content:
+      style: "$caption"
+      fontSize: 14
+      align: [right, middle]
+      wrap: false
+      text: |
+        <p>13</p>

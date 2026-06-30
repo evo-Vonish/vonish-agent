@@ -1,0 +1,76 @@
+title: VonishAgent - AI Agent 工作台系统
+size: [1280, 720]
+theme:
+  colors:
+    primary: "#5B5BD8"
+    secondary: "#8B8BA3"
+    accent: "#D4A843"
+    background: "#0D0D12"
+    text: "#F0F0F5"
+    card: "#18181F"
+    success: "#3DB88F"
+    danger: "#D85B5B"
+    dark_card: "#111118"
+    divider: "#2A2A35"
+  textStyles:
+    title:
+      fontSize: 36
+      color: "$text"
+      fontFamily: "Liter, MiSans"
+      letterSpacing: 2
+    subtitle:
+      fontSize: 22
+      color: "$secondary"
+      fontFamily: "Liter, MiSans"
+    body:
+      fontSize: 18
+      color: "$text"
+      fontFamily: "QuattrocentoSans, MiSans"
+      lineHeight: 1.6
+    heading:
+      fontSize: 20
+      color: "$text"
+      fontFamily: "Liter, MiSans"
+    caption:
+      fontSize: 14
+      color: "$secondary"
+      fontFamily: "QuattrocentoSans, MiSans"
+    big_number:
+      fontSize: 52
+      color: "$accent"
+      fontFamily: "Liter, MiSans"
+      letterSpacing: 1
+    chapter_number:
+      fontSize: 80
+      color: "$primary"
+      fontFamily: "Liter, MiSans"
+  tableStyles:
+    default:
+      fontSize: 16
+      fontFamily: "QuattrocentoSans, MiSans"
+      headerFill: "$primary"
+      headerColor: "#FFFFFF"
+      headerBold: true
+      bodyFill: ["$card", "$background"]
+      bodyColor: "$text"
+      firstColumnBold: true
+      border:
+        style: solid
+        width: 1
+        color: "#2A2A35"
+pages:
+  - pages/cover.page
+  - pages/toc.page
+  - pages/ch01_overview.page
+  - pages/p04_positioning.page
+  - pages/p05_architecture.page
+  - pages/ch02_engine.page
+  - pages/p07_agent_loop.page
+  - pages/p08_tools.page
+  - pages/p09_context_os.page
+  - pages/p10_workspace.page
+  - pages/ch03_frontend.page
+  - pages/p12_frontend_design.page
+  - pages/p13_sse_events.page
+  - pages/p14_stats.page
+  - pages/final.page

@@ -190,9 +190,10 @@ class ToolExecutor:
                 arguments["directory_access_mode"] = request.directory_access_mode
 
             # Execute with timeout
+            timeout_seconds = self._timeout_for_tool(request.tool_name)
             result = await asyncio.wait_for(
                 handler(**arguments),
-                timeout=self._default_timeout,
+                timeout=timeout_seconds,
             )
 
             execution_time = (time.monotonic() - start_time) * 1000
@@ -213,13 +214,14 @@ class ToolExecutor:
 
         except asyncio.TimeoutError:
             execution_time = (time.monotonic() - start_time) * 1000
+            timeout_seconds = self._timeout_for_tool(request.tool_name)
             return ToolCallResult(
                 tool_name=request.tool_name,
                 call_id=call_id,
                 success=False,
                 result=None,
                 execution_time_ms=execution_time,
-                error_message=f"Tool execution timed out after {self._default_timeout}s",
+                error_message=f"Tool execution timed out after {timeout_seconds}s",
             )
 
         except Exception as e:
@@ -306,7 +308,9 @@ class ToolExecutor:
             "ipython": self._handle_ipython,
             "web_fetch": self._handle_web_fetch,
             "web_search": self._handle_web_search,
+            "research": self._handle_research,
             "deep_research": self._handle_deep_research,
+            "web_scrape": self._handle_web_scrape,
             "browser_status": self._handle_browser_status,
             "browser_open": self._handle_browser_open,
             "browser_snapshot": self._handle_browser_snapshot,
@@ -343,8 +347,20 @@ class ToolExecutor:
             "set_todo_list": self._handle_set_todo_list,
             "ask_user_question": self._handle_ask_user_question,
             "request_approval": self._handle_request_approval,
+            "visual_asset_search": self._handle_visual_asset_search,
+            "visual_asset_fetch": self._handle_visual_asset_fetch,
+            "visual_asset_prepare": self._handle_visual_asset_prepare,
         }
         return default_handlers.get(tool_name)
+
+    def _timeout_for_tool(self, tool_name: str) -> float:
+        if tool_name in {"research", "deep_research"}:
+            return 240.0
+        if tool_name == "web_scrape":
+            return 240.0
+        if tool_name in {"web_fetch", "research_fetch"}:
+            return 180.0
+        return self._default_timeout
 
     @staticmethod
     def _extract_tool_error(result: Any) -> str | None:
@@ -400,6 +416,21 @@ class ToolExecutor:
             return result.dict()
         return result
 
+    @staticmethod
+    def _strip_ir_data_urls(ir: Any) -> Any:
+        """Drop base64 image payloads from an ArtifactIR result to keep it lean.
+        Image metadata + asset refs remain; to actually view an image, do a vision read."""
+        try:
+            for page in (ir.get("pages") or []):
+                for el in (page.get("elements") or []):
+                    content = el.get("content")
+                    if isinstance(content, dict) and content.get("data_url"):
+                        content["data_url"] = None
+                        content["data_url_stripped"] = True
+        except Exception:
+            pass
+        return ir
+
     async def _handle_read_file(
         self,
         path: str,
@@ -411,6 +442,36 @@ class ToolExecutor:
         max_lines: int = 200,
         **_: Any,
     ) -> Any:
+        # Complex documents (pdf/docx/xlsx/pptx) -> structured JSON envelope.
+        # Reuses the document parsers and exports embedded images to .extracted/;
+        # raw image bytes never enter the result, only asset_ref/saved_path.
+        from services.document_read import is_document, read_document
+
+        if is_document(path):
+            ctx = self._tool_context(conversation_id, workspace_id, permission_mode, directory_access_mode)
+            try:
+                file_path = ctx.resolve_path(path)
+            except Exception as e:
+                return {"success": False, "path": path, "error": f"Path validation failed: {e}"}
+            if not file_path.is_file():
+                return {"success": False, "path": path, "error": f"File not found: {path}"}
+
+            # PPTX -> high-fidelity ArtifactIR (page-first JSON: text/tables/charts/
+            # shapes/notes/animations + image metadata + provenance). Falls back to the
+            # lightweight parser on any error so a read never hard-fails.
+            if file_path.suffix.lower() == ".pptx":
+                try:
+                    from artifact_reader.parsers.pptx.reader import parse_pptx
+
+                    ir = await asyncio.to_thread(parse_pptx, str(file_path))
+                    return self._strip_ir_data_urls(ir)
+                except Exception as exc:
+                    logger.warning(f"ArtifactIR pptx parse failed, using fallback parser: {exc}")
+
+            workspace = self._workspace_dir(conversation_id, workspace_id)
+            extract_dir = workspace / ".extracted" / file_path.stem
+            return await asyncio.to_thread(read_document, file_path, extract_dir, path)
+
         from tools.file_tools import ReadFileTool
 
         result = await ReadFileTool().execute(
@@ -1079,6 +1140,131 @@ class ToolExecutor:
                 "error": str(e),
             }
 
+    async def _handle_web_scrape(
+        self,
+        url: str = "",
+        mode: str = "reader",
+        selectors: dict[str, str] | None = None,
+        render: bool = False,
+        stealth: bool = False,
+        max_chars: int = 20000,
+        **_: Any,
+    ) -> dict[str, Any]:
+        """Scrapling-backed fetch + CSS extract + reader view (web_scrape tool).
+
+        mode=reader (default) returns a clean reader view (title/text/images/links +
+        markdown) for the in-app reading experience; mode=extract runs CSS selectors;
+        mode=raw returns cleaned full text. Tiers: HTTP -> render -> stealth.
+        """
+        from tools import scrapling_client
+
+        if not getattr(settings, "scrapling_enabled", True):
+            return {"success": False, "url": url, "error": "Scrapling is disabled (SCRAPLING_ENABLED=false)."}
+        if not url or not isinstance(url, str):
+            return {"success": False, "error": "A non-empty 'url' is required."}
+        if not scrapling_client.is_available():
+            return {
+                "success": False,
+                "url": url,
+                "error": (
+                    "scrapling is not installed. Install with: pip install \"scrapling[fetchers]\" "
+                    "(plus `scrapling install` for render/stealth tiers)."
+                ),
+            }
+
+        solve_cf = bool(getattr(settings, "scrapling_solve_cloudflare", False))
+        timeout = int(getattr(settings, "scrapling_timeout", 45))
+
+        # Optionally reuse VonishAgent's own browser runtime for JS rendering
+        # (avoids a second Chromium). Built only when render is requested + configured.
+        browser_content_fetcher = None
+        render_backend = getattr(settings, "scrapling_render_backend", "browser_runtime")
+        if render and not stealth and render_backend == "browser_runtime":
+            async def _browser_content_fetcher(target_url: str) -> str:
+                from tools.browser_runtime_client import BrowserRuntimeClient
+
+                client = BrowserRuntimeClient()
+                opened = await client.open(url=target_url)
+                sid = opened.get("session_id") if isinstance(opened, dict) else None
+                if not sid:
+                    return ""
+                try:
+                    res = await client.content(sid)
+                    return res.get("html", "") if isinstance(res, dict) and res.get("success") else ""
+                finally:
+                    try:
+                        await client.close(sid)
+                    except Exception:
+                        pass
+
+            browser_content_fetcher = _browser_content_fetcher
+
+        common = dict(
+            render=render,
+            stealth=stealth,
+            solve_cloudflare=solve_cf,
+            timeout=timeout,
+            browser_content_fetcher=browser_content_fetcher,
+        )
+
+        if mode == "extract":
+            return await scrapling_client.extract(url, selectors or {}, **common)
+        if mode == "raw":
+            return await scrapling_client.scrape(url, mode="raw", max_chars=max_chars, **common)
+
+        # mode == "reader" (default): fetch HTML, then build the clean reader view.
+        from tools import web_reader
+
+        fetched = await scrapling_client.fetch_html(url, **common)
+        if not fetched.get("success"):
+            return {
+                "success": False,
+                "url": url,
+                "mode": "reader",
+                "status": fetched.get("status"),
+                "tier_used": fetched.get("tier_used"),
+                "error": fetched.get("error"),
+            }
+
+        final_url = fetched.get("final_url") or url
+        view = web_reader.build_reader_view(fetched["html"], final_url, max_chars=max_chars)
+        markdown = web_reader.reader_to_markdown(view)
+
+        # Route the (potentially large) reader text through the shared result store
+        # so it flows through the same truncation / recall machinery as web_fetch.
+        content_ref = None
+        try:
+            from tools.research_runtime_client import get_research_result_store
+
+            stored = get_research_result_store().put(
+                url=final_url,
+                title=view.get("title", ""),
+                content=markdown,
+                metadata={"tool": "web_scrape", "mode": "reader", "tier": fetched.get("tier_used")},
+            )
+            content_ref = stored.get("content_ref")
+        except Exception:
+            pass
+
+        return {
+            "success": True,
+            "url": url,
+            "final_url": final_url,
+            "mode": "reader",
+            "status": fetched.get("status"),
+            "tier_used": fetched.get("tier_used"),
+            "title": view.get("title"),
+            "byline": view.get("byline"),
+            "site_name": view.get("site_name"),
+            "excerpt": view.get("excerpt"),
+            "word_count": view.get("word_count"),
+            "images": view.get("images"),
+            "links": view.get("links"),
+            "removed_ads": view.get("removed_ads"),
+            "markdown": markdown,
+            "content_ref": content_ref,
+        }
+
     async def _handle_web_search(
         self,
         query: str,
@@ -1175,6 +1361,80 @@ class ToolExecutor:
             }
         except ResearchRuntimeError as error:
             return {"success": False, "error": error.to_dict()}
+
+    async def _handle_research(
+        self,
+        query: str,
+        mode: str = "auto",
+        max_results: int = 15,
+        max_pages: int = 8,
+        build_evidence: bool = True,
+        skill: str = "none",
+        **_: Any,
+    ) -> dict[str, Any]:
+        """High-level research workflow built on the existing Research Core pipeline."""
+        from tools.research_runtime_client import HollowSearchCoreClient, ResearchRuntimeError
+
+        mode_map = {
+            "auto": "deep_dive",
+            "quick": "overview",
+            "deep": "deep_dive",
+            "scholar": "scholar",
+            "dev": "dev",
+            "live": "live",
+            "media": "media",
+            "report": "deep_dive",
+        }
+        runtime_mode = mode_map.get(str(mode or "auto"), "deep_dive")
+        try:
+            result = await HollowSearchCoreClient().deep_research(
+                query=query,
+                mode=runtime_mode,
+                max_results=max_results,
+                max_pages=max_pages,
+                build_evidence=build_evidence,
+            )
+        except ResearchRuntimeError as error:
+            return {
+                "success": False,
+                "research_workflow": True,
+                "query": query,
+                "mode": mode,
+                "error": error.to_dict(),
+                "guidance": (
+                    "Treat this as a research pipeline failure, not a report-generation failure. "
+                    "Check research_status once, then use partial evidence or ask for narrower scope."
+                ),
+            }
+
+        evidence_pack = result.get("evidence_pack") if isinstance(result.get("evidence_pack"), dict) else {}
+        return {
+            "success": result.get("success", True),
+            "research_workflow": True,
+            "query": result.get("query", query),
+            "mode": mode,
+            "runtime_mode": runtime_mode,
+            "skill": skill,
+            "swarm": {
+                "planner": "Defined intent, scope, and evidence targets.",
+                "searcher": "Used Research Core multi-engine search and ranking.",
+                "evidence": "Fetched and deduplicated usable sources into compact references.",
+                "skeptic": "Track gaps, warnings, and weak evidence before synthesis.",
+                "writer": "Use report/artifact tools only after evidence is ready.",
+            },
+            "summary": result.get("summary"),
+            "sources": result.get("sources", []),
+            "evidence_pack": evidence_pack,
+            "content_refs": result.get("content_refs", []),
+            "result_refs": result.get("result_refs", []),
+            "stats": result.get("stats", {}),
+            "warnings": result.get("warnings", []),
+            "next_actions": [
+                "Use content_refs/result_refs for citation recall instead of retrying the same fetches.",
+                "If creating a polished report, read the report-writing or target artifact skill next.",
+                "If evidence is compressed and final synthesis needs exact passages, use focus_tool_results or custom_context_recall.",
+            ],
+        }
 
     async def _handle_research_search(
         self,
@@ -1305,6 +1565,64 @@ class ToolExecutor:
         except BrowserRuntimeError as error:
             return {"success": False, "error": error.to_dict(), "session_id": session_id}
 
+    @staticmethod
+    def _normalize_browser_target(t: Any) -> Any:
+        """Map model target shorthands to browser_runtime's strict {kind, ...} schema.
+
+        LocatorResolver reads: element_id / a11y_ref -> target.id; role -> target.role(+name);
+        text -> target.text; selector -> target.selector; coordinate -> target.x/y.
+        A bare string target is treated as an element id.
+        """
+        if isinstance(t, str):
+            return {"kind": "element_id", "id": t}
+        if not isinstance(t, dict) or t.get("kind"):
+            return t
+        out = dict(t)
+        if t.get("element_id") is not None:
+            out["kind"] = "element_id"
+            out["id"] = t["element_id"]
+        elif t.get("id") is not None:
+            out["kind"] = "element_id"
+        elif t.get("a11y_ref") is not None or t.get("ref") is not None:
+            out["kind"] = "a11y_ref"
+            out["id"] = t.get("a11y_ref") or t.get("ref")
+        elif t.get("selector") is not None:
+            out["kind"] = "selector"
+        elif t.get("text") is not None:
+            out["kind"] = "text"
+        elif t.get("role") is not None:
+            out["kind"] = "role"
+        elif t.get("x") is not None and t.get("y") is not None:
+            out["kind"] = "coordinate"
+        return out
+
+    @staticmethod
+    def _normalize_browser_action(action: Any) -> Any:
+        """Normalize common model shorthands to the schema browser_runtime expects.
+
+        Fixes three trace-confirmed failure modes without a runtime rebuild:
+        - type 'navigate' -> 'goto' (runtime implements goto, not navigate);
+        - wait with a bare {ms} and no condition -> {condition:'timeout', ...};
+        - target shorthand {element_id|text|selector|role: ...} -> {kind, ...}.
+        """
+        if not isinstance(action, dict):
+            return action
+        act = dict(action)
+        if act.get("type") == "navigate":
+            act["type"] = "goto"
+        if act.get("type") == "wait" and not act.get("condition"):
+            ms = act.get("ms") if act.get("ms") is not None else act.get("waitTimeout")
+            if ms is not None:
+                act["condition"] = "timeout"
+                act["waitTimeout"] = ms
+                act["ms"] = ms
+            else:
+                act["condition"] = "load"
+        for key in ("target", "source", "destination", "start", "end"):
+            if act.get(key) is not None:
+                act[key] = ToolExecutor._normalize_browser_target(act[key])
+        return act
+
     async def _handle_browser_action(
         self,
         session_id: str,
@@ -1316,6 +1634,7 @@ class ToolExecutor:
     ) -> dict[str, Any]:
         from tools.browser_runtime_client import BrowserRuntimeClient, BrowserRuntimeError
 
+        action = self._normalize_browser_action(action)
         try:
             return await BrowserRuntimeClient().action(
                 session_id=session_id,
@@ -2065,6 +2384,74 @@ class ToolExecutor:
             risk_level=risk_level,
             plan=plan or [],
             allow_custom_response=allow_custom_response,
+        )
+
+    # ── Visual Asset Engine (图片供应链) ───────────────────────────────
+
+    async def _handle_visual_asset_search(
+        self,
+        query: str = "",
+        limit: int = 8,
+        provider: str = "",
+        conversation_id: str = "",
+        workspace_id: str | None = None,
+        **_: Any,
+    ) -> dict[str, Any]:
+        """Search image providers (thumbnails + metadata only, no bytes)."""
+        from visual_asset import visual_asset_search
+
+        ws = self._workspace_dir(conversation_id, workspace_id)
+        return await asyncio.to_thread(
+            lambda: visual_asset_search(
+                query, workspace_root=str(ws), limit=int(limit), provider=provider or ""
+            )
+        )
+
+    async def _handle_visual_asset_fetch(
+        self,
+        asset_id: str = "",
+        query: str = "",
+        provider: str = "",
+        conversation_id: str = "",
+        workspace_id: str | None = None,
+        **_: Any,
+    ) -> dict[str, Any]:
+        """Download a chosen candidate's bytes into the workspace CAS store."""
+        from visual_asset import visual_asset_fetch
+
+        ws = self._workspace_dir(conversation_id, workspace_id)
+        return await asyncio.to_thread(
+            lambda: visual_asset_fetch(
+                asset_id, workspace_root=str(ws), query=query or "", provider=provider or ""
+            )
+        )
+
+    async def _handle_visual_asset_prepare(
+        self,
+        path: str = "",
+        width: int | None = None,
+        height: int | None = None,
+        fit: str = "cover",
+        darken: float = 0.0,
+        output_format: str = "",
+        conversation_id: str = "",
+        workspace_id: str | None = None,
+        **_: Any,
+    ) -> dict[str, Any]:
+        """Crop/scale/darken a fetched asset with Pillow."""
+        from visual_asset import visual_asset_prepare
+
+        ws = self._workspace_dir(conversation_id, workspace_id)
+        return await asyncio.to_thread(
+            lambda: visual_asset_prepare(
+                path,
+                workspace_root=str(ws),
+                width=width,
+                height=height,
+                fit=fit or "cover",
+                darken=float(darken or 0.0),
+                output_format=output_format or "",
+            )
         )
 
 

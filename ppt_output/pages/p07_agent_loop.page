@@ -1,0 +1,244 @@
+pageType: content
+background:
+  type: solid
+  color: "$background"
+elements:
+  - elementId: title-bar
+    elementType: shape
+    bounds: [60, 50, 3, 28]
+    shapeName: rect
+    fill: {type: solid, color: "$accent"}
+  - elementId: page-title
+    elementType: text
+    bounds: [76, 48, 900, 36]
+    content:
+      style: "$title"
+      fontSize: 30
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p>Agent 引擎：Think → Act → Observe 循环</p>
+  - elementId: loop-title
+    elementType: text
+    bounds: [60, 110, 300, 26]
+    content:
+      style: "$heading"
+      fontSize: 18
+      color: "$accent"
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p>核心循环</p>
+  - elementId: step1-bg
+    elementType: shape
+    bounds: [60, 150, 340, 70]
+    shapeName: rect
+    fill: {type: solid, color: "$primary"}
+  - elementId: step1-text
+    elementType: text
+    bounds: [60, 150, 340, 70]
+    content:
+      fontSize: 18
+      color: "#FFFFFF"
+      fontFamily: "Liter, MiSans"
+      align: [center, middle]
+      wrap: false
+      text: |
+        <p>THINK</p>
+        <p><span style="font-size:14px;">模型推理与工具调用决策</span></p>
+  - elementId: arrow1
+    elementType: shape
+    bounds: [400, 185, 50, 0]
+    shapeName: straightConnector1
+    arrow: [null, "arrow"]
+    border: {style: solid, width: 2, color: "$secondary"}
+  - elementId: step2-bg
+    elementType: shape
+    bounds: [450, 150, 340, 70]
+    shapeName: rect
+    fill: {type: solid, color: "$primary"}
+  - elementId: step2-text
+    elementType: text
+    bounds: [450, 150, 340, 70]
+    content:
+      fontSize: 18
+      color: "#FFFFFF"
+      fontFamily: "Liter, MiSans"
+      align: [center, middle]
+      wrap: false
+      text: |
+        <p>ACT</p>
+        <p><span style="font-size:14px;">执行工具调用与文件操作</span></p>
+  - elementId: arrow2
+    elementType: shape
+    bounds: [790, 185, 50, 0]
+    shapeName: straightConnector1
+    arrow: [null, "arrow"]
+    border: {style: solid, width: 2, color: "$secondary"}
+  - elementId: step3-bg
+    elementType: shape
+    bounds: [840, 150, 340, 70]
+    shapeName: rect
+    fill: {type: solid, color: "$primary"}
+  - elementId: step3-text
+    elementType: text
+    bounds: [840, 150, 340, 70]
+    content:
+      fontSize: 18
+      color: "#FFFFFF"
+      fontFamily: "Liter, MiSans"
+      align: [center, middle]
+      wrap: false
+      text: |
+        <p>OBSERVE</p>
+        <p><span style="font-size:14px;">观察结果并反馈至下一轮</span></p>
+  - elementId: modules-title
+    elementType: text
+    bounds: [60, 250, 300, 26]
+    content:
+      style: "$heading"
+      fontSize: 18
+      color: "$accent"
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p>核心组件</p>
+  - elementId: comp1-bg
+    elementType: shape
+    bounds: [60, 290, 360, 130]
+    shapeName: rect
+    fill: {type: solid, color: "$card"}
+  - elementId: comp1-icon
+    elementType: icon
+    bounds: [80, 308, 28, 28]
+    iconName: "fas:rotate"
+    fill: {type: solid, color: "$primary"}
+  - elementId: comp1-title
+    elementType: text
+    bounds: [120, 306, 280, 28]
+    content:
+      style: "$heading"
+      fontSize: 18
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p>Agent Loop</p>
+  - elementId: comp1-desc
+    elementType: text
+    bounds: [80, 342, 320, 65]
+    content:
+      style: "$body"
+      fontSize: 14
+      lineHeight: 1.5
+      color: "$secondary"
+      align: [left, top]
+      text: |
+        <p>主循环控制器，管理多轮 think → act → observe 循环，支持暂停/恢复</p>
+  - elementId: comp2-bg
+    elementType: shape
+    bounds: [440, 290, 360, 130]
+    shapeName: rect
+    fill: {type: solid, color: "$card"}
+  - elementId: comp2-icon
+    elementType: icon
+    bounds: [460, 308, 28, 28]
+    iconName: "fas:plug"
+    fill: {type: solid, color: "$primary"}
+  - elementId: comp2-title
+    elementType: text
+    bounds: [500, 306, 280, 28]
+    content:
+      style: "$heading"
+      fontSize: 18
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p>Model Adapter</p>
+  - elementId: comp2-desc
+    elementType: text
+    bounds: [460, 342, 320, 65]
+    content:
+      style: "$body"
+      fontSize: 14
+      lineHeight: 1.5
+      color: "$secondary"
+      align: [left, top]
+      text: |
+        <p>统一 DeepSeek 和 Kimi 调用接口，支持能力适配、JSON 模式、缓存</p>
+  - elementId: comp3-bg
+    elementType: shape
+    bounds: [820, 290, 400, 130]
+    shapeName: rect
+    fill: {type: solid, color: "$card"}
+  - elementId: comp3-icon
+    elementType: icon
+    bounds: [840, 308, 28, 28]
+    iconName: "fas:toolbox"
+    fill: {type: solid, color: "$primary"}
+  - elementId: comp3-title
+    elementType: text
+    bounds: [880, 306, 320, 28]
+    content:
+      style: "$heading"
+      fontSize: 18
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p>Tool Registry</p>
+  - elementId: comp3-desc
+    elementType: text
+    bounds: [840, 342, 360, 65]
+    content:
+      style: "$body"
+      fontSize: 14
+      lineHeight: 1.5
+      color: "$secondary"
+      align: [left, top]
+      text: |
+        <p>白名单工具注册与发现，JSON Schema 参数校验，支持 16 个工具</p>
+  - elementId: model-title
+    elementType: text
+    bounds: [60, 450, 300, 26]
+    content:
+      style: "$heading"
+      fontSize: 18
+      color: "$accent"
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p>模型能力矩阵</p>
+  - elementId: model-table
+    elementType: table
+    bounds: [60, 490, 1160, 160]
+    columnWidths: [0.22, 0.16, 0.16, 0.15, 0.15, 0.16]
+    rowHeights: [0.25, 0.375, 0.375]
+    style: "$default"
+    rows:
+      - - content: {text: "模型"}
+        - content: {text: "上下文窗口"}
+        - content: {text: "思维链"}
+        - content: {text: "JSON 模式"}
+        - content: {text: "多模态"}
+        - content: {text: "缓存"}
+      - - content: {text: "DeepSeek V4 Pro"}
+        - content: {text: "1,000,000"}
+        - content: {text: "✓"}
+        - content: {text: "✓"}
+        - content: {text: "✗"}
+        - content: {text: "✓"}
+      - - content: {text: "Kimi K2"}
+        - content: {text: "256,000"}
+        - content: {text: "✓"}
+        - content: {text: "✓"}
+        - content: {text: "✓"}
+        - content: {text: "✓"}
+  - elementId: page-num
+    elementType: text
+    bounds: [1160, 680, 60, 20]
+    content:
+      style: "$caption"
+      fontSize: 14
+      align: [right, middle]
+      wrap: false
+      text: |
+        <p>07</p>

@@ -1,0 +1,66 @@
+pageType: chapter
+background:
+  type: solid
+  color: "$background"
+elements:
+  - elementId: ch-number-bg
+    elementType: text
+    bounds: [80, 140, 500, 120]
+    content:
+      style: "$chapter_number"
+      fontSize: 120
+      color: "$primary"
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p>01</p>
+    opacity: 0.15
+  - elementId: ch-label
+    elementType: text
+    bounds: [80, 280, 400, 30]
+    content:
+      fontSize: 18
+      color: "$accent"
+      fontFamily: "Liter, MiSans"
+      letterSpacing: 3
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p>CHAPTER ONE</p>
+  - elementId: ch-title
+    elementType: text
+    bounds: [80, 320, 600, 50]
+    content:
+      style: "$title"
+      fontSize: 40
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p>项目概述</p>
+  - elementId: ch-desc
+    elementType: text
+    bounds: [80, 385, 500, 30]
+    content:
+      style: "$subtitle"
+      fontSize: 20
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p>产品定位与系统全景</p>
+  - elementId: ch-deco-line
+    elementType: shape
+    bounds: [80, 440, 120, 0]
+    shapeName: straightConnector1
+    border: {style: solid, width: 3, color: "$accent"}
+  - elementId: bg-deco-1
+    elementType: shape
+    bounds: [900, 100, 300, 300]
+    shapeName: ellipse
+    opacity: 0.05
+    fill: {type: solid, color: "$primary"}
+  - elementId: bg-deco-2
+    elementType: shape
+    bounds: [1100, 500, 150, 150]
+    shapeName: ellipse
+    opacity: 0.04
+    fill: {type: solid, color: "$accent"}

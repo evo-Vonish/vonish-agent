@@ -26,6 +26,7 @@ import { SmoothStreamingText } from './SmoothStreamingText';
 import { ExecutionCollapse } from './ExecutionCollapse';
 import { useExecutionDisclosure } from './useExecutionDisclosure';
 import { elementPopoverPosition } from '@/lib/selectionRef';
+import { DiffViewer } from './CodeBlock';
 
 interface ExecutionSegmentCardProps {
   segment: ExecutionSegment;
@@ -290,11 +291,13 @@ function GitToolResultView({ toolName, result }: { toolName: string; result: unk
           <span className="text-error">-{data.deletions ?? 0}</span>
         </div>
         {files.slice(0, 5).map((file) => (
-          <details key={file.path} className="rounded-md bg-white/[0.04]" open={files.length === 1}>
+          <details key={file.path} className="overflow-hidden rounded-md bg-white/[0.04]" open={files.length === 1}>
             <summary className="cursor-pointer px-3 py-2 text-foreground">
               {file.path} <span className="text-success">+{file.additions}</span> <span className="text-error">-{file.deletions}</span>
             </summary>
-            <pre className="max-h-56 overflow-auto border-t border-white/5 px-3 py-2 font-mono text-[11px] text-foreground-muted">{file.patch}</pre>
+            <div className="border-t border-white/5 p-2">
+              <DiffViewer code={file.patch} />
+            </div>
           </details>
         ))}
       </div>
@@ -452,6 +455,7 @@ function isNoisyResearchFailure(step: ExecutionStep) {
     (step.type === 'research' ||
       step.type === 'web_fetch' ||
       step.type === 'web_search' ||
+      toolName === 'research' ||
       toolName === 'deep_research' ||
       toolName === 'research_fetch' ||
       toolName === 'research_search' ||

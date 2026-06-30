@@ -1,0 +1,2548 @@
+{
+  "snapshotId": "snap_1782842917593_2",
+  "count": 142,
+  "elements": [
+    {
+      "id": "e_8dbc2b",
+      "internalIndex": 1,
+      "role": "link",
+      "name": "Skip to main content",
+      "text": "Skip to main content",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://www.anthropic.com/#mai...\"]",
+      "xpathHint": "//a[text()=\"Skip to main content\" or @aria-label=\"Skip to main content\"]",
+      "bbox": [
+        527,
+        -74,
+        242,
+        49
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_78354c",
+      "internalIndex": 2,
+      "role": "link",
+      "name": "Skip to footer",
+      "text": "Skip to footer",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://www.anthropic.com/#foo...\"]",
+      "xpathHint": "//a[text()=\"Skip to footer\" or @aria-label=\"Skip to footer\"]",
+      "bbox": [
+        559,
+        -74,
+        179,
+        49
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_01297c",
+      "internalIndex": 3,
+      "role": "link",
+      "name": "Home page",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://www.anthropic.com/\"]",
+      "xpathHint": "//a[text()=\"Home page\" or @aria-label=\"Home page\"]",
+      "bbox": [
+        67,
+        0,
+        144,
+        68
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_82c799",
+      "internalIndex": 4,
+      "role": "link",
+      "name": "Research",
+      "text": "Research",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://www.anthropic.com/rese...\"]",
+      "xpathHint": "//a[text()=\"Research\" or @aria-label=\"Research\"]",
+      "bbox": [
+        599,
+        0,
+        90,
+        69
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_9946ae",
+      "internalIndex": 5,
+      "role": "link",
+      "name": "Policy",
+      "text": "Policy",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://www.anthropic.com/poli...\"]",
+      "xpathHint": "//a[text()=\"Policy\" or @aria-label=\"Policy\"]",
+      "bbox": [
+        689,
+        0,
+        65,
+        69
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_a9cdc1",
+      "internalIndex": 6,
+      "role": "button",
+      "name": "Commitments",
+      "text": "Commitments",
+      "tag": "div",
+      "selectorHint": "div#w-dropdown-toggle-0",
+      "xpathHint": "//div[text()=\"Commitments\" or @aria-label=\"Commitments\"]",
+      "bbox": [
+        755,
+        0,
+        144,
+        69
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_ab4b19",
+      "internalIndex": 7,
+      "role": "link",
+      "name": "Claude's Constitution",
+      "text": "Claude's Constitution",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://www.anthropic.com/cons...\"]",
+      "xpathHint": "//a[text()=\"Claude's Constitution\" or @aria-label=\"Claude's Constitution\"]",
+      "bbox": [
+        729,
+        119,
+        202,
+        26
+      ],
+      "visible": false,
+      "enabled": true
+    },
+    {
+      "id": "e_91be2d",
+      "internalIndex": 8,
+      "role": "link",
+      "name": "Claude Corps",
+      "text": "Claude Corps",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://www.anthropic.com/clau...\"]",
+      "xpathHint": "//a[text()=\"Claude Corps\" or @aria-label=\"Claude Corps\"]",
+      "bbox": [
+        729,
+        146,
+        202,
+        26
+      ],
+      "visible": false,
+      "enabled": true
+    },
+    {
+      "id": "e_cbe61e",
+      "internalIndex": 9,
+      "role": "link",
+      "name": "Policy on the AI Exponential",
+      "text": "Policy on the AI Exponential",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://www.anthropic.com/poli...\"]",
+      "xpathHint": "//a[text()=\"Policy on the AI Exponential\" or @aria-label=\"Policy on the AI Exponential\"]",
+      "bbox": [
+        729,
+        172,
+        202,
+        49
+      ],
+      "visible": false,
+      "enabled": true
+    },
+    {
+      "id": "e_b80e2d",
+      "internalIndex": 10,
+      "role": "link",
+      "name": "Transparency",
+      "text": "Transparency",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://www.anthropic.com/tran...\"]",
+      "xpathHint": "//a[text()=\"Transparency\" or @aria-label=\"Transparency\"]",
+      "bbox": [
+        729,
+        221,
+        202,
+        26
+      ],
+      "visible": false,
+      "enabled": true
+    },
+    {
+      "id": "e_90657f",
+      "internalIndex": 11,
+      "role": "link",
+      "name": "Responsible Scaling Policy",
+      "text": "Responsible Scaling Policy",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://www.anthropic.com/resp...\"]",
+      "xpathHint": "//a[text()=\"Responsible Scaling Policy\" or @aria-label=\"Responsible Scaling Policy\"]",
+      "bbox": [
+        729,
+        247,
+        202,
+        26
+      ],
+      "visible": false,
+      "enabled": true
+    },
+    {
+      "id": "e_35d5dd",
+      "internalIndex": 12,
+      "role": "link",
+      "name": "Security and compliance",
+      "text": "Security and compliance",
+      "tag": "a",
+      "selectorHint": "a[href=\"http://trust.anthropic.com/\"]",
+      "xpathHint": "//a[text()=\"Security and compliance\" or @aria-label=\"Security and compliance\"]",
+      "bbox": [
+        729,
+        333,
+        202,
+        26
+      ],
+      "visible": false,
+      "enabled": true
+    },
+    {
+      "id": "e_d08f07",
+      "internalIndex": 13,
+      "role": "button",
+      "name": "Learn",
+      "text": "Learn",
+      "tag": "div",
+      "selectorHint": "div#w-dropdown-toggle-1",
+      "xpathHint": "//div[text()=\"Learn\" or @aria-label=\"Learn\"]",
+      "bbox": [
+        899,
+        0,
+        84,
+        69
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_378a99",
+      "internalIndex": 14,
+      "role": "link",
+      "name": "Anthropic Academy",
+      "text": "Anthropic Academy",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://www.anthropic.com/lear...\"]",
+      "xpathHint": "//a[text()=\"Anthropic Academy\" or @aria-label=\"Anthropic Academy\"]",
+      "bbox": [
+        873,
+        119,
+        202,
+        26
+      ],
+      "visible": false,
+      "enabled": true
+    },
+    {
+      "id": "e_d65441",
+      "internalIndex": 15,
+      "role": "link",
+      "name": "Tutorials",
+      "text": "Tutorials",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://claude.com/resources/t...\"]",
+      "xpathHint": "//a[text()=\"Tutorials\" or @aria-label=\"Tutorials\"]",
+      "bbox": [
+        873,
+        146,
+        202,
+        26
+      ],
+      "visible": false,
+      "enabled": true
+    },
+    {
+      "id": "e_6f60a8",
+      "internalIndex": 16,
+      "role": "link",
+      "name": "Use cases",
+      "text": "Use cases",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://claude.com/resources/u...\"]",
+      "xpathHint": "//a[text()=\"Use cases\" or @aria-label=\"Use cases\"]",
+      "bbox": [
+        873,
+        172,
+        202,
+        26
+      ],
+      "visible": false,
+      "enabled": true
+    },
+    {
+      "id": "e_204f03",
+      "internalIndex": 17,
+      "role": "link",
+      "name": "Engineering at Anthropic",
+      "text": "Engineering at Anthropic",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://www.anthropic.com/engi...\"]",
+      "xpathHint": "//a[text()=\"Engineering at Anthropic\" or @aria-label=\"Engineering at Anthropic\"]",
+      "bbox": [
+        873,
+        198,
+        202,
+        26
+      ],
+      "visible": false,
+      "enabled": true
+    },
+    {
+      "id": "e_51642c",
+      "internalIndex": 18,
+      "role": "link",
+      "name": "Developer docs",
+      "text": "Developer docs",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://platform.claude.com/do...\"]",
+      "xpathHint": "//a[text()=\"Developer docs\" or @aria-label=\"Developer docs\"]",
+      "bbox": [
+        873,
+        225,
+        202,
+        26
+      ],
+      "visible": false,
+      "enabled": true
+    },
+    {
+      "id": "e_e018d7",
+      "internalIndex": 19,
+      "role": "link",
+      "name": "About",
+      "text": "About",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://www.anthropic.com/comp...\"]",
+      "xpathHint": "//a[text()=\"About\" or @aria-label=\"About\"]",
+      "bbox": [
+        873,
+        310,
+        202,
+        26
+      ],
+      "visible": false,
+      "enabled": true
+    },
+    {
+      "id": "e_48f53e",
+      "internalIndex": 20,
+      "role": "link",
+      "name": "Careers",
+      "text": "Careers",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://www.anthropic.com/care...\"]",
+      "xpathHint": "//a[text()=\"Careers\" or @aria-label=\"Careers\"]",
+      "bbox": [
+        873,
+        337,
+        202,
+        26
+      ],
+      "visible": false,
+      "enabled": true
+    },
+    {
+      "id": "e_7666d7",
+      "internalIndex": 21,
+      "role": "link",
+      "name": "Events",
+      "text": "Events",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://www.anthropic.com/even...\"]",
+      "xpathHint": "//a[text()=\"Events\" or @aria-label=\"Events\"]",
+      "bbox": [
+        873,
+        363,
+        202,
+        26
+      ],
+      "visible": false,
+      "enabled": true
+    },
+    {
+      "id": "e_f5fb96",
+      "internalIndex": 22,
+      "role": "link",
+      "name": "News",
+      "text": "News",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://www.anthropic.com/news\"]",
+      "xpathHint": "//a[text()=\"News\" or @aria-label=\"News\"]",
+      "bbox": [
+        983,
+        0,
+        64,
+        69
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_0c1faa",
+      "internalIndex": 23,
+      "role": "link",
+      "name": "Try Claude",
+      "text": "Try Claude",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://claude.ai/redirect/web...\"]",
+      "xpathHint": "//a[text()=\"Try Claude\" or @aria-label=\"Try Claude\"]",
+      "bbox": [
+        1060,
+        17,
+        107,
+        34
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_8e5b8a",
+      "internalIndex": 24,
+      "role": "button",
+      "name": "Learn more about Claude",
+      "text": "Learn more about Claude",
+      "tag": "div",
+      "selectorHint": "div#w-dropdown-toggle-2",
+      "xpathHint": "//div[text()=\"Learn more about Claude\" or @aria-label=\"Learn more about Claude\"]",
+      "bbox": [
+        1168,
+        16,
+        45,
+        36
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_40a0c4",
+      "internalIndex": 25,
+      "role": "link",
+      "name": "Claude",
+      "text": "Claude",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://claude.com/product/ove...\"]",
+      "xpathHint": "//a[text()=\"Claude\" or @aria-label=\"Claude\"]",
+      "bbox": [
+        986,
+        115,
+        202,
+        26
+      ],
+      "visible": false,
+      "enabled": true
+    },
+    {
+      "id": "e_4841b8",
+      "internalIndex": 26,
+      "role": "link",
+      "name": "Claude Code",
+      "text": "Claude Code",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://claude.com/product/cla...\"]",
+      "xpathHint": "//a[text()=\"Claude Code\" or @aria-label=\"Claude Code\"]",
+      "bbox": [
+        986,
+        142,
+        202,
+        26
+      ],
+      "visible": false,
+      "enabled": true
+    },
+    {
+      "id": "e_51af45",
+      "internalIndex": 27,
+      "role": "link",
+      "name": "Claude Cowork",
+      "text": "Claude Cowork",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://claude.com/product/cow...\"]",
+      "xpathHint": "//a[text()=\"Claude Cowork\" or @aria-label=\"Claude Cowork\"]",
+      "bbox": [
+        986,
+        168,
+        202,
+        26
+      ],
+      "visible": false,
+      "enabled": true
+    },
+    {
+      "id": "e_2dfa1b",
+      "internalIndex": 28,
+      "role": "link",
+      "name": "Claude Design",
+      "text": "Claude Design",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://claude.com/product/des...\"]",
+      "xpathHint": "//a[text()=\"Claude Design\" or @aria-label=\"Claude Design\"]",
+      "bbox": [
+        986,
+        194,
+        202,
+        26
+      ],
+      "visible": false,
+      "enabled": true
+    },
+    {
+      "id": "e_97c022",
+      "internalIndex": 29,
+      "role": "link",
+      "name": "Claude Science",
+      "text": "Claude Science",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://claude.com/product/cla...\"]",
+      "xpathHint": "//a[text()=\"Claude Science\" or @aria-label=\"Claude Science\"]",
+      "bbox": [
+        986,
+        221,
+        202,
+        26
+      ],
+      "visible": false,
+      "enabled": true
+    },
+    {
+      "id": "e_95cb62",
+      "internalIndex": 30,
+      "role": "link",
+      "name": "Claude Security",
+      "text": "Claude Security",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://claude.com/product/cla...\"]",
+      "xpathHint": "//a[text()=\"Claude Security\" or @aria-label=\"Claude Security\"]",
+      "bbox": [
+        986,
+        247,
+        202,
+        26
+      ],
+      "visible": false,
+      "enabled": true
+    },
+    {
+      "id": "e_226269",
+      "internalIndex": 31,
+      "role": "link",
+      "name": "Claude Platform",
+      "text": "Claude Platform",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://claude.com/platform/ap...\"]",
+      "xpathHint": "//a[text()=\"Claude Platform\" or @aria-label=\"Claude Platform\"]",
+      "bbox": [
+        986,
+        274,
+        202,
+        26
+      ],
+      "visible": false,
+      "enabled": true
+    },
+    {
+      "id": "e_c6cf31",
+      "internalIndex": 32,
+      "role": "link",
+      "name": "Pricing",
+      "text": "Pricing",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://claude.com/pricing\"]",
+      "xpathHint": "//a[text()=\"Pricing\" or @aria-label=\"Pricing\"]",
+      "bbox": [
+        986,
+        300,
+        202,
+        26
+      ],
+      "visible": false,
+      "enabled": true
+    },
+    {
+      "id": "e_1b0c33",
+      "internalIndex": 33,
+      "role": "link",
+      "name": "Contact sales",
+      "text": "Contact sales",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://claude.com/contact-sal...\"]",
+      "xpathHint": "//a[text()=\"Contact sales\" or @aria-label=\"Contact sales\"]",
+      "bbox": [
+        986,
+        326,
+        202,
+        26
+      ],
+      "visible": false,
+      "enabled": true
+    },
+    {
+      "id": "e_b9514a",
+      "internalIndex": 34,
+      "role": "link",
+      "name": "Mythos",
+      "text": "Mythos",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://www.anthropic.com/clau...\"]",
+      "xpathHint": "//a[text()=\"Mythos\" or @aria-label=\"Mythos\"]",
+      "bbox": [
+        986,
+        412,
+        202,
+        26
+      ],
+      "visible": false,
+      "enabled": true
+    },
+    {
+      "id": "e_257f6d",
+      "internalIndex": 35,
+      "role": "link",
+      "name": "Fable",
+      "text": "Fable",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://www.anthropic.com/clau...\"]",
+      "xpathHint": "//a[text()=\"Fable\" or @aria-label=\"Fable\"]",
+      "bbox": [
+        986,
+        438,
+        202,
+        26
+      ],
+      "visible": false,
+      "enabled": true
+    },
+    {
+      "id": "e_464e25",
+      "internalIndex": 36,
+      "role": "link",
+      "name": "Opus",
+      "text": "Opus",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://www.anthropic.com/clau...\"]",
+      "xpathHint": "//a[text()=\"Opus\" or @aria-label=\"Opus\"]",
+      "bbox": [
+        986,
+        465,
+        202,
+        26
+      ],
+      "visible": false,
+      "enabled": true
+    },
+    {
+      "id": "e_7313eb",
+      "internalIndex": 37,
+      "role": "link",
+      "name": "Sonnet",
+      "text": "Sonnet",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://www.anthropic.com/clau...\"]",
+      "xpathHint": "//a[text()=\"Sonnet\" or @aria-label=\"Sonnet\"]",
+      "bbox": [
+        986,
+        491,
+        202,
+        26
+      ],
+      "visible": false,
+      "enabled": true
+    },
+    {
+      "id": "e_071b1a",
+      "internalIndex": 38,
+      "role": "link",
+      "name": "Haiku",
+      "text": "Haiku",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://www.anthropic.com/clau...\"]",
+      "xpathHint": "//a[text()=\"Haiku\" or @aria-label=\"Haiku\"]",
+      "bbox": [
+        986,
+        517,
+        202,
+        26
+      ],
+      "visible": false,
+      "enabled": true
+    },
+    {
+      "id": "e_0a461a",
+      "internalIndex": 39,
+      "role": "link",
+      "name": "Claude.ai",
+      "text": "Claude.ai",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://claude.ai/redirect/web...\"]",
+      "xpathHint": "//a[text()=\"Claude.ai\" or @aria-label=\"Claude.ai\"]",
+      "bbox": [
+        986,
+        603,
+        202,
+        26
+      ],
+      "visible": false,
+      "enabled": true
+    },
+    {
+      "id": "e_448482",
+      "internalIndex": 40,
+      "role": "link",
+      "name": "Claude Console",
+      "text": "Claude Console",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://platform.claude.com/\"]",
+      "xpathHint": "//a[text()=\"Claude Console\" or @aria-label=\"Claude Console\"]",
+      "bbox": [
+        986,
+        629,
+        202,
+        26
+      ],
+      "visible": false,
+      "enabled": true
+    },
+    {
+      "id": "e_14486c",
+      "internalIndex": 41,
+      "role": "link",
+      "name": "research",
+      "text": "research",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://www.anthropic.com/rese...\"]",
+      "xpathHint": "//a[text()=\"research\" or @aria-label=\"research\"]",
+      "bbox": [
+        712,
+        204,
+        255,
+        72
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_0e5e9d",
+      "internalIndex": 42,
+      "role": "link",
+      "name": "products",
+      "text": "products",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://claude.com/product/ove...\"]",
+      "xpathHint": "//a[text()=\"products\" or @aria-label=\"products\"]",
+      "bbox": [
+        1097,
+        204,
+        261,
+        72
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_14486c_43",
+      "internalIndex": 43,
+      "role": "link",
+      "name": "research",
+      "text": "research",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://www.anthropic.com/rese...\"]",
+      "xpathHint": "//a[text()=\"research\" or @aria-label=\"research\"]",
+      "bbox": [
+        140,
+        192,
+        255,
+        72
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_0e5e9d_44",
+      "internalIndex": 44,
+      "role": "link",
+      "name": "products",
+      "text": "products",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://claude.com/product/ove...\"]",
+      "xpathHint": "//a[text()=\"products\" or @aria-label=\"products\"]",
+      "bbox": [
+        67,
+        256,
+        261,
+        72
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_0ce0d3",
+      "internalIndex": 45,
+      "role": "link",
+      "name": "Read the story",
+      "text": "Read the story",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://www.anthropic.com/news...\"]",
+      "xpathHint": "//a[text()=\"Read the story\" or @aria-label=\"Read the story\"]",
+      "bbox": [
+        68,
+        495,
+        1145,
+        744
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_b9779a",
+      "internalIndex": 46,
+      "role": "link",
+      "name": "Read announcement",
+      "text": "Read announcement",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://www.anthropic.com/news...\"]",
+      "xpathHint": "//a[text()=\"Read announcement\" or @aria-label=\"Read announcement\"]",
+      "bbox": [
+        99,
+        1853,
+        200,
+        34
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_8a5acf",
+      "internalIndex": 47,
+      "role": "link",
+      "name": "Model details",
+      "text": "Model details",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://www.anthropic.com/clau...\"]",
+      "xpathHint": "//a[text()=\"Model details\" or @aria-label=\"Model details\"]",
+      "bbox": [
+        490,
+        1607,
+        118,
+        16
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_597251",
+      "internalIndex": 48,
+      "role": "link",
+      "name": "Read announcement",
+      "text": "Read announcement",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://www.anthropic.com/news...\"]",
+      "xpathHint": "//a[text()=\"Read announcement\" or @aria-label=\"Read announcement\"]",
+      "bbox": [
+        491,
+        1853,
+        200,
+        34
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_aabb37",
+      "internalIndex": 49,
+      "role": "link",
+      "name": "Read announcement",
+      "text": "Read announcement",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://www.anthropic.com/news...\"]",
+      "xpathHint": "//a[text()=\"Read announcement\" or @aria-label=\"Read announcement\"]",
+      "bbox": [
+        883,
+        1853,
+        200,
+        34
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_11694f",
+      "internalIndex": 50,
+      "role": "link",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://www.anthropic.com/news...\"]",
+      "xpathHint": "//a",
+      "bbox": [
+        459,
+        2005,
+        753,
+        54
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_18fc21",
+      "internalIndex": 51,
+      "role": "link",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://www.anthropic.com/rsp-...\"]",
+      "xpathHint": "//a",
+      "bbox": [
+        459,
+        2060,
+        753,
+        54
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_26500b",
+      "internalIndex": 52,
+      "role": "link",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://www.anthropic.com/lear...\"]",
+      "xpathHint": "//a",
+      "bbox": [
+        459,
+        2116,
+        753,
+        54
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_929b8d",
+      "internalIndex": 53,
+      "role": "link",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://www.anthropic.com/econ...\"]",
+      "xpathHint": "//a",
+      "bbox": [
+        459,
+        2171,
+        753,
+        54
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_2e9f20",
+      "internalIndex": 54,
+      "role": "link",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://www.anthropic.com/cons...\"]",
+      "xpathHint": "//a",
+      "bbox": [
+        459,
+        2226,
+        753,
+        54
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_26236e",
+      "internalIndex": 55,
+      "role": "link",
+      "name": "Visit our LinkedIn page",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://www.linkedin.com/compa...\"]",
+      "xpathHint": "//a[text()=\"Visit our LinkedIn page\" or @aria-label=\"Visit our LinkedIn page\"]",
+      "bbox": [
+        67,
+        3156,
+        24,
+        24
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_551463",
+      "internalIndex": 56,
+      "role": "link",
+      "name": "Visit our X (formerly Twitter) profile",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://x.com/AnthropicAI\"]",
+      "xpathHint": "//a[text()=\"Visit our X (formerly Twitter)...\" or @aria-label=\"Visit our X (formerly Twitter)...\"]",
+      "bbox": [
+        103,
+        3156,
+        24,
+        24
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_f6597b",
+      "internalIndex": 57,
+      "role": "link",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://www.youtube.com/@anthr...\"]",
+      "xpathHint": "//a",
+      "bbox": [
+        139,
+        3156,
+        24,
+        24
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_40a0c4_58",
+      "internalIndex": 58,
+      "role": "link",
+      "name": "Claude",
+      "text": "Claude",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://claude.com/product/ove...\"]",
+      "xpathHint": "//a[text()=\"Claude\" or @aria-label=\"Claude\"]",
+      "bbox": [
+        361,
+        2460,
+        39,
+        17
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_4841b8_59",
+      "internalIndex": 59,
+      "role": "link",
+      "name": "Claude Code",
+      "text": "Claude Code",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://claude.com/product/cla...\"]",
+      "xpathHint": "//a[text()=\"Claude Code\" or @aria-label=\"Claude Code\"]",
+      "bbox": [
+        361,
+        2489,
+        71,
+        17
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_79d0e8",
+      "internalIndex": 60,
+      "role": "link",
+      "name": "Claude Code for Enterprise",
+      "text": "Claude Code for Enterprise",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://claude.com/product/cla...\"]",
+      "xpathHint": "//a[text()=\"Claude Code for Enterprise\" or @aria-label=\"Claude Code for Enterprise\"]",
+      "bbox": [
+        361,
+        2517,
+        148,
+        17
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_51af45_61",
+      "internalIndex": 61,
+      "role": "link",
+      "name": "Claude Cowork",
+      "text": "Claude Cowork",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://claude.com/product/cow...\"]",
+      "xpathHint": "//a[text()=\"Claude Cowork\" or @aria-label=\"Claude Cowork\"]",
+      "bbox": [
+        361,
+        2546,
+        84,
+        17
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_2d3f0d",
+      "internalIndex": 62,
+      "role": "link",
+      "name": "@Claude",
+      "text": "@Claude",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://claude.com/product/tag\"]",
+      "xpathHint": "//a[text()=\"@Claude\" or @aria-label=\"@Claude\"]",
+      "bbox": [
+        361,
+        2575,
+        49,
+        17
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_2dfa1b_63",
+      "internalIndex": 63,
+      "role": "link",
+      "name": "Claude Design",
+      "text": "Claude Design",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://claude.com/product/des...\"]",
+      "xpathHint": "//a[text()=\"Claude Design\" or @aria-label=\"Claude Design\"]",
+      "bbox": [
+        361,
+        2604,
+        79,
+        17
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_97c022_64",
+      "internalIndex": 64,
+      "role": "link",
+      "name": "Claude Science",
+      "text": "Claude Science",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://claude.com/product/cla...\"]",
+      "xpathHint": "//a[text()=\"Claude Science\" or @aria-label=\"Claude Science\"]",
+      "bbox": [
+        361,
+        2633,
+        84,
+        17
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_95cb62_65",
+      "internalIndex": 65,
+      "role": "link",
+      "name": "Claude Security",
+      "text": "Claude Security",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://claude.com/product/cla...\"]",
+      "xpathHint": "//a[text()=\"Claude Security\" or @aria-label=\"Claude Security\"]",
+      "bbox": [
+        361,
+        2661,
+        87,
+        17
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_778af1",
+      "internalIndex": 66,
+      "role": "link",
+      "name": "Claude for Chrome",
+      "text": "Claude for Chrome",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://claude.com/claude-for-...\"]",
+      "xpathHint": "//a[text()=\"Claude for Chrome\" or @aria-label=\"Claude for Chrome\"]",
+      "bbox": [
+        361,
+        2690,
+        103,
+        17
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_38b402",
+      "internalIndex": 67,
+      "role": "link",
+      "name": "Claude for Slack",
+      "text": "Claude for Slack",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://claude.com/claude-for-...\"]",
+      "xpathHint": "//a[text()=\"Claude for Slack\" or @aria-label=\"Claude for Slack\"]",
+      "bbox": [
+        361,
+        2719,
+        88,
+        17
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_746b98",
+      "internalIndex": 68,
+      "role": "link",
+      "name": "Claude for Microsoft 365",
+      "text": "Claude for Microsoft 365",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://claude.com/claude-for-...\"]",
+      "xpathHint": "//a[text()=\"Claude for Microsoft 365\" or @aria-label=\"Claude for Microsoft 365\"]",
+      "bbox": [
+        361,
+        2748,
+        134,
+        17
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_a7420f",
+      "internalIndex": 69,
+      "role": "link",
+      "name": "Skills",
+      "text": "Skills",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://www.claude.com/skills\"]",
+      "xpathHint": "//a[text()=\"Skills\" or @aria-label=\"Skills\"]",
+      "bbox": [
+        361,
+        2777,
+        28,
+        17
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_c7a0c0",
+      "internalIndex": 70,
+      "role": "link",
+      "name": "Max plan",
+      "text": "Max plan",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://claude.com/pricing/max\"]",
+      "xpathHint": "//a[text()=\"Max plan\" or @aria-label=\"Max plan\"]",
+      "bbox": [
+        361,
+        2805,
+        49,
+        17
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_324a5a",
+      "internalIndex": 71,
+      "role": "link",
+      "name": "Team plan",
+      "text": "Team plan",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://claude.com/pricing/tea...\"]",
+      "xpathHint": "//a[text()=\"Team plan\" or @aria-label=\"Team plan\"]",
+      "bbox": [
+        361,
+        2834,
+        54,
+        17
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_e05ee8",
+      "internalIndex": 72,
+      "role": "link",
+      "name": "Enterprise plan",
+      "text": "Enterprise plan",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://claude.com/pricing/ent...\"]",
+      "xpathHint": "//a[text()=\"Enterprise plan\" or @aria-label=\"Enterprise plan\"]",
+      "bbox": [
+        361,
+        2863,
+        83,
+        17
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_7a2d6d",
+      "internalIndex": 73,
+      "role": "link",
+      "name": "Download app",
+      "text": "Download app",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://claude.com/download\"]",
+      "xpathHint": "//a[text()=\"Download app\" or @aria-label=\"Download app\"]",
+      "bbox": [
+        361,
+        2892,
+        78,
+        17
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_c6cf31_74",
+      "internalIndex": 74,
+      "role": "link",
+      "name": "Pricing",
+      "text": "Pricing",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://claude.com/pricing\"]",
+      "xpathHint": "//a[text()=\"Pricing\" or @aria-label=\"Pricing\"]",
+      "bbox": [
+        361,
+        2921,
+        37,
+        17
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_a65bc6",
+      "internalIndex": 75,
+      "role": "link",
+      "name": "Log in to Claude",
+      "text": "Log in to Claude",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://claude.ai/redirect/web...\"]",
+      "xpathHint": "//a[text()=\"Log in to Claude\" or @aria-label=\"Log in to Claude\"]",
+      "bbox": [
+        361,
+        2949,
+        86,
+        17
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_b9514a_76",
+      "internalIndex": 76,
+      "role": "link",
+      "name": "Mythos",
+      "text": "Mythos",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://www.anthropic.com/clau...\"]",
+      "xpathHint": "//a[text()=\"Mythos\" or @aria-label=\"Mythos\"]",
+      "bbox": [
+        361,
+        3040,
+        42,
+        17
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_257f6d_77",
+      "internalIndex": 77,
+      "role": "link",
+      "name": "Fable",
+      "text": "Fable",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://www.anthropic.com/clau...\"]",
+      "xpathHint": "//a[text()=\"Fable\" or @aria-label=\"Fable\"]",
+      "bbox": [
+        361,
+        3069,
+        29,
+        17
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_464e25_78",
+      "internalIndex": 78,
+      "role": "link",
+      "name": "Opus",
+      "text": "Opus",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://www.anthropic.com/clau...\"]",
+      "xpathHint": "//a[text()=\"Opus\" or @aria-label=\"Opus\"]",
+      "bbox": [
+        361,
+        3098,
+        30,
+        17
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_7313eb_79",
+      "internalIndex": 79,
+      "role": "link",
+      "name": "Sonnet",
+      "text": "Sonnet",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://www.anthropic.com/clau...\"]",
+      "xpathHint": "//a[text()=\"Sonnet\" or @aria-label=\"Sonnet\"]",
+      "bbox": [
+        361,
+        3126,
+        39,
+        17
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_071b1a_80",
+      "internalIndex": 80,
+      "role": "link",
+      "name": "Haiku",
+      "text": "Haiku",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://www.anthropic.com/clau...\"]",
+      "xpathHint": "//a[text()=\"Haiku\" or @aria-label=\"Haiku\"]",
+      "bbox": [
+        361,
+        3155,
+        31,
+        17
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_2b3ae0",
+      "internalIndex": 81,
+      "role": "link",
+      "name": "AI agents",
+      "text": "AI agents",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://claude.com/solutions/a...\"]",
+      "xpathHint": "//a[text()=\"AI agents\" or @aria-label=\"AI agents\"]",
+      "bbox": [
+        582,
+        2460,
+        51,
+        17
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_a6c1bc",
+      "internalIndex": 82,
+      "role": "link",
+      "name": "Code modernization",
+      "text": "Code modernization",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://claude.com/solutions/c...\"]",
+      "xpathHint": "//a[text()=\"Code modernization\" or @aria-label=\"Code modernization\"]",
+      "bbox": [
+        582,
+        2489,
+        110,
+        17
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_316541",
+      "internalIndex": 83,
+      "role": "link",
+      "name": "Coding",
+      "text": "Coding",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://claude.com/solutions/c...\"]",
+      "xpathHint": "//a[text()=\"Coding\" or @aria-label=\"Coding\"]",
+      "bbox": [
+        582,
+        2517,
+        39,
+        17
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_f42bd4",
+      "internalIndex": 84,
+      "role": "link",
+      "name": "Customer support",
+      "text": "Customer support",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://claude.com/solutions/c...\"]",
+      "xpathHint": "//a[text()=\"Customer support\" or @aria-label=\"Customer support\"]",
+      "bbox": [
+        582,
+        2546,
+        100,
+        17
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_ef69ec",
+      "internalIndex": 85,
+      "role": "link",
+      "name": "Education",
+      "text": "Education",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://claude.com/solutions/e...\"]",
+      "xpathHint": "//a[text()=\"Education\" or @aria-label=\"Education\"]",
+      "bbox": [
+        582,
+        2575,
+        55,
+        17
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_db9465",
+      "internalIndex": 86,
+      "role": "link",
+      "name": "Financial services",
+      "text": "Financial services",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://claude.com/solutions/f...\"]",
+      "xpathHint": "//a[text()=\"Financial services\" or @aria-label=\"Financial services\"]",
+      "bbox": [
+        582,
+        2604,
+        96,
+        17
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_ae9d7a",
+      "internalIndex": 87,
+      "role": "link",
+      "name": "Government",
+      "text": "Government",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://claude.com/solutions/g...\"]",
+      "xpathHint": "//a[text()=\"Government\" or @aria-label=\"Government\"]",
+      "bbox": [
+        582,
+        2633,
+        69,
+        17
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_140787",
+      "internalIndex": 88,
+      "role": "link",
+      "name": "Healthcare",
+      "text": "Healthcare",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://claude.com/solutions/h...\"]",
+      "xpathHint": "//a[text()=\"Healthcare\" or @aria-label=\"Healthcare\"]",
+      "bbox": [
+        582,
+        2661,
+        60,
+        17
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_e2f642",
+      "internalIndex": 89,
+      "role": "link",
+      "name": "Legal",
+      "text": "Legal",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://claude.com/solutions/l...\"]",
+      "xpathHint": "//a[text()=\"Legal\" or @aria-label=\"Legal\"]",
+      "bbox": [
+        582,
+        2690,
+        28,
+        17
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_b6c618",
+      "internalIndex": 90,
+      "role": "link",
+      "name": "Life sciences",
+      "text": "Life sciences",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://claude.com/solutions/l...\"]",
+      "xpathHint": "//a[text()=\"Life sciences\" or @aria-label=\"Life sciences\"]",
+      "bbox": [
+        582,
+        2719,
+        70,
+        17
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_5ebaeb",
+      "internalIndex": 91,
+      "role": "link",
+      "name": "Nonprofits",
+      "text": "Nonprofits",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://claude.com/solutions/n...\"]",
+      "xpathHint": "//a[text()=\"Nonprofits\" or @aria-label=\"Nonprofits\"]",
+      "bbox": [
+        582,
+        2748,
+        59,
+        17
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_efb5d1",
+      "internalIndex": 92,
+      "role": "link",
+      "name": "Security",
+      "text": "Security",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://claude.com/solutions/s...\"]",
+      "xpathHint": "//a[text()=\"Security\" or @aria-label=\"Security\"]",
+      "bbox": [
+        582,
+        2777,
+        46,
+        17
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_7b1b9e",
+      "internalIndex": 93,
+      "role": "link",
+      "name": "Small business",
+      "text": "Small business",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://claude.com/solutions/s...\"]",
+      "xpathHint": "//a[text()=\"Small business\" or @aria-label=\"Small business\"]",
+      "bbox": [
+        582,
+        2805,
+        79,
+        17
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_03f912",
+      "internalIndex": 94,
+      "role": "link",
+      "name": "Overview",
+      "text": "Overview",
+      "tag": "a",
+      "selectorHint": "a[href=\"http://claude.com/platform/api\"]",
+      "xpathHint": "//a[text()=\"Overview\" or @aria-label=\"Overview\"]",
+      "bbox": [
+        582,
+        2896,
+        53,
+        17
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_51642c_95",
+      "internalIndex": 95,
+      "role": "link",
+      "name": "Developer docs",
+      "text": "Developer docs",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://platform.claude.com/do...\"]",
+      "xpathHint": "//a[text()=\"Developer docs\" or @aria-label=\"Developer docs\"]",
+      "bbox": [
+        582,
+        2925,
+        85,
+        17
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_ebac65",
+      "internalIndex": 96,
+      "role": "link",
+      "name": "Pricing",
+      "text": "Pricing",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://claude.com/pricing#api\"]",
+      "xpathHint": "//a[text()=\"Pricing\" or @aria-label=\"Pricing\"]",
+      "bbox": [
+        582,
+        2954,
+        37,
+        17
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_35a097",
+      "internalIndex": 97,
+      "role": "link",
+      "name": "Ecosystem",
+      "text": "Ecosystem",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://claude.com/ecosystem\"]",
+      "xpathHint": "//a[text()=\"Ecosystem\" or @aria-label=\"Ecosystem\"]",
+      "bbox": [
+        582,
+        2982,
+        59,
+        17
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_f98bae",
+      "internalIndex": 98,
+      "role": "link",
+      "name": "Marketplace",
+      "text": "Marketplace",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://claude.com/platform/ma...\"]",
+      "xpathHint": "//a[text()=\"Marketplace\" or @aria-label=\"Marketplace\"]",
+      "bbox": [
+        582,
+        3011,
+        69,
+        17
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_a6254f",
+      "internalIndex": 99,
+      "role": "link",
+      "name": "Regional compliance",
+      "text": "Regional compliance",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://claude.com/regional-co...\"]",
+      "xpathHint": "//a[text()=\"Regional compliance\" or @aria-label=\"Regional compliance\"]",
+      "bbox": [
+        582,
+        3040,
+        111,
+        17
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_efba8b",
+      "internalIndex": 100,
+      "role": "link",
+      "name": "Claude on AWS",
+      "text": "Claude on AWS",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://claude.com/partners/cl...\"]",
+      "xpathHint": "//a[text()=\"Claude on AWS\" or @aria-label=\"Claude on AWS\"]",
+      "bbox": [
+        582,
+        3069,
+        83,
+        17
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_703164",
+      "internalIndex": 101,
+      "role": "link",
+      "name": "Google Cloud",
+      "text": "Google Cloud",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://claude.com/partners/go...\"]",
+      "xpathHint": "//a[text()=\"Google Cloud\" or @aria-label=\"Google Cloud\"]",
+      "bbox": [
+        582,
+        3098,
+        74,
+        17
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_f28bec",
+      "internalIndex": 102,
+      "role": "link",
+      "name": "Microsoft Foundry",
+      "text": "Microsoft Foundry",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://claude.com/partners/mi...\"]",
+      "xpathHint": "//a[text()=\"Microsoft Foundry\" or @aria-label=\"Microsoft Foundry\"]",
+      "bbox": [
+        582,
+        3126,
+        101,
+        17
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_f574c4",
+      "internalIndex": 103,
+      "role": "link",
+      "name": "Console login",
+      "text": "Console login",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://platform.claude.com/\"]",
+      "xpathHint": "//a[text()=\"Console login\" or @aria-label=\"Console login\"]",
+      "bbox": [
+        582,
+        3155,
+        73,
+        17
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_ae8a6b",
+      "internalIndex": 104,
+      "role": "link",
+      "name": "Blog",
+      "text": "Blog",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://www.claude.com/blog\"]",
+      "xpathHint": "//a[text()=\"Blog\" or @aria-label=\"Blog\"]",
+      "bbox": [
+        802,
+        2460,
+        24,
+        17
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_b9cd4e",
+      "internalIndex": 105,
+      "role": "link",
+      "name": "Claude partner network",
+      "text": "Claude partner network",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://claude.com/partners\"]",
+      "xpathHint": "//a[text()=\"Claude partner network\" or @aria-label=\"Claude partner network\"]",
+      "bbox": [
+        802,
+        2489,
+        130,
+        17
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_807bb6",
+      "internalIndex": 106,
+      "role": "link",
+      "name": "Community",
+      "text": "Community",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://claude.com/community\"]",
+      "xpathHint": "//a[text()=\"Community\" or @aria-label=\"Community\"]",
+      "bbox": [
+        802,
+        2517,
+        64,
+        17
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_a78256",
+      "internalIndex": 107,
+      "role": "link",
+      "name": "Connectors",
+      "text": "Connectors",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://claude.com/partners/mc...\"]",
+      "xpathHint": "//a[text()=\"Connectors\" or @aria-label=\"Connectors\"]",
+      "bbox": [
+        802,
+        2546,
+        64,
+        17
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_85c9c5",
+      "internalIndex": 108,
+      "role": "link",
+      "name": "Courses",
+      "text": "Courses",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://www.anthropic.com/lear...\"]",
+      "xpathHint": "//a[text()=\"Courses\" or @aria-label=\"Courses\"]",
+      "bbox": [
+        802,
+        2575,
+        46,
+        17
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_2ce938",
+      "internalIndex": 109,
+      "role": "link",
+      "name": "Customer stories",
+      "text": "Customer stories",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://www.claude.com/custome...\"]",
+      "xpathHint": "//a[text()=\"Customer stories\" or @aria-label=\"Customer stories\"]",
+      "bbox": [
+        802,
+        2604,
+        94,
+        17
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_204f03_110",
+      "internalIndex": 110,
+      "role": "link",
+      "name": "Engineering at Anthropic",
+      "text": "Engineering at Anthropic",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://www.anthropic.com/engi...\"]",
+      "xpathHint": "//a[text()=\"Engineering at Anthropic\" or @aria-label=\"Engineering at Anthropic\"]",
+      "bbox": [
+        802,
+        2633,
+        135,
+        17
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_7666d7_111",
+      "internalIndex": 111,
+      "role": "link",
+      "name": "Events",
+      "text": "Events",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://www.anthropic.com/even...\"]",
+      "xpathHint": "//a[text()=\"Events\" or @aria-label=\"Events\"]",
+      "bbox": [
+        802,
+        2661,
+        37,
+        17
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_8accdc",
+      "internalIndex": 112,
+      "role": "link",
+      "name": "Inside Claude Code",
+      "text": "Inside Claude Code",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://www.anthropic.com/prod...\"]",
+      "xpathHint": "//a[text()=\"Inside Claude Code\" or @aria-label=\"Inside Claude Code\"]",
+      "bbox": [
+        802,
+        2690,
+        106,
+        17
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_6b4ceb",
+      "internalIndex": 113,
+      "role": "link",
+      "name": "Inside Claude Cowork",
+      "text": "Inside Claude Cowork",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://www.anthropic.com/prod...\"]",
+      "xpathHint": "//a[text()=\"Inside Claude Cowork\" or @aria-label=\"Inside Claude Cowork\"]",
+      "bbox": [
+        802,
+        2719,
+        119,
+        17
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_0f9849",
+      "internalIndex": 114,
+      "role": "link",
+      "name": "Inside Claude Enterprise",
+      "text": "Inside Claude Enterprise",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://www.anthropic.com/prod...\"]",
+      "xpathHint": "//a[text()=\"Inside Claude Enterprise\" or @aria-label=\"Inside Claude Enterprise\"]",
+      "bbox": [
+        802,
+        2748,
+        133,
+        17
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_973490",
+      "internalIndex": 115,
+      "role": "link",
+      "name": "Plugins",
+      "text": "Plugins",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://claude.com/plugins\"]",
+      "xpathHint": "//a[text()=\"Plugins\" or @aria-label=\"Plugins\"]",
+      "bbox": [
+        802,
+        2777,
+        39,
+        17
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_27b0ef",
+      "internalIndex": 116,
+      "role": "link",
+      "name": "Powered by Claude",
+      "text": "Powered by Claude",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://claude.com/partners/po...\"]",
+      "xpathHint": "//a[text()=\"Powered by Claude\" or @aria-label=\"Powered by Claude\"]",
+      "bbox": [
+        802,
+        2805,
+        105,
+        17
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_3e39f0",
+      "internalIndex": 117,
+      "role": "link",
+      "name": "Service partners",
+      "text": "Service partners",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://claude.com/partners/se...\"]",
+      "xpathHint": "//a[text()=\"Service partners\" or @aria-label=\"Service partners\"]",
+      "bbox": [
+        802,
+        2834,
+        90,
+        17
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_59c267",
+      "internalIndex": 118,
+      "role": "link",
+      "name": "Startups program",
+      "text": "Startups program",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://claude.com/programs/st...\"]",
+      "xpathHint": "//a[text()=\"Startups program\" or @aria-label=\"Startups program\"]",
+      "bbox": [
+        802,
+        2863,
+        95,
+        17
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_d65441_119",
+      "internalIndex": 119,
+      "role": "link",
+      "name": "Tutorials",
+      "text": "Tutorials",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://claude.com/resources/t...\"]",
+      "xpathHint": "//a[text()=\"Tutorials\" or @aria-label=\"Tutorials\"]",
+      "bbox": [
+        802,
+        2892,
+        46,
+        17
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_6f60a8_120",
+      "internalIndex": 120,
+      "role": "link",
+      "name": "Use cases",
+      "text": "Use cases",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://claude.com/resources/u...\"]",
+      "xpathHint": "//a[text()=\"Use cases\" or @aria-label=\"Use cases\"]",
+      "bbox": [
+        802,
+        2921,
+        55,
+        17
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_2f7fb8",
+      "internalIndex": 121,
+      "role": "link",
+      "name": "Availability",
+      "text": "Availability",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://www.anthropic.com/supp...\"]",
+      "xpathHint": "//a[text()=\"Availability\" or @aria-label=\"Availability\"]",
+      "bbox": [
+        802,
+        3011,
+        59,
+        17
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_2617df",
+      "internalIndex": 122,
+      "role": "link",
+      "name": "Status",
+      "text": "Status",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://status.anthropic.com/\"]",
+      "xpathHint": "//a[text()=\"Status\" or @aria-label=\"Status\"]",
+      "bbox": [
+        802,
+        3040,
+        35,
+        17
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_87990b",
+      "internalIndex": 123,
+      "role": "link",
+      "name": "Support center",
+      "text": "Support center",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://support.claude.com/\"]",
+      "xpathHint": "//a[text()=\"Support center\" or @aria-label=\"Support center\"]",
+      "bbox": [
+        802,
+        3069,
+        82,
+        17
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_8f0ac9",
+      "internalIndex": 124,
+      "role": "link",
+      "name": "Anthropic",
+      "text": "Anthropic",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://www.anthropic.com/comp...\"]",
+      "xpathHint": "//a[text()=\"Anthropic\" or @aria-label=\"Anthropic\"]",
+      "bbox": [
+        1023,
+        2460,
+        55,
+        17
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_48f53e_125",
+      "internalIndex": 125,
+      "role": "link",
+      "name": "Careers",
+      "text": "Careers",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://www.anthropic.com/care...\"]",
+      "xpathHint": "//a[text()=\"Careers\" or @aria-label=\"Careers\"]",
+      "bbox": [
+        1023,
+        2489,
+        44,
+        17
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_9946ae_126",
+      "internalIndex": 126,
+      "role": "link",
+      "name": "Policy",
+      "text": "Policy",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://www.anthropic.com/poli...\"]",
+      "xpathHint": "//a[text()=\"Policy\" or @aria-label=\"Policy\"]",
+      "bbox": [
+        1023,
+        2517,
+        32,
+        17
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_c82e18",
+      "internalIndex": 127,
+      "role": "link",
+      "name": "Economic Futures",
+      "text": "Economic Futures",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://www.anthropic.com/econ...\"]",
+      "xpathHint": "//a[text()=\"Economic Futures\" or @aria-label=\"Economic Futures\"]",
+      "bbox": [
+        1023,
+        2546,
+        98,
+        17
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_82c799_128",
+      "internalIndex": 128,
+      "role": "link",
+      "name": "Research",
+      "text": "Research",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://www.anthropic.com/rese...\"]",
+      "xpathHint": "//a[text()=\"Research\" or @aria-label=\"Research\"]",
+      "bbox": [
+        1023,
+        2575,
+        51,
+        17
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_f5fb96_129",
+      "internalIndex": 129,
+      "role": "link",
+      "name": "News",
+      "text": "News",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://www.anthropic.com/news\"]",
+      "xpathHint": "//a[text()=\"News\" or @aria-label=\"News\"]",
+      "bbox": [
+        1023,
+        2604,
+        31,
+        17
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_ab4b19_130",
+      "internalIndex": 130,
+      "role": "link",
+      "name": "Claude's Constitution",
+      "text": "Claude's Constitution",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://www.anthropic.com/cons...\"]",
+      "xpathHint": "//a[text()=\"Claude's Constitution\" or @aria-label=\"Claude's Constitution\"]",
+      "bbox": [
+        1023,
+        2633,
+        118,
+        17
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_91be2d_131",
+      "internalIndex": 131,
+      "role": "link",
+      "name": "Claude Corps",
+      "text": "Claude Corps",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://www.anthropic.com/clau...\"]",
+      "xpathHint": "//a[text()=\"Claude Corps\" or @aria-label=\"Claude Corps\"]",
+      "bbox": [
+        1023,
+        2661,
+        74,
+        17
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_cbe61e_132",
+      "internalIndex": 132,
+      "role": "link",
+      "name": "Policy on the AI Exponential",
+      "text": "Policy on the AI Exponential",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://www.anthropic.com/poli...\"]",
+      "xpathHint": "//a[text()=\"Policy on the AI Exponential\" or @aria-label=\"Policy on the AI Exponential\"]",
+      "bbox": [
+        1023,
+        2690,
+        150,
+        17
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_90657f_133",
+      "internalIndex": 133,
+      "role": "link",
+      "name": "Responsible Scaling Policy",
+      "text": "Responsible Scaling Policy",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://www.anthropic.com/resp...\"]",
+      "xpathHint": "//a[text()=\"Responsible Scaling Policy\" or @aria-label=\"Responsible Scaling Policy\"]",
+      "bbox": [
+        1023,
+        2719,
+        142,
+        17
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_ac7eb4",
+      "internalIndex": 134,
+      "role": "link",
+      "name": "Security and compliance",
+      "text": "Security and compliance",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://trust.anthropic.com/\"]",
+      "xpathHint": "//a[text()=\"Security and compliance\" or @aria-label=\"Security and compliance\"]",
+      "bbox": [
+        1023,
+        2748,
+        133,
+        17
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_b80e2d_135",
+      "internalIndex": 135,
+      "role": "link",
+      "name": "Transparency",
+      "text": "Transparency",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://www.anthropic.com/tran...\"]",
+      "xpathHint": "//a[text()=\"Transparency\" or @aria-label=\"Transparency\"]",
+      "bbox": [
+        1023,
+        2777,
+        74,
+        17
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_00f772",
+      "internalIndex": 136,
+      "role": "button",
+      "name": "Privacy choices",
+      "text": "Privacy choices",
+      "tag": "button",
+      "selectorHint": "button#privacy-choices-btn",
+      "xpathHint": "//button[text()=\"Privacy choices\" or @aria-label=\"Privacy choices\"]",
+      "bbox": [
+        1023,
+        2867,
+        84,
+        17
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_f3a92e",
+      "internalIndex": 137,
+      "role": "link",
+      "name": "Privacy policy",
+      "text": "Privacy policy",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://www.anthropic.com/lega...\"]",
+      "xpathHint": "//a[text()=\"Privacy policy\" or @aria-label=\"Privacy policy\"]",
+      "bbox": [
+        1023,
+        2896,
+        74,
+        17
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_6c2914",
+      "internalIndex": 138,
+      "role": "link",
+      "name": "Consumer health data privacy policy",
+      "text": "Consumer health data privacy policy",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://www.anthropic.com/lega...\"]",
+      "xpathHint": "//a[text()=\"Consumer health data privacy p...\" or @aria-label=\"Consumer health data privacy p...\"]",
+      "bbox": [
+        1023,
+        2925,
+        190,
+        34
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_6850ae",
+      "internalIndex": 139,
+      "role": "link",
+      "name": "Responsible disclosure policy",
+      "text": "Responsible disclosure policy",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://www.anthropic.com/resp...\"]",
+      "xpathHint": "//a[text()=\"Responsible disclosure policy\" or @aria-label=\"Responsible disclosure policy\"]",
+      "bbox": [
+        1023,
+        2970,
+        160,
+        17
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_4988c1",
+      "internalIndex": 140,
+      "role": "link",
+      "name": "Terms of service: Commercial",
+      "text": "Terms of service: Commercial",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://www.anthropic.com/lega...\"]",
+      "xpathHint": "//a[text()=\"Terms of service: Commercial\" or @aria-label=\"Terms of service: Commercial\"]",
+      "bbox": [
+        1023,
+        2999,
+        159,
+        17
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_c51d76",
+      "internalIndex": 141,
+      "role": "link",
+      "name": "Terms of service: Consumer",
+      "text": "Terms of service: Consumer",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://www.anthropic.com/lega...\"]",
+      "xpathHint": "//a[text()=\"Terms of service: Consumer\" or @aria-label=\"Terms of service: Consumer\"]",
+      "bbox": [
+        1023,
+        3028,
+        150,
+        17
+      ],
+      "visible": true,
+      "enabled": true
+    },
+    {
+      "id": "e_7a33c2",
+      "internalIndex": 142,
+      "role": "link",
+      "name": "Usage policy",
+      "text": "Usage policy",
+      "tag": "a",
+      "selectorHint": "a[href=\"https://www.anthropic.com/lega...\"]",
+      "xpathHint": "//a[text()=\"Usage policy\" or @aria-label=\"Usage policy\"]",
+      "bbox": [
+        1023,
+        3057,
+        69,
+        17
+      ],
+      "visible": true,
+      "enabled": true
+    }
+  ],
+  "storedAt": "2026-06-30T18:08:37.596Z"
+}

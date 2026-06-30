@@ -99,7 +99,8 @@ def _finalize_deck(
 ) -> DeckResult:
     """Validate + repair + render + preview + persist. Shared by generate/patch."""
     # 1. validate + auto-repair (mutates SlideIR in place)
-    report, rounds = repair_loop(slides, theme, max_rounds=max_repair_rounds)
+    report, rounds = repair_loop(slides, theme, max_rounds=max_repair_rounds,
+                                 workspace_root=workspace_root)
     report.deck_id = deck_id
     report.validation_id = f"val-{deck_id}"
     report.timestamp = _now_iso()
@@ -109,12 +110,13 @@ def _finalize_deck(
     # 2. render PPTX from the repaired IR
     out_dir.mkdir(parents=True, exist_ok=True)
     pptx_path = out_dir / "deck.pptx"
-    render_pptx(slides, pptx_path, theme.tokens)
+    render_pptx(slides, pptx_path, theme.tokens, workspace_root=workspace_root)
     log.append(f"rendered {pptx_path.name}")
 
     # 3. preview PNGs
     previews_dir = out_dir / "previews"
-    png_names = render_previews(slides, theme.tokens, previews_dir, scale=scale)
+    png_names = render_previews(slides, theme.tokens, previews_dir, scale=scale,
+                                workspace_root=workspace_root)
     previews: list[ArtifactPreview] = []
     for ir, name in zip(slides, png_names):
         png_path = previews_dir / name

@@ -151,6 +151,7 @@ class AgentLoop:
         workspace_id: str | None = None,
         permission_mode: str = "default",
         directory_access_mode: str = "locked_workspace",
+        chat_mode: str = "chat",
     ) -> AsyncGenerator[str, None]:
         """Run the agent loop and yield SSE events.
 
@@ -206,7 +207,7 @@ class AgentLoop:
                 return "web_search"
             if tool_name == "web_fetch":
                 return "web_fetch"
-            if tool_name in {"research_search", "research_fetch", "deep_research"}:
+            if tool_name in {"research", "research_search", "research_fetch", "deep_research"}:
                 return "research"
             if tool_name in {"browser_status", "browser_open", "browser_snapshot", "browser_action", "browser_close"}:
                 return "browser"
@@ -233,6 +234,8 @@ class AgentLoop:
                 return "Research Search", str(args.get("query") or "")
             if tool_name == "research_fetch":
                 return "Research Fetch", str(args.get("url") or "")
+            if tool_name == "research":
+                return "Research", str(args.get("query") or "")
             if tool_name == "deep_research":
                 return "Deep Research", str(args.get("query") or "")
             if tool_name == "research_status":
@@ -383,6 +386,22 @@ class AgentLoop:
                         "接下来打算做什么。要简短、具体，不要复述思维链。"
                     )
                     rounds_since_user_text = 0
+
+                # ── Inject Chat-surface reply habit ───────────────────
+                # Chat 是结果优先界面：UI 已自动把工具调用/状态卡/搜索/中间播报
+                # 收进可折叠的「工作过程」面板，因此最终一条回复必须是干净、完整、
+                # 自洽的结论，而不是过程性碎碎念。Work/Code 维持过程优先，不注入。
+                if str(chat_mode or "chat").lower() == "chat":
+                    effective_prompt = (effective_prompt or "") + (
+                        "\n\n[Chat 界面 · 结果优先的回复习惯] 本轮来自 Chat 界面。前端会自动把你的"
+                        "工具调用、状态卡、搜索/文件/命令/浏览器事件以及中间进展播报，统一收纳进一个"
+                        "可折叠的「工作过程」面板——这些过程不会丢，你无需自己隐藏它们。但你最终对用户的"
+                        "那条可见回复（工具工作做完之后写的总结），必须是一段干净、完整、条理清晰、能独立"
+                        "成立的答案或总结：哪怕用户从不展开过程面板，也能从这条回复里得到他需要的一切。"
+                        "不要让最终回复变成过程性叙述（“我正在检查…”“我刚调用了…”“某接口报错了”“我再搜一下”）"
+                        "——这类运行时碎碎念放进前面的进展播报里（会被折叠收纳），最终回复只给整理后的结论，"
+                        "并用 Markdown 结构（标题、加粗、列表）让它易读。"
+                    )
 
                 context.messages = sanitize_model_messages(context.messages)
                 self._ensure_context_within_limit(context, effective_prompt)
@@ -685,7 +704,16 @@ class AgentLoop:
                                     "toolCallId": result.call_id,
                                     **(
                                         {"result": self._frontend_tool_result(result)}
-                                        if result.tool_name in {"git_status", "git_diff", "git_history", "set_todo_list"}
+                                        if result.tool_name
+                                        in {
+                                            "git_status",
+                                            "git_diff",
+                                            "git_history",
+                                            "set_todo_list",
+                                            "browser_open",
+                                            "browser_snapshot",
+                                            "browser_action",
+                                        }
                                         or self._is_artifact_skill_result(result)
                                         or result_skipped
                                         or not result.success
@@ -848,6 +876,7 @@ class AgentLoop:
     @staticmethod
     def _budgeted_tool(tool_name: str) -> bool:
         return tool_name in {
+            "research",
             "deep_research",
             "research_fetch",
             "research_search",
@@ -905,7 +934,7 @@ class AgentLoop:
         state = self._budget_state(conversation_id)
         failure_key = self._budget_failure_key(tool_name, arguments)
         domain = self._budget_domain(tool_name, arguments)
-        if state.get("degraded") and tool_name in {"deep_research", "research_fetch"}:
+        if state.get("degraded") and tool_name in {"research", "deep_research", "research_fetch"}:
             return "Research degraded mode is active after repeated fetch/extract failures. Use existing successful sources, summarize partial evidence, or ask the user before retrying."
         if int(state["tool_failures"].get(failure_key, 0)) >= 2:
             return f"{tool_name} target is paused after 2 repeated failures. Switch strategy instead of retrying the same path/command."
@@ -965,10 +994,12 @@ class AgentLoop:
             return result.error_message or f"{result.tool_name} failed"
         payload = result.result
         if isinstance(payload, dict):
-            if result.tool_name == "read_artifact_skill" or payload.get("artifact_skill"):
+            if result.tool_name == "read_artifact_skill" or payload.get("skill_result") or payload.get("artifact_skill"):
                 files = payload.get("files_read") if isinstance(payload.get("files_read"), list) else []
-                skill = str(payload.get("skill") or "artifact").upper()
-                return f"已读取 {skill} skill · {len(files)} files"
+                skill = str(payload.get("skill") or "skill")
+                display = payload.get("display") if isinstance(payload.get("display"), dict) else {}
+                family = str(payload.get("skill_family") or display.get("family") or "skill")
+                return f"已读取 {family} skill: {skill} · {len(files)} files"
             if result.tool_name == "list_artifact_skills":
                 skills = payload.get("skills") if isinstance(payload.get("skills"), dict) else {}
                 return f"可用 artifact skills: {', '.join(sorted(skills.keys()))}"
@@ -981,6 +1012,8 @@ class AgentLoop:
                 return f"{status} · {payload.get('title') or payload.get('url') or ''} · {payload.get('char_count', 0)} chars"
             if result.tool_name == "deep_research":
                 return str(payload.get("summary") or f"{len(payload.get('sources', []) or [])} sources · evidence ready")
+            if result.tool_name == "research":
+                return str(payload.get("summary") or f"{len(payload.get('sources', []) or [])} sources · research workflow")
             if result.tool_name == "research_status":
                 status = payload.get("status", {}).get("status") if isinstance(payload.get("status"), dict) else payload.get("status")
                 return f"Research Core {status or 'unknown'}"
@@ -1013,7 +1046,7 @@ class AgentLoop:
         return (
             result.tool_name == "read_artifact_skill"
             and isinstance(result.result, dict)
-            and bool(result.result.get("artifact_skill"))
+            and bool(result.result.get("artifact_skill") or result.result.get("skill_result"))
         )
 
     @staticmethod
@@ -1024,6 +1057,9 @@ class AgentLoop:
         payload = result.result if isinstance(result.result, dict) else {}
         return {
             "success": payload.get("success", result.success),
+            "skill_result": payload.get("skill_result", True),
+            "skill_family": payload.get("skill_family"),
+            "research_skill": payload.get("research_skill"),
             "artifact_skill": True,
             "skill": payload.get("skill"),
             "files_read": payload.get("files_read", []),
@@ -1277,6 +1313,9 @@ class AgentLoop:
                 if result.tool_name == "read_artifact_skill" and isinstance(persisted_result, dict):
                     persisted_result = {
                         "success": persisted_result.get("success", result.success),
+                        "skill_result": persisted_result.get("skill_result", True),
+                        "skill_family": persisted_result.get("skill_family"),
+                        "research_skill": persisted_result.get("research_skill"),
                         "artifact_skill": True,
                         "skill": persisted_result.get("skill"),
                         "files_read": persisted_result.get("files_read", []),

@@ -1,0 +1,179 @@
+pageType: table_of_contents
+background:
+  type: solid
+  color: "$background"
+elements:
+  - elementId: page-title
+    elementType: text
+    bounds: [60, 50, 400, 50]
+    content:
+      style: "$title"
+      fontSize: 32
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p><span style="color:$accent;">CONTENTS</span> 目录</p>
+  - elementId: title-deco
+    elementType: shape
+    bounds: [60, 108, 80, 3]
+    shapeName: rect
+    fill: {type: solid, color: "$accent"}
+  - elementId: ch1-num
+    elementType: text
+    bounds: [60, 160, 120, 60]
+    content:
+      style: "$big_number"
+      fontSize: 48
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p>01</p>
+  - elementId: ch1-title
+    elementType: text
+    bounds: [180, 165, 300, 30]
+    content:
+      style: "$heading"
+      fontSize: 22
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p>项目概述</p>
+  - elementId: ch1-desc
+    elementType: text
+    bounds: [180, 200, 400, 24]
+    content:
+      style: "$caption"
+      fontSize: 16
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p>产品定位与系统全景</p>
+  - elementId: ch1-line
+    elementType: shape
+    bounds: [60, 260, 540, 0]
+    shapeName: straightConnector1
+    border: {style: solid, width: 1, color: "$divider"}
+  - elementId: ch2-num
+    elementType: text
+    bounds: [60, 300, 120, 60]
+    content:
+      style: "$big_number"
+      fontSize: 48
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p>02</p>
+  - elementId: ch2-title
+    elementType: text
+    bounds: [180, 305, 300, 30]
+    content:
+      style: "$heading"
+      fontSize: 22
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p>Agent 引擎</p>
+  - elementId: ch2-desc
+    elementType: text
+    bounds: [180, 340, 400, 24]
+    content:
+      style: "$caption"
+      fontSize: 16
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p>智能循环、工具生态与上下文管理</p>
+  - elementId: ch2-line
+    elementType: shape
+    bounds: [60, 400, 540, 0]
+    shapeName: straightConnector1
+    border: {style: solid, width: 1, color: "$divider"}
+  - elementId: ch3-num
+    elementType: text
+    bounds: [60, 440, 120, 60]
+    content:
+      style: "$big_number"
+      fontSize: 48
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p>03</p>
+  - elementId: ch3-title
+    elementType: text
+    bounds: [180, 445, 300, 30]
+    content:
+      style: "$heading"
+      fontSize: 22
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p>前端架构</p>
+  - elementId: ch3-desc
+    elementType: text
+    bounds: [180, 480, 400, 24]
+    content:
+      style: "$caption"
+      fontSize: 16
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p>React 19 + 流式渲染 + 国际化</p>
+  - elementId: ch3-line
+    elementType: shape
+    bounds: [60, 540, 540, 0]
+    shapeName: straightConnector1
+    border: {style: solid, width: 1, color: "$divider"}
+  - elementId: ch4-num
+    elementType: text
+    bounds: [60, 580, 120, 60]
+    content:
+      style: "$big_number"
+      fontSize: 48
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p>04</p>
+  - elementId: ch4-title
+    elementType: text
+    bounds: [180, 585, 300, 30]
+    content:
+      style: "$heading"
+      fontSize: 22
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p>项目成果</p>
+  - elementId: ch4-desc
+    elementType: text
+    bounds: [180, 620, 400, 24]
+    content:
+      style: "$caption"
+      fontSize: 16
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p>数据统计与里程碑</p>
+  - elementId: right-visual-bg
+    elementType: shape
+    bounds: [700, 120, 520, 520]
+    shapeName: rect
+    fill: {type: solid, color: "$card"}
+    opacity: 0.5
+  - elementId: right-icon
+    elementType: icon
+    bounds: [920, 300, 80, 80]
+    iconName: "fas:robot"
+    fill: {type: solid, color: "$primary"}
+    opacity: 0.3
+  - elementId: right-text
+    elementType: text
+    bounds: [740, 420, 440, 60]
+    content:
+      fontSize: 18
+      color: "$secondary"
+      fontFamily: "Liter, MiSans"
+      align: [center, middle]
+      wrap: false
+      text: |
+        <p>VONISH AGENT</p>
+        <p>工作台系统</p>

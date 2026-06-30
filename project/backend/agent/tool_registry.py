@@ -408,9 +408,8 @@ def register_default_tools() -> None:
         ToolDefinition(
             name="list_artifact_skills",
             description=(
-                "List the bundled artifact-production skills available to the agent. "
-                "Use before creating polished DOCX, XLSX, PDF, or PPTX deliverables "
-                "to see which skill files can be loaded."
+                "List bundled production skills available to the agent, including artifact "
+                "skills (DOCX/XLSX/PDF/PPTX) and research workflow skills."
             ),
             parameters={
                 "type": "object",
@@ -425,33 +424,28 @@ def register_default_tools() -> None:
         ToolDefinition(
             name="read_artifact_skill",
             description=(
-                "Read bundled artifact-production skill instructions for polished deliverables. "
-                "Call this before producing DOCX, XLSX, PDF, or PPTX files. The model receives "
-                "the full skill content, while the frontend displays only a compact read summary."
+                "Read bundled production skill instructions. Supports artifact skills "
+                "(docx/xlsx/pdf/pptx) and research skills (deep-research-swarm, report-writing, "
+                "research-advisor). The model receives the full skill content, while the "
+                "frontend displays only a compact read summary."
             ),
             parameters={
                 "type": "object",
                 "properties": {
                     "skill": {
                         "type": "string",
-                        "enum": ["docx", "xlsx", "pdf", "pptx"],
-                        "description": "Artifact skill to read.",
+                        "enum": ["docx", "xlsx", "pdf", "pptx", "deep-research-swarm", "report-writing", "research-advisor"],
+                        "description": "Production or research skill to read.",
                     },
                     "files": {
                         "type": "array",
                         "items": {
                             "type": "string",
-                            "enum": [
-                                "SKILL.md",
-                                "procedure.yaml",
-                                "validators.yaml",
-                                "recovery.yaml",
-                                "design_tokens.yaml",
-                            ],
                         },
                         "description": (
-                            "Optional specific skill files to load. Defaults to entry, "
-                            "procedure, validators, and design tokens."
+                            "Optional specific skill files to load. Artifact examples: SKILL.md, "
+                            "procedure.yaml, validators.yaml, design_tokens.yaml. Research examples: "
+                            "SKILL.md, outline.md, content.md, citation.md, styles/technical.md."
                         ),
                     },
                     "include_shared": {
@@ -781,6 +775,42 @@ def register_default_tools() -> None:
         )
     )
 
+    # research — high-level research workflow over the existing search/fetch pipeline
+    registry.register(
+        ToolDefinition(
+            name="research",
+            description=(
+                "Run a high-level research workflow over the existing Research Core search/fetch/evidence "
+                "pipeline. This tool gathers and structures evidence; it does not write final report files. "
+                "For DOCX/PDF/PPTX/XLSX deliverables, use the relevant artifact/report tools after research. "
+                "Browser automation is optional auxiliary evidence collection, not a mandatory research phase."
+            ),
+            parameters={
+                "type": "object",
+                "properties": {
+                    "query": {"type": "string", "description": "Research question or investigation goal."},
+                    "mode": {
+                        "type": "string",
+                        "enum": ["auto", "quick", "deep", "scholar", "dev", "live", "media", "report"],
+                        "description": "Workflow mode. auto chooses a sensible mode; report means gather evidence for a later written report.",
+                        "default": "auto",
+                    },
+                    "max_results": {"type": "integer", "default": 15},
+                    "max_pages": {"type": "integer", "default": 8},
+                    "build_evidence": {"type": "boolean", "default": True},
+                    "skill": {
+                        "type": "string",
+                        "enum": ["none", "deep-research-swarm", "report-writing", "research-advisor"],
+                        "description": "Optional bundled research skill already loaded or intended for this workflow.",
+                        "default": "none",
+                    },
+                },
+                "required": ["query"],
+            },
+            category="research",
+        )
+    )
+
     # deep_research — full pipeline: search → crawl → dedupe → evidence pack
     registry.register(
         ToolDefinition(
@@ -805,6 +835,59 @@ def register_default_tools() -> None:
                     "build_evidence": {"type": "boolean", "default": True},
                 },
                 "required": ["query"],
+            },
+            category="web_ops",
+        )
+    )
+
+    # web_scrape — Scrapling-backed fetch + CSS/XPath extract + reader view
+    registry.register(
+        ToolDefinition(
+            name="web_scrape",
+            description=(
+                "Fetch a web page with Scrapling and return structured content. Three modes: "
+                "'reader' (default) returns a clean reader view — title, byline, main text, ordered "
+                "blocks, de-duplicated images and links, ads/nav stripped, plus ready-to-render markdown "
+                "— ideal for an in-app reading experience and AI re-layout; 'extract' returns the text "
+                "matched by your CSS selectors; 'raw' returns cleaned full-page text. Tiers escalate only "
+                "as needed (each slower): fast HTTP (default, no browser) -> render=true (JS/SPA pages) -> "
+                "stealth=true (anti-bot / Cloudflare). Prefer web_scrape over web_fetch when you need "
+                "CSS-selector extraction, a reader view with images/links, or to get past anti-bot blocks."
+            ),
+            parameters={
+                "type": "object",
+                "properties": {
+                    "url": {"type": "string", "description": "Page URL to scrape."},
+                    "mode": {
+                        "type": "string",
+                        "enum": ["reader", "extract", "raw"],
+                        "description": "reader = clean reading view (default); extract = run selectors; raw = full text.",
+                        "default": "reader",
+                    },
+                    "selectors": {
+                        "type": "object",
+                        "description": (
+                            "For mode=extract: a map of {name: css_selector}, e.g. "
+                            "{\"price\": \".price::text\", \"links\": \"a::attr(href)\"}. Supports ::text and ::attr()."
+                        ),
+                    },
+                    "render": {
+                        "type": "boolean",
+                        "description": "Render JavaScript via a real browser (SPA / JS-loaded pages). Slower; needs browsers provisioned.",
+                        "default": False,
+                    },
+                    "stealth": {
+                        "type": "boolean",
+                        "description": "Use the stealth browser to bypass anti-bot / Cloudflare. Slowest; needs browsers provisioned.",
+                        "default": False,
+                    },
+                    "max_chars": {
+                        "type": "integer",
+                        "description": "Max characters of extracted text to return.",
+                        "default": 20000,
+                    },
+                },
+                "required": ["url"],
             },
             category="web_ops",
         )
@@ -838,14 +921,18 @@ def register_default_tools() -> None:
             name="browser_open",
             description=(
                 "Open a URL in the local snapshot-driven browser runtime and create a browser session. "
-                "Use this for interactive pages, forms, UI inspection, or actions that need a rendered browser."
+                "Use this for interactive pages, forms, UI inspection, or actions that need a rendered browser. "
+                "The browser is always headless and mirrored to the user's Workbench panel."
             ),
             parameters={
                 "type": "object",
                 "properties": {
                     "url": {"type": "string", "description": "URL to open."},
                     "session_id": {"type": "string", "description": "Optional stable session id."},
-                    "headless": {"type": "boolean", "description": "Override runtime headless mode."},
+                    "headless": {
+                        "type": "boolean",
+                        "description": "Deprecated compatibility field; ignored because the runtime is always headless.",
+                    },
                     "viewport_width": {"type": "integer", "default": 1280},
                     "viewport_height": {"type": "integer", "default": 720},
                     "locale": {"type": "string", "description": "Browser locale, e.g. zh-CN."},
@@ -1009,10 +1096,11 @@ def register_default_tools() -> None:
         ToolDefinition(
             name="file_read",
             description=(
-                "Read a file from workspace with encoding support. "
-                "For text files (default utf-8), returns the text content. "
-                "For binary files or when encoding='base64', returns base64-encoded data. "
-                "Supports line offset and limit for pagination."
+                "Read a workspace file. Text files return content (auto-decoded "
+                "utf-8/utf-8-sig/gbk/gb18030, paginated with line numbers). "
+                "pdf/docx/xlsx/pptx are unpacked into structured JSON (text, tables, slides, "
+                "cell rows) with embedded images exported and referenced by asset_ref. "
+                "For raw binary use encoding='base64'. Supports line offset/limit pagination."
             ),
             parameters={
                 "type": "object",
@@ -1598,6 +1686,103 @@ def register_default_tools() -> None:
                 "required": ["title", "plan"],
             },
             category="system",
+            requires_confirmation=False,
+        )
+    )
+
+    # ── Visual Asset Engine (图片供应链) ─────────────────────────────────
+    registry.register(
+        ToolDefinition(
+            name="visual_asset_search",
+            description=(
+                "Search image providers for candidate pictures and return ONLY thumbnails + "
+                "metadata (title, source, license, dimensions) — never the original image bytes. "
+                "Local-first: works offline via a bundled seed library with zero API key. Each "
+                "candidate is pre-tagged with a license_status (cleared / candidate_only / blocked). "
+                "Pick an asset_id, then call visual_asset_fetch to actually download it."
+            ),
+            parameters={
+                "type": "object",
+                "properties": {
+                    "query": {"type": "string", "description": "Keywords describing the image you need."},
+                    "limit": {"type": "integer", "description": "Max candidates to return.", "default": 8},
+                    "provider": {
+                        "type": "string",
+                        "description": "Optional provider key to restrict to (e.g. 'local', 'pexels').",
+                    },
+                },
+                "required": ["query"],
+            },
+            category="visual_asset",
+            requires_confirmation=False,
+        )
+    )
+
+    registry.register(
+        ToolDefinition(
+            name="visual_asset_fetch",
+            description=(
+                "Download a chosen search candidate's full image bytes into the workspace "
+                "content-addressed asset store (outputs/visual_assets/, hashed + deduped). This is "
+                "the FIRST step that actually downloads bytes. Runs a final license check: "
+                "license-cleared assets are deliverable; unclear ones are stored but flagged "
+                "candidate_only; blocked licenses are refused. Use the asset_id from visual_asset_search."
+            ),
+            parameters={
+                "type": "object",
+                "properties": {
+                    "asset_id": {"type": "string", "description": "asset_id from visual_asset_search results."},
+                    "query": {
+                        "type": "string",
+                        "description": "The same query used in search (helps re-locate the candidate).",
+                    },
+                    "provider": {"type": "string", "description": "Optional provider key hint."},
+                },
+                "required": ["asset_id"],
+            },
+            category="visual_asset",
+            requires_confirmation=False,
+        )
+    )
+
+    registry.register(
+        ToolDefinition(
+            name="visual_asset_prepare",
+            description=(
+                "Process a previously fetched asset with Pillow: resize/crop to a target size, and "
+                "optionally darken it (e.g. for readable overlay text). Writes a new content-addressed "
+                "file alongside the source (original untouched). Use after visual_asset_fetch to fit an "
+                "image into a layout."
+            ),
+            parameters={
+                "type": "object",
+                "properties": {
+                    "path": {
+                        "type": "string",
+                        "description": "Workspace-relative path of a fetched asset (from visual_asset_fetch).",
+                    },
+                    "width": {"type": "integer", "description": "Target width in px (aspect kept if height omitted)."},
+                    "height": {"type": "integer", "description": "Target height in px (aspect kept if width omitted)."},
+                    "fit": {
+                        "type": "string",
+                        "enum": ["cover", "contain", "stretch"],
+                        "description": "cover = fill + center-crop; contain = fit inside; stretch = exact.",
+                        "default": "cover",
+                    },
+                    "darken": {
+                        "type": "number",
+                        "description": "Black overlay strength 0.0-1.0 (e.g. 0.35 for overlay text).",
+                        "default": 0.0,
+                    },
+                    "output_format": {
+                        "type": "string",
+                        "enum": ["jpeg", "png", "webp"],
+                        "description": "Output format; defaults to the source format.",
+                    },
+                },
+                "required": ["path"],
+            },
+            category="visual_asset",
             requires_confirmation=False,
         )
     )

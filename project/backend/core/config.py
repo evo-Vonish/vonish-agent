@@ -154,6 +154,43 @@ class Settings(BaseSettings):
         alias="BROWSER_EXECUTABLE_PATH",
     )
 
+    # Scrapling web scraping (web_scrape tool + in-app reader view).
+    # HTTP tier (curl_cffi) needs no browser; render/stealth tiers need browsers
+    # provisioned via `scrapling install`. scrapling_render_backend selects how a
+    # JS page renders when render=True: "browser_runtime" reuses VonishAgent's own
+    # browser runtime (no 2nd Chromium) and falls back to Scrapling's DynamicFetcher;
+    # "scrapling" uses DynamicFetcher directly.
+    scrapling_enabled: bool = Field(default=True, alias="SCRAPLING_ENABLED")
+    scrapling_solve_cloudflare: bool = Field(default=False, alias="SCRAPLING_SOLVE_CLOUDFLARE")
+    scrapling_render_backend: str = Field(default="browser_runtime", alias="SCRAPLING_RENDER_BACKEND")
+    scrapling_timeout: int = Field(default=45, alias="SCRAPLING_TIMEOUT")
+
+    # Visual Asset Engine (图片供应链) — external provider API keys.
+    # Empty by default: the engine is local-first and runs with zero keys via
+    # LocalAssetProvider. Each external provider only activates when its key
+    # is set (see visual_asset/providers.available_providers).
+    visual_asset_pexels_key: str = Field(default="", alias="VISUAL_ASSET_PEXELS_KEY")
+    visual_asset_pixabay_key: str = Field(default="", alias="VISUAL_ASSET_PIXABAY_KEY")
+    visual_asset_openverse_key: str = Field(default="", alias="VISUAL_ASSET_OPENVERSE_KEY")
+
+    # Multimodal image ingestion (云端多模态图片接入).
+    # Controls the lifecycle of full image content-blocks in the model context.
+    # Defaults are conservative: a photo stays "live" (sent as a real image to
+    # the model) for only the most recent IMAGE_CONTEXT_ROUNDS assistant turns,
+    # and never more than IMAGE_CONTEXT_MAX_LIVE images at once. Older / excess
+    # images degrade to a text caption + content reference so they never blow up
+    # the token budget. These only affect vision-capable models; for non-vision
+    # models images always degrade to text regardless of these values.
+    image_context_rounds: int = Field(default=2, alias="IMAGE_CONTEXT_ROUNDS")
+    image_context_max_live: int = Field(default=3, alias="IMAGE_CONTEXT_MAX_LIVE")
+    # Single-image protection: images whose longest edge exceeds this are
+    # downscaled (preserving aspect ratio) before base64 encoding, to avoid
+    # exploding the token count of a single request.
+    image_max_edge_px: int = Field(default=1568, alias="IMAGE_MAX_EDGE_PX")
+    # Hard cap on encoded image bytes that may be sent for a single image. If an
+    # image is still larger than this after downscaling, it degrades to text.
+    image_max_bytes: int = Field(default=5_000_000, alias="IMAGE_MAX_BYTES")
+
     @property
     def async_database_url(self) -> str:
         """Ensure async driver is used."""

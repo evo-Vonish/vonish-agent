@@ -9,6 +9,7 @@ view unless it explicitly requests a temporary expansion.
 from __future__ import annotations
 
 import json
+import os
 import re
 from collections import defaultdict
 from typing import Any
@@ -17,6 +18,211 @@ MAX_CONTEXT_TOKENS = 256_000
 THINKING_RETENTION_TURNS = 8
 TOOL_RESULT_MAX_CHARS = 48_000
 TOOL_RESULT_EXPANSION_BUILDS = 3
+
+# ---------------------------------------------------------------------------
+# Multimodal image content-blocks (云端多模态图片接入)
+# ---------------------------------------------------------------------------
+#
+# Internal image marker. A message / tool result may carry image references by
+# embedding blocks of this shape inside a *list* content value:
+#
+#     {"type": "image", "path": "<abs/rel path>", "caption": "...", "mime": "..."}
+#
+# This is a provider-agnostic, internal representation. It is converted into the
+# concrete OpenAI-compatible multimodal format (image_url / text blocks) only at
+# the model-adapter boundary (model_adapter._process_content_for_vision), and
+# only when the target model is vision-capable. For non-vision models it is
+# replaced with a plain text placeholder.
+#
+# Keeping it as a dict block (not raw bytes) means the immutable conversation
+# history, token estimation, and persistence layers keep working on cheap text;
+# only the final request body materializes the bytes.
+
+IMAGE_BLOCK_TYPE = "image"
+
+# File extensions treated as inlineable images by the read_file wiring helper.
+IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp"}
+
+# Mapping from extension to mime type used when sniffing fails.
+_EXT_TO_MIME = {
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".webp": "image/webp",
+    ".gif": "image/gif",
+    ".bmp": "image/bmp",
+}
+
+
+def is_image_block(block: Any) -> bool:
+    """Return True if a content block is an internal image marker."""
+    return (
+        isinstance(block, dict)
+        and block.get("type") == IMAGE_BLOCK_TYPE
+        and bool(block.get("path"))
+    )
+
+
+def build_image_content_block(
+    path: str,
+    *,
+    caption: str = "",
+    mime: str = "",
+) -> dict[str, Any]:
+    """Wrap a single image path into an internal image content-block.
+
+    This is the entry-point helper the tool layer (e.g. read_file when it reads
+    a .png/.jpg/.webp) should call to attach an image to a tool result. The
+    returned dict is the internal marker described above; it is NOT yet provider
+    multimodal format and never contains raw/base64 bytes — those are only
+    produced at the adapter boundary when the model is vision-capable.
+
+    Args:
+        path: Filesystem path (absolute preferred) to the image.
+        caption: Optional human/model-facing description; falls back to the
+            file name. Always preserved so non-vision models and out-of-window
+            images still have a text reference.
+        mime: Optional explicit mime type; guessed from extension otherwise.
+
+    Returns:
+        {"type": "image", "path": ..., "caption": ..., "mime": ...}
+    """
+    filename = os.path.basename(str(path)) or "image"
+    if not mime:
+        ext = os.path.splitext(filename)[1].lower()
+        mime = _EXT_TO_MIME.get(ext, "")
+    return {
+        "type": IMAGE_BLOCK_TYPE,
+        "path": str(path),
+        "caption": str(caption or filename),
+        "mime": mime,
+        "filename": filename,
+    }
+
+
+def image_block_to_text(block: dict[str, Any], *, supported: bool = True) -> str:
+    """Render an image block as a plain-text placeholder / content reference.
+
+    Used both for the non-vision degrade path and for out-of-lifecycle-window
+    images on vision models. Keeps the caption + a content_ref to the path so
+    the model still knows an image exists and can recall / re-read it.
+
+    Args:
+        block: An internal image marker dict.
+        supported: When False, signals the current model cannot see images.
+    """
+    filename = block.get("filename") or os.path.basename(str(block.get("path", ""))) or "image"
+    caption = str(block.get("caption") or filename)
+    if supported:
+        return f"[图片: {filename}; caption: {caption}; content_ref: {block.get('path', '')}]"
+    return f"[图片: {filename}，当前模型不支持视觉; caption: {caption}; content_ref: {block.get('path', '')}]"
+
+
+def content_has_image_block(content: Any) -> bool:
+    """Return True if a message/tool content carries any image marker."""
+    if isinstance(content, list):
+        return any(is_image_block(block) for block in content)
+    return False
+
+
+def apply_image_lifecycle(
+    messages: list[dict[str, Any]],
+    *,
+    rounds: int,
+    max_live: int,
+) -> list[dict[str, Any]]:
+    """Enforce the image lifecycle window over a message list.
+
+    Owner requirement: "一张照片在上下文附带几轮" — a photo should travel as a
+    real (vision) image only for the most recent ``rounds`` assistant turns,
+    and never more than ``max_live`` live images at once. Older or excess image
+    blocks are degraded in-place to a caption + content_ref text block so they
+    keep their reference without re-sending bytes.
+
+    The function NEVER mutates the input dicts: it returns new message dicts
+    (and new content lists) only for messages that actually changed, otherwise
+    it reuses the original object. Messages without image blocks are returned
+    untouched (identity preserved), so the pure-text path is unaffected.
+
+    "Round" boundary = each assistant message (model turn). An image is "live"
+    if it belongs to one of the most recent ``rounds`` rounds: i.e. at most
+    ``rounds`` assistant turns sit at-or-after it (``assistant_after[i] <=
+    rounds``). For an image carried by a user/tool message in round r, its own
+    round's assistant reply counts, so ``rounds=2`` keeps the two most recent
+    user-image rounds live. Among live images, only the ``max_live`` most
+    recent (closest to the end) stay as real images; earlier live images also
+    degrade. This is deterministic and unit-testable.
+
+    Args:
+        messages: Model-facing message dicts (role/content/...).
+        rounds: Number of most-recent assistant turns whose images stay live.
+        max_live: Maximum simultaneously-live image blocks.
+
+    Returns:
+        A new list of messages with image lifecycle applied.
+    """
+    if rounds < 0:
+        rounds = 0
+    if max_live < 0:
+        max_live = 0
+
+    n = len(messages)
+    # assistant_turns_after[i] = number of assistant messages strictly after i.
+    assistant_after = [0] * n
+    running = 0
+    for i in range(n - 1, -1, -1):
+        assistant_after[i] = running
+        if isinstance(messages[i], dict) and messages[i].get("role") == "assistant":
+            running += 1
+
+    # First pass (end -> start): decide which image blocks remain live,
+    # honoring both the round window and the global max_live cap.
+    live_decisions: dict[tuple[int, int], bool] = {}
+    live_count = 0
+    for i in range(n - 1, -1, -1):
+        msg = messages[i]
+        if not isinstance(msg, dict):
+            continue
+        content = msg.get("content")
+        if not content_has_image_block(content):
+            continue
+        # rounds == 0 disables the live window entirely (everything degrades).
+        within_round = rounds > 0 and assistant_after[i] <= rounds
+        for j, block in enumerate(content):
+            if not is_image_block(block):
+                continue
+            keep = within_round and live_count < max_live
+            live_decisions[(i, j)] = keep
+            if keep:
+                live_count += 1
+
+    # Second pass (start -> end): rebuild only changed messages. A message
+    # changes only if at least one of its image blocks must degrade to text.
+    out: list[dict[str, Any]] = []
+    for i, msg in enumerate(messages):
+        if not isinstance(msg, dict) or not content_has_image_block(msg.get("content")):
+            out.append(msg)
+            continue
+        content = msg["content"]
+        needs_change = any(
+            is_image_block(block) and not live_decisions.get((i, j), False)
+            for j, block in enumerate(content)
+        )
+        if not needs_change:
+            out.append(msg)
+            continue
+        new_content: list[Any] = []
+        for j, block in enumerate(content):
+            if is_image_block(block) and not live_decisions.get((i, j), False):
+                new_content.append(
+                    {"type": "text", "text": image_block_to_text(block, supported=True)}
+                )
+            else:
+                new_content.append(block)
+        new_msg = dict(msg)
+        new_msg["content"] = new_content
+        out.append(new_msg)
+    return out
 
 # conversation_id -> tool result id -> remaining context builds
 _expansion_windows: dict[str, dict[str, int]] = defaultdict(dict)

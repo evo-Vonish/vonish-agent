@@ -1,10 +1,11 @@
-import { Activity, Circle, FileCode, FileText, FileType2, Image as ImageIcon, Settings, X } from 'lucide-react';
+import { Circle, FileCode, FileText, FileType2, FolderTree, Globe2, Image as ImageIcon, Settings, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { isTabDirty, useWorkbenchStore, type WorkbenchTab } from '@/stores/workbenchStore';
 
 function tabIcon(tab: WorkbenchTab) {
-  if (tab.type === 'state') return Activity;
+  if (tab.type === 'workspace') return FolderTree;
   if (tab.type === 'settings') return Settings;
+  if (tab.type === 'browser') return Globe2;
   switch (tab.kind) {
     case 'image': return ImageIcon;
     case 'pdf':
@@ -25,7 +26,7 @@ export function WorkbenchTabs({ onRequestClose }: { onRequestClose: (tab: Workbe
         const Icon = tabIcon(tab);
         const active = tab.id === activeTabId;
         const dirty = isTabDirty(tab);
-        const closable = tab.type !== 'state';
+        const closable = tab.type !== 'workspace';
         return (
           <div
             key={tab.id}

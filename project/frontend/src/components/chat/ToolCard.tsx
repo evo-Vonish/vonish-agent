@@ -44,6 +44,7 @@ import { useExecutionDisclosure } from './useExecutionDisclosure';
 import { useInlinePromptStore } from '@/stores/inlinePromptStore';
 import { useReferenceStore, type NewReference } from '@/stores/referenceStore';
 import { elementPopoverPosition } from '@/lib/selectionRef';
+import { DiffViewer } from './CodeBlock';
 
 interface ToolCardProps {
   tool: ToolCall;
@@ -63,6 +64,7 @@ const toolIconMap: Record<string, ElementType> = {
   search_web: Search,
   web_fetch: FileText,
   fetch_url: FileText,
+  research: Search,
   deep_research: Search,
   github_search: GitBranch,
   image_search: Search,
@@ -142,6 +144,7 @@ function titleForTool(name: string) {
     search_web: 'Web Search',
     web_fetch: 'Web Fetch',
     fetch_url: 'Web Fetch',
+    research: 'Research',
     deep_research: 'Deep Research',
     read_file: 'Read File',
     file_read: 'Read File',
@@ -155,7 +158,7 @@ function titleForTool(name: string) {
     snapshot: 'Snapshot',
     set_todo_list: 'Task List',
     list_artifact_skills: 'Artifact Skills',
-    read_artifact_skill: 'Read Artifact Skill',
+    read_artifact_skill: 'Read Skill',
     git_status: 'Git Status',
     git_diff: 'Git Diff',
     git_history: 'Git History',
@@ -196,6 +199,7 @@ function extractSearchResults(result: unknown) {
     data?.items,
     data?.hits,
     data?.data,
+    data?.sources,
   ].find(Array.isArray) as Array<Record<string, unknown>> | undefined;
   return (candidates ?? [])
     .filter((item) => item && typeof item === 'object')
@@ -277,14 +281,14 @@ function GitResultView({ tool }: { tool: ToolCall }) {
           <span className="text-error">-{String(data.deletions ?? 0)}</span>
         </div>
         {files.slice(0, 5).map((file) => (
-          <details key={String(file.path)} className="rounded-md bg-white/[0.035]" open={files.length === 1}>
+          <details key={String(file.path)} className="overflow-hidden rounded-md bg-white/[0.035]" open={files.length === 1}>
             <summary className="cursor-pointer px-3 py-2 text-[#e8e6e3]">
               {String(file.path)} <span className="text-success">+{String(file.additions ?? 0)}</span>{' '}
               <span className="text-error">-{String(file.deletions ?? 0)}</span>
             </summary>
-            <pre className="max-h-56 overflow-auto border-t border-white/[0.055] px-3 py-2 font-mono text-[11px] text-[#9a9590]">
-              {String(file.patch ?? '')}
-            </pre>
+            <div className="border-t border-white/[0.055] p-2">
+              <DiffViewer code={String(file.patch ?? '')} />
+            </div>
           </details>
         ))}
       </div>
@@ -293,17 +297,19 @@ function GitResultView({ tool }: { tool: ToolCall }) {
   return null;
 }
 
-function ArtifactSkillResultView({ result }: { result: unknown }) {
+function SkillResultView({ result }: { result: unknown }) {
   const data = resultObject(result);
-  if (!data?.artifact_skill) return null;
+  if (!data?.artifact_skill && !data?.skill_result) return null;
   const files = Array.isArray(data.files_read) ? data.files_read as Array<Record<string, unknown>> : [];
   const missing = Array.isArray(data.missing_files) ? data.missing_files.map(String) : [];
   const display = resultObject(data.display);
+  const family = String(data.skill_family ?? display?.family ?? 'artifact');
+  const accent = family === 'research' ? '#8ff6d2' : '#c66a38';
   return (
     <div className="space-y-3 rounded-md bg-white/[0.035] px-3 py-3 text-xs">
       <div>
         <div className="text-[13px] font-semibold text-[#e8e6e3]">
-          {String(display?.title ?? `Read ${String(data.skill ?? 'artifact').toUpperCase()} skill`)}
+          {String(display?.title ?? `Read ${String(data.skill ?? family).toUpperCase()} skill`)}
         </div>
         <div className="mt-1 leading-5 text-[#9a9590]">
           {String(display?.summary ?? `Loaded ${files.length} skill files.`)}
@@ -312,7 +318,7 @@ function ArtifactSkillResultView({ result }: { result: unknown }) {
       <div className="grid gap-1.5 sm:grid-cols-2">
         {files.map((file) => (
           <div key={String(file.path ?? file.name)} className="flex min-w-0 items-center gap-2 rounded border border-white/[0.06] bg-black/10 px-2 py-1.5">
-            <ScrollText className="h-3.5 w-3.5 shrink-0 text-[#c66a38]" />
+            <ScrollText className="h-3.5 w-3.5 shrink-0" style={{ color: accent }} />
             <span className="min-w-0 flex-1 truncate text-[#d8d4cf]">{String(file.name ?? 'skill file')}</span>
             <span className="shrink-0 font-mono-code text-[10.5px] text-[#5c5855]">{String(file.chars ?? 0)} chars</span>
           </div>
@@ -332,9 +338,11 @@ function ArtifactSkillResultView({ result }: { result: unknown }) {
 
 function DefaultResultView({ tool }: { tool: ToolCall }) {
   if (tool.name === 'read_artifact_skill') {
-    return <ArtifactSkillResultView result={tool.result} />;
+    return <SkillResultView result={tool.result} />;
   }
-  const searchView = (tool.name.includes('search') || tool.name === 'web_fetch') ? <SearchResultView result={tool.result} /> : null;
+  const searchView = (tool.name.includes('search') || tool.name === 'web_fetch' || tool.name === 'research' || tool.name === 'deep_research')
+    ? <SearchResultView result={tool.result} />
+    : null;
   const gitView = <GitResultView tool={tool} />;
   if (searchView || gitView) {
     return (
@@ -348,9 +356,12 @@ function DefaultResultView({ tool }: { tool: ToolCall }) {
 }
 
 function hasStructuredResult(tool: ToolCall) {
-  if (tool.name === 'read_artifact_skill' && resultObject(tool.result)?.artifact_skill) return true;
+  if (tool.name === 'read_artifact_skill') {
+    const result = resultObject(tool.result);
+    if (result?.artifact_skill || result?.skill_result) return true;
+  }
   if (tool.name.startsWith('git_') && resultObject(tool.result)) return true;
-  if ((tool.name.includes('search') || tool.name === 'web_fetch') && extractSearchResults(tool.result).length > 0) return true;
+  if ((tool.name.includes('search') || tool.name === 'web_fetch' || tool.name === 'research' || tool.name === 'deep_research') && extractSearchResults(tool.result).length > 0) return true;
   return false;
 }
 

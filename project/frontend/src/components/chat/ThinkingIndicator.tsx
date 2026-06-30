@@ -1,75 +1,98 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Loader2 } from 'lucide-react';
 import type { Message } from '@/types';
-import { useChatStore } from '@/stores/chatStore';
-import { deriveThinkingLabel } from '@/lib/thinkingPhrase';
 
 /**
- * Split streamed reasoning into "sentences" at CJK/ASCII punctuation. Each comma or
- * period ends a sentence (per the product spec). The trailing not-yet-terminated
- * fragment is excluded so we only ever type finished thoughts.
+ * Split streamed reasoning at CJK/ASCII punctuation. A comma or period closes
+ * one display unit. While there is not yet any completed unit, show the first
+ * fragment so the user gets immediate feedback; after that, wait for punctuation
+ * before moving to the next unit.
  */
-function splitSentences(text: string): string[] {
-  if (!text) return [];
-  const parts = text.split(/(?<=[，。,.！？!?；;\n])/);
-  return parts.map((s) => s.trim()).filter((s) => s.length > 1);
-}
-
-function formatElapsed(ms: number): string {
-  if (!Number.isFinite(ms) || ms < 1000) return '';
-  if (ms < 60_000) return `${Math.floor(ms / 1000)}s`;
-  const m = Math.floor(ms / 60_000);
-  const s = Math.floor((ms % 60_000) / 1000);
-  return `${m}m${s}s`;
+function splitThinkingUnits(text: string): string[] {
+  const normalized = text.replace(/\s+/g, ' ').trim();
+  if (!normalized) return [];
+  const completed = normalized
+    .match(/[^，。,.！？!?；;\n]+[，。,.！？!?；;\n]/g)
+    ?.map((item) => item.trim())
+    .filter((item) => item.length > 1) ?? [];
+  if (completed.length > 0) return completed;
+  return normalized.length > 1 ? [normalized] : [];
 }
 
 /**
- * Typewriter cycle: type the newest completed thinking sentence character-by-character,
- * hold briefly, then RAPIDLY backspace-delete every character, then fade in the next
- * sentence. `round` bumps each new sentence so the view can replay an entrance animation.
+ * Type each unit once and then pause. There is intentionally no erase/replay
+ * phase: if no new punctuation-closed unit arrives, the current line stays still.
  */
-function useThinkingTypewriter(sentences: string[]): { text: string; round: number } {
+function useThinkingTypewriter(units: string[]): { text: string; round: number } {
   const [state, setState] = useState({ text: '', round: 0 });
-  const sentencesRef = useRef(sentences);
-  sentencesRef.current = sentences;
+  const unitsRef = useRef(units);
+  const currentIndexRef = useRef(-1);
+  const targetRef = useRef('');
+  const charIndexRef = useRef(0);
+  const roundRef = useRef(0);
+
+  unitsRef.current = units;
 
   useEffect(() => {
-    const st = { phase: 'type' as 'type' | 'hold' | 'erase', n: 0, target: '', round: 0 };
     let timer = 0;
+
+    const beginUnit = (index: number) => {
+      const target = unitsRef.current[index] ?? '';
+      currentIndexRef.current = index;
+      targetRef.current = target;
+      charIndexRef.current = 0;
+      roundRef.current += 1;
+      setState({ text: '', round: roundRef.current });
+    };
+
     const tick = () => {
-      const all = sentencesRef.current;
-      const latest = all.length ? all[all.length - 1] : '';
-      let delay = 28;
-      if (st.phase === 'type') {
-        if (!st.target && latest) {
-          st.target = latest;
-          st.round += 1; // new round → entrance animation
+      const all = unitsRef.current;
+      if (all.length === 0) {
+        if (targetRef.current) {
+          currentIndexRef.current = -1;
+          targetRef.current = '';
+          charIndexRef.current = 0;
+          setState((prev) => (prev.text ? { text: '', round: prev.round } : prev));
         }
-        if (st.target && st.n < st.target.length) {
-          st.n += 1;
-          setState({ text: st.target.slice(0, st.n), round: st.round });
-          delay = 30; // typing cadence
+        timer = window.setTimeout(tick, 120);
+        return;
+      }
+
+      if (currentIndexRef.current < 0 || currentIndexRef.current >= all.length) {
+        beginUnit(0);
+        timer = window.setTimeout(tick, 24);
+        return;
+      }
+
+      const currentIndex = currentIndexRef.current;
+      const nextTarget = all[currentIndex] ?? '';
+      if (nextTarget !== targetRef.current) {
+        if (nextTarget.startsWith(targetRef.current)) {
+          targetRef.current = nextTarget;
         } else {
-          st.phase = st.target ? 'hold' : 'erase';
-          delay = st.target ? 560 : 200;
-        }
-      } else if (st.phase === 'hold') {
-        st.phase = 'erase';
-        delay = 14;
-      } else {
-        if (st.n > 0) {
-          st.n -= 1;
-          setState((s) => ({ text: st.target.slice(0, st.n), round: s.round }));
-          delay = 9; // 迅速删除 — fast backspace
-        } else {
-          st.target = latest; // jump to the freshest thought
-          st.phase = 'type';
-          delay = 120;
+          beginUnit(currentIndex);
+          timer = window.setTimeout(tick, 24);
+          return;
         }
       }
-      timer = window.setTimeout(tick, delay);
+
+      const target = targetRef.current;
+      if (target && charIndexRef.current < target.length) {
+        charIndexRef.current += 1;
+        setState({ text: target.slice(0, charIndexRef.current), round: roundRef.current });
+        timer = window.setTimeout(tick, 24);
+        return;
+      }
+
+      if (all.length > currentIndex + 1) {
+        beginUnit(currentIndex + 1);
+        timer = window.setTimeout(tick, 140);
+        return;
+      }
+
+      timer = window.setTimeout(tick, 160);
     };
-    timer = window.setTimeout(tick, 120);
+
+    timer = window.setTimeout(tick, 80);
     return () => window.clearTimeout(timer);
   }, []);
 
@@ -77,40 +100,17 @@ function useThinkingTypewriter(sentences: string[]): { text: string; round: numb
 }
 
 export function ThinkingIndicator({ message }: { message: Message }) {
-  const startedAt = useChatStore((state) => {
-    const id = state.currentConversationId;
-    const runtime = id ? state.conversationRuntimes[id] : undefined;
-    return runtime?.assistantMessageId === message.id ? runtime?.startedAt : undefined;
-  });
+  const units = useMemo(() => splitThinkingUnits(message.thinkingContent ?? ''), [message.thinkingContent]);
+  const { text, round } = useThinkingTypewriter(units);
 
-  // Re-render once a second so the elapsed clock ticks.
-  const [, force] = useState(0);
-  useEffect(() => {
-    const timer = window.setInterval(() => force((v) => v + 1), 1000);
-    return () => window.clearInterval(timer);
-  }, []);
-
-  const sentences = useMemo(() => splitSentences(message.thinkingContent ?? ''), [message.thinkingContent]);
-  const { text, round } = useThinkingTypewriter(sentences);
-  const label = deriveThinkingLabel(message);
-  const elapsed = startedAt ? formatElapsed(Date.now() - startedAt) : '';
+  if (!text) return null;
 
   return (
-    <div className="mt-1.5 select-none" role="status" aria-live="polite">
-      <div className="flex items-center gap-2 text-[13px]">
-        <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[#8a8580]" />
-        <span className="shrink-0 font-medium text-[#9a9590]">{label}</span>
-        {elapsed && <span className="ml-auto shrink-0 text-[11px] tabular-nums text-[#5c5855]">{elapsed}</span>}
-      </div>
-      {text && (
-        <div className="mt-1 flex min-h-[18px] items-center pl-[22px]">
-          {/* key={round} replays the entrance animation each new sentence */}
-          <span key={round} className="thinking-stream-text min-w-0 truncate text-[12.5px] leading-5">
-            {text}
-            <span className="thinking-caret" aria-hidden="true">▍</span>
-          </span>
-        </div>
-      )}
+    <div className="mt-2 select-none" role="status" aria-live="polite">
+      <span key={round} className="thinking-stream-text block max-w-[min(760px,100%)] break-words text-[12.5px] leading-6">
+        {text}
+        <span className="thinking-caret" aria-hidden="true">▍</span>
+      </span>
     </div>
   );
 }

@@ -30,6 +30,9 @@ import {
 
 interface ContextManagerPanelProps {
   className?: string;
+  embedded?: boolean;
+  initialTab?: Tab;
+  lockedTab?: Tab;
 }
 
 type Provider = 'deepseek' | 'kimi';
@@ -100,11 +103,12 @@ function TokenGauge({ used, budget }: { used: number; budget: number }) {
   );
 }
 
-export function ContextManagerPanel({ className }: ContextManagerPanelProps) {
+export function ContextManagerPanel({ className, embedded = false, initialTab = 'api', lockedTab }: ContextManagerPanelProps) {
   const { contextProfile, setContextProfile } = useChatStore();
   const tools = useToolStore((s) => s.tools);
   const { toggleRightPanel } = useUIStore();
-  const [activeTab, setActiveTab] = useState<Tab>('api');
+  const [localTab, setLocalTab] = useState<Tab>(initialTab);
+  const activeTab = lockedTab ?? localTab;
   const [configs, setConfigs] = useState<ApiConfig[]>([]);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -241,50 +245,54 @@ export function ContextManagerPanel({ className }: ContextManagerPanelProps) {
 
 
   return (
-    <div className={cn('h-full flex flex-col', className)}>
-      <div className="flex items-center justify-between px-3 py-2 border-b border-border">
-        <div className="flex items-center gap-2">
-          <Cpu className="w-4 h-4 text-primary" />
-          <span className="text-xs font-semibold">设置</span>
+    <div className={cn('flex h-full min-h-0 flex-col', className)}>
+      {!embedded && (
+        <div className="flex items-center justify-between border-b border-white/[0.08] px-3 py-2">
+          <div className="flex items-center gap-2">
+            <Cpu className="w-4 h-4 text-foreground-muted" />
+            <span className="text-xs font-semibold">连接</span>
+          </div>
+          <button
+            onClick={() => toggleRightPanel()}
+            className="rounded p-1 text-foreground-muted transition-colors hover:bg-white/[0.08] hover:text-foreground"
+            aria-label="关闭"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
         </div>
-        <button
-          onClick={() => toggleRightPanel()}
-          className="p-1 rounded hover:bg-surface-hover text-foreground-muted transition-colors"
-          aria-label="关闭"
-        >
-          <X className="w-3.5 h-3.5" />
-        </button>
-      </div>
+      )}
 
-      <div className="flex border-b border-border px-2">
+      {!lockedTab && (
+      <div className="flex border-b border-white/[0.08] px-2">
         <button
-          onClick={() => setActiveTab('api')}
+          onClick={() => setLocalTab('api')}
           className={cn(
             'flex-1 px-2 py-2 text-xs font-medium border-b-2 transition-colors',
             activeTab === 'api'
-              ? 'border-primary text-foreground'
+              ? 'border-foreground-muted text-foreground'
               : 'border-transparent text-foreground-muted hover:text-foreground',
           )}
         >
           API 配置
         </button>
         <button
-          onClick={() => setActiveTab('tools')}
+          onClick={() => setLocalTab('tools')}
           className={cn(
             'flex-1 px-2 py-2 text-xs font-medium border-b-2 transition-colors',
             activeTab === 'tools'
-              ? 'border-primary text-foreground'
+              ? 'border-foreground-muted text-foreground'
               : 'border-transparent text-foreground-muted hover:text-foreground',
           )}
         >
           工具
         </button>
       </div>
+      )}
 
       {activeTab === 'api' && (
-        <div className="flex-1 overflow-y-auto p-3 space-y-4">
+        <div className="min-h-0 flex-1 overflow-y-auto p-3 space-y-4">
           <div className="space-y-2">
-            <div className="grid grid-cols-2 gap-1 rounded-lg bg-background border border-border p-1">
+            <div className="grid grid-cols-2 gap-1 rounded-md border border-white/[0.08] bg-black/15 p-1">
               {(['deepseek', 'kimi'] as Provider[]).map((provider) => (
                 <button
                   key={provider}
@@ -293,8 +301,8 @@ export function ContextManagerPanel({ className }: ContextManagerPanelProps) {
                   className={cn(
                     'px-2 py-1.5 rounded-md text-xs font-medium transition-colors',
                     form.provider === provider
-                      ? 'bg-primary/15 text-primary'
-                      : 'text-foreground-muted hover:bg-surface-hover hover:text-foreground',
+                      ? 'bg-white/[0.12] text-foreground'
+                      : 'text-foreground-muted hover:bg-white/[0.06] hover:text-foreground',
                     editing && 'cursor-not-allowed opacity-70',
                   )}
                 >
@@ -309,7 +317,7 @@ export function ContextManagerPanel({ className }: ContextManagerPanelProps) {
                 value={form.name}
                 onChange={(event) => setForm({ ...form, name: event.target.value })}
                 placeholder="例如：生产环境"
-                className="w-full rounded-md bg-background border border-border px-2.5 py-1.5 text-xs text-foreground outline-none focus:border-primary/60"
+                className="w-full rounded-md border border-white/[0.09] bg-black/15 px-2.5 py-1.5 text-xs text-foreground outline-none focus:border-white/[0.18]"
               />
             </label>
 
@@ -320,7 +328,7 @@ export function ContextManagerPanel({ className }: ContextManagerPanelProps) {
                 <input
                   value={form.apiBase}
                   onChange={(event) => setForm({ ...form, apiBase: event.target.value })}
-                  className="w-full rounded-md bg-background border border-border pl-7 pr-2.5 py-1.5 text-xs text-foreground outline-none focus:border-primary/60"
+                  className="w-full rounded-md border border-white/[0.09] bg-black/15 pl-7 pr-2.5 py-1.5 text-xs text-foreground outline-none focus:border-white/[0.18]"
                 />
               </div>
             </label>
@@ -334,7 +342,7 @@ export function ContextManagerPanel({ className }: ContextManagerPanelProps) {
                   onChange={(event) => setForm({ ...form, apiKey: event.target.value })}
                   type="password"
                   placeholder={editing ? '留空则保持当前 Key' : 'sk-...'}
-                  className="w-full rounded-md bg-background border border-border pl-7 pr-2.5 py-1.5 text-xs text-foreground outline-none focus:border-primary/60"
+                  className="w-full rounded-md border border-white/[0.09] bg-black/15 pl-7 pr-2.5 py-1.5 text-xs text-foreground outline-none focus:border-white/[0.18]"
                 />
               </div>
             </label>
@@ -359,14 +367,14 @@ export function ContextManagerPanel({ className }: ContextManagerPanelProps) {
               <button
                 onClick={saveConfig}
                 disabled={saving}
-                className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-white hover:bg-primary-hover disabled:opacity-60"
+                className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-md bg-white/[0.12] px-3 py-1.5 text-xs font-medium text-foreground hover:bg-white/[0.18] disabled:opacity-60"
               >
                 <Save className="w-3.5 h-3.5" />
                 {saving ? '保存中' : editing ? '保存修改' : '新增方案'}
               </button>
               <button
                 onClick={() => resetForm(form.provider)}
-                className="inline-flex items-center justify-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-xs text-foreground-muted hover:bg-surface-hover hover:text-foreground"
+                className="inline-flex items-center justify-center gap-1.5 rounded-md border border-white/[0.09] px-3 py-1.5 text-xs text-foreground-muted hover:bg-white/[0.07] hover:text-foreground"
               >
                 <Plus className="w-3.5 h-3.5" />
                 新建
@@ -403,7 +411,7 @@ export function ContextManagerPanel({ className }: ContextManagerPanelProps) {
                                 {config.name}
                               </span>
                               {config.isDefault && (
-                                <span className="rounded bg-primary/15 px-1.5 py-0.5 text-[10px] text-primary">
+                                <span className="rounded bg-white/[0.08] px-1.5 py-0.5 text-[10px] text-foreground-muted">
                                   默认
                                 </span>
                               )}
@@ -419,7 +427,7 @@ export function ContextManagerPanel({ className }: ContextManagerPanelProps) {
                             {!config.isDefault && (
                               <button
                                 onClick={() => markDefault(config)}
-                                className="p-1 rounded hover:bg-surface-hover text-foreground-muted hover:text-primary"
+                                className="p-1 rounded text-foreground-muted hover:bg-white/[0.07] hover:text-foreground"
                                 aria-label="设为默认"
                               >
                                 <Check className="w-3.5 h-3.5" />
@@ -427,7 +435,7 @@ export function ContextManagerPanel({ className }: ContextManagerPanelProps) {
                             )}
                             <button
                               onClick={() => editConfig(config)}
-                              className="p-1 rounded hover:bg-surface-hover text-foreground-muted hover:text-foreground"
+                              className="p-1 rounded text-foreground-muted hover:bg-white/[0.07] hover:text-foreground"
                               aria-label="编辑"
                             >
                               <Pencil className="w-3.5 h-3.5" />
@@ -452,11 +460,11 @@ export function ContextManagerPanel({ className }: ContextManagerPanelProps) {
       )}
 
       {activeTab === 'tools' && (
-        <div className="flex-1 overflow-y-auto p-3 space-y-4">
+        <div className="min-h-0 flex-1 overflow-y-auto p-3 space-y-4">
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 text-xs font-medium text-foreground">
-                <Wrench className="w-3.5 h-3.5 text-primary" />
+                <Wrench className="w-3.5 h-3.5 text-foreground-muted" />
                 工具管理
               </div>
               <div className="mt-0.5 text-[10px] text-foreground-subtle">
@@ -465,7 +473,7 @@ export function ContextManagerPanel({ className }: ContextManagerPanelProps) {
             </div>
             <button
               onClick={() => setShowAddToolModal(true)}
-              className="inline-flex items-center justify-center gap-1.5 rounded-md bg-primary px-2.5 py-1.5 text-xs font-medium text-white hover:bg-primary-hover"
+              className="inline-flex items-center justify-center gap-1.5 rounded-md bg-white/[0.12] px-2.5 py-1.5 text-xs font-medium text-foreground hover:bg-white/[0.18]"
             >
               <Plus className="w-3.5 h-3.5" />
               新增
@@ -479,7 +487,7 @@ export function ContextManagerPanel({ className }: ContextManagerPanelProps) {
               value={toolSearchQuery}
               onChange={(event) => setToolSearchQuery(event.target.value)}
               placeholder="搜索工具..."
-              className="w-full rounded-md bg-background border border-border pl-7 pr-2.5 py-1.5 text-xs text-foreground placeholder:text-foreground-subtle outline-none focus:border-primary/60"
+              className="w-full rounded-md border border-white/[0.09] bg-black/15 pl-7 pr-2.5 py-1.5 text-xs text-foreground placeholder:text-foreground-subtle outline-none focus:border-white/[0.18]"
             />
           </div>
 

@@ -6,6 +6,7 @@ from prompt.prompt_blocks import (
     BuiltPrompt,
     FIXED_HEADER,
     BEHAVIOR_RULES,
+    RESEARCH_WORKFLOW_RULES,
     WORKSPACE_RULES,
     TOOL_INTRO,
     FIXED_FOOTER,
@@ -41,6 +42,7 @@ class PromptBuilder:
         blocks: list[PromptBlock] = [
             FIXED_HEADER,
             BEHAVIOR_RULES,
+            RESEARCH_WORKFLOW_RULES,
             WORKSPACE_RULES,
         ]
 

@@ -41,6 +41,9 @@ project/backend/backend*.log
 *.db-journal
 *.db-wal
 
+# Third-party components cloned for study/integration (nested repos)
+external/
+
 # Workspace files (user-generated)
 project/workspaces/
 .codebuddy

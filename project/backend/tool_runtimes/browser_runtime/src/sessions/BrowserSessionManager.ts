@@ -149,6 +149,9 @@ export class BrowserSessionManager {
   /** Playwright Browser 实例（延迟初始化） */
   private browser: Browser | null = null;
 
+  /** Launch mode of the shared Browser instance. */
+  private browserHeadless: boolean | null = null;
+
   /** 是否正在启动浏览器的标志（防止重复启动） */
   private isLaunching: boolean = false;
 
@@ -178,10 +181,16 @@ export class BrowserSessionManager {
       try {
         // 验证浏览器是否仍然可用
         const version = this.browser.version();
-        if (version) return this.browser;
+        if (version && this.browserHeadless === headless) return this.browser;
+        if (version && this.browserHeadless !== headless) {
+          await this.browser.close().catch(() => {});
+          this.browser = null;
+          this.browserHeadless = null;
+        }
       } catch {
         // 浏览器已断开连接，需要重新启动
         this.browser = null;
+        this.browserHeadless = null;
       }
     }
 
@@ -210,6 +219,7 @@ export class BrowserSessionManager {
       });
 
       this.browser = browser;
+      this.browserHeadless = headless;
 
       // 唤醒所有等待者
       while (this.launchWaiters.length > 0) {
@@ -224,6 +234,7 @@ export class BrowserSessionManager {
         const waiter = this.launchWaiters.shift();
         waiter?.(null as unknown as Browser);
       }
+      this.browserHeadless = null;
       throw new Error(
         `BrowserSessionManager: 启动浏览器失败: ${
           error instanceof Error ? error.message : String(error)
@@ -262,7 +273,10 @@ export class BrowserSessionManager {
       }
 
       // ===== 步骤 2：准备配置 =====
-      const headless = options.headless ?? true;
+      // Browser pages are mirrored in VonishAgent's Workbench. Keep the runtime
+      // headless at the manager boundary as well, so future call sites cannot
+      // accidentally pop a native browser window.
+      const headless = true;
       const viewportWidth = options.viewportWidth ?? 1280;
       const viewportHeight = options.viewportHeight ?? 720;
 
@@ -435,6 +449,7 @@ export class BrowserSessionManager {
         try {
           await this.browser.close();
           this.browser = null;
+          this.browserHeadless = null;
         } catch (error) {
           console.error('关闭浏览器时出错:', error);
         }
@@ -673,6 +688,7 @@ export class BrowserSessionManager {
           console.error('关闭浏览器时出错:', error);
         }
         this.browser = null;
+        this.browserHeadless = null;
       }
     } catch (error) {
       throw new Error(

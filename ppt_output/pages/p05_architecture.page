@@ -1,0 +1,233 @@
+pageType: content
+background:
+  type: solid
+  color: "$background"
+elements:
+  - elementId: title-bar
+    elementType: shape
+    bounds: [60, 50, 3, 28]
+    shapeName: rect
+    fill: {type: solid, color: "$accent"}
+  - elementId: page-title
+    elementType: text
+    bounds: [76, 48, 900, 36]
+    content:
+      style: "$title"
+      fontSize: 30
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p>系统架构：前后端分离的全栈架构</p>
+  - elementId: arch-left-title
+    elementType: text
+    bounds: [60, 110, 200, 26]
+    content:
+      style: "$heading"
+      fontSize: 18
+      color: "$accent"
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p>FRONTEND</p>
+  - elementId: fe-card-bg
+    elementType: shape
+    bounds: [60, 145, 540, 240]
+    shapeName: rect
+    fill: {type: solid, color: "$card"}
+  - elementId: fe-stack
+    elementType: text
+    bounds: [80, 160, 500, 210]
+    content:
+      style: "$body"
+      fontSize: 16
+      lineHeight: 1.6
+      align: [left, top]
+      text: |
+        <p><strong style="color:$primary;">React 19</strong> + TypeScript + Vite</p>
+        <p>Tailwind CSS + shadcn/ui</p>
+        <p>Zustand 状态管理</p>
+        <p>React Router v7</p>
+        <p>EventSource API (SSE)</p>
+        <p>react-markdown + KaTeX</p>
+  - elementId: arch-right-title
+    elementType: text
+    bounds: [660, 110, 200, 26]
+    content:
+      style: "$heading"
+      fontSize: 18
+      color: "$accent"
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p>BACKEND</p>
+  - elementId: be-card-bg
+    elementType: shape
+    bounds: [660, 145, 560, 240]
+    shapeName: rect
+    fill: {type: solid, color: "$card"}
+  - elementId: be-stack
+    elementType: text
+    bounds: [680, 160, 520, 210]
+    content:
+      style: "$body"
+      fontSize: 16
+      lineHeight: 1.6
+      align: [left, top]
+      text: |
+        <p><strong style="color:$primary;">FastAPI</strong> + Uvicorn</p>
+        <p>SQLAlchemy 2.0 + PostgreSQL / SQLite</p>
+        <p>ChromaDB (向量存储)</p>
+        <p>Redis (可选缓存)</p>
+        <p>httpx (异步 HTTP)</p>
+        <p>Pydantic Settings</p>
+  - elementId: arrow-fe-be
+    elementType: shape
+    bounds: [330, 395, 620, 0]
+    shapeName: straightConnector1
+    arrow: [null, "arrow"]
+    border: {style: solid, width: 2, color: "$primary"}
+  - elementId: flow-label
+    elementType: text
+    bounds: [660, 400, 560, 22]
+    content:
+      style: "$caption"
+      fontSize: 14
+      align: [center, middle]
+      wrap: false
+      text: |
+        <p>HTTP / SSE 双向流</p>
+  - elementId: data-flow-title
+    elementType: text
+    bounds: [60, 420, 300, 26]
+    content:
+      style: "$heading"
+      fontSize: 18
+      color: "$accent"
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p>核心数据流</p>
+  - elementId: flow-step1-bg
+    elementType: shape
+    bounds: [60, 460, 210, 80]
+    shapeName: rect
+    fill: {type: solid, color: "$primary"}
+  - elementId: flow-step1-text
+    elementType: text
+    bounds: [60, 460, 210, 80]
+    content:
+      fontSize: 14
+      color: "#FFFFFF"
+      fontFamily: "QuattrocentoSans, MiSans"
+      align: [center, middle]
+      text: |
+        <p>用户输入</p>
+        <p>Composer</p>
+  - elementId: flow-arrow1
+    elementType: shape
+    bounds: [270, 500, 40, 0]
+    shapeName: straightConnector1
+    arrow: [null, "arrow"]
+    border: {style: solid, width: 2, color: "$secondary"}
+  - elementId: flow-step2-bg
+    elementType: shape
+    bounds: [310, 460, 210, 80]
+    shapeName: rect
+    fill: {type: solid, color: "$primary"}
+  - elementId: flow-step2-text
+    elementType: text
+    bounds: [310, 460, 210, 80]
+    content:
+      fontSize: 14
+      color: "#FFFFFF"
+      fontFamily: "QuattrocentoSans, MiSans"
+      align: [center, middle]
+      text: |
+        <p>Agent Loop</p>
+        <p>Context 构建</p>
+  - elementId: flow-arrow2
+    elementType: shape
+    bounds: [520, 500, 40, 0]
+    shapeName: straightConnector1
+    arrow: [null, "arrow"]
+    border: {style: solid, width: 2, color: "$secondary"}
+  - elementId: flow-step3-bg
+    elementType: shape
+    bounds: [560, 460, 210, 80]
+    shapeName: rect
+    fill: {type: solid, color: "$primary"}
+  - elementId: flow-step3-text
+    elementType: text
+    bounds: [560, 460, 210, 80]
+    content:
+      fontSize: 14
+      color: "#FFFFFF"
+      fontFamily: "QuattrocentoSans, MiSans"
+      align: [center, middle]
+      text: |
+        <p>模型 API</p>
+        <p>DeepSeek / Kimi</p>
+  - elementId: flow-arrow3
+    elementType: shape
+    bounds: [770, 500, 40, 0]
+    shapeName: straightConnector1
+    arrow: [null, "arrow"]
+    border: {style: solid, width: 2, color: "$secondary"}
+  - elementId: flow-step4-bg
+    elementType: shape
+    bounds: [810, 460, 210, 80]
+    shapeName: rect
+    fill: {type: solid, color: "$primary"}
+  - elementId: flow-step4-text
+    elementType: text
+    bounds: [810, 460, 210, 80]
+    content:
+      fontSize: 14
+      color: "#FFFFFF"
+      fontFamily: "QuattrocentoSans, MiSans"
+      align: [center, middle]
+      text: |
+        <p>SSE 流式返回</p>
+        <p>前端渲染</p>
+  - elementId: flow-arrow4
+    elementType: shape
+    bounds: [1020, 500, 40, 0]
+    shapeName: straightConnector1
+    arrow: [null, "arrow"]
+    border: {style: solid, width: 2, color: "$secondary"}
+  - elementId: flow-step5-bg
+    elementType: shape
+    bounds: [1060, 460, 210, 80]
+    shapeName: rect
+    fill: {type: solid, color: "$primary"}
+  - elementId: flow-step5-text
+    elementType: text
+    bounds: [1060, 460, 210, 80]
+    content:
+      fontSize: 14
+      color: "#FFFFFF"
+      fontFamily: "QuattrocentoSans, MiSans"
+      align: [center, middle]
+      text: |
+        <p>工具执行</p>
+        <p>结果反馈</p>
+  - elementId: modules-label
+    elementType: text
+    bounds: [60, 570, 300, 22]
+    content:
+      style: "$caption"
+      fontSize: 14
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p>核心模块: Agent Loop | Context OS | Workspace | Services</p>
+  - elementId: page-num
+    elementType: text
+    bounds: [1160, 680, 60, 20]
+    content:
+      style: "$caption"
+      fontSize: 14
+      align: [right, middle]
+      wrap: false
+      text: |
+        <p>05</p>

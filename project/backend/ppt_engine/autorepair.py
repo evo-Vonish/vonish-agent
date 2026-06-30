@@ -137,10 +137,10 @@ def _swap_color(el: SlideElement, frm: str, to: str) -> None:
             el.shape_style.stroke = to
 
 
-def repair_loop(slides: list[SlideIR], theme: Theme, *, max_rounds: int = 3
-                ) -> tuple[ValidationReport, int]:
+def repair_loop(slides: list[SlideIR], theme: Theme, *, max_rounds: int = 3,
+                workspace_root=None) -> tuple[ValidationReport, int]:
     """Validate + auto-fix until stable or max rounds. Returns (final_report, rounds)."""
-    report = PptValidator(theme).validate(slides)
+    report = PptValidator(theme, workspace_root=workspace_root).validate(slides)
     rounds = 0
     total_applied = 0
     while rounds < max_rounds:
@@ -150,7 +150,7 @@ def repair_loop(slides: list[SlideIR], theme: Theme, *, max_rounds: int = 3
         applied = apply_auto_fixes(slides, theme, report)
         rounds += 1
         total_applied += applied
-        report = PptValidator(theme).validate(slides)
+        report = PptValidator(theme, workspace_root=workspace_root).validate(slides)
         report.repair_rounds = rounds
         if applied == 0:
             break

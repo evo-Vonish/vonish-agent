@@ -123,6 +123,7 @@ class IssueType(str, Enum):
     OVERCROWDED_SLIDE = "OVERCROWDED_SLIDE"
     MISSING_PREVIEW = "MISSING_PREVIEW"
     INCONSISTENT_STYLE = "INCONSISTENT_STYLE"
+    IMAGE_MISSING = "IMAGE_MISSING"
     # L2 image-grounded checks (visual QA)
     RENDERED_BLANK = "RENDERED_BLANK"
     IMAGE_BLURRY = "IMAGE_BLURRY"
@@ -353,6 +354,43 @@ class ChartContent(BaseModel):
     insight: str = ""
 
 
+class ImageCrop(BaseModel):
+    """Optional source-side crop, as fractions of the source image (0..1).
+
+    Applied BEFORE fit. ``left``/``top`` are the top-left of the kept region;
+    ``right``/``bottom`` are its bottom-right. Defaults keep the whole image.
+    """
+    left: float = 0.0
+    top: float = 0.0
+    right: float = 1.0
+    bottom: float = 1.0
+
+
+class ImageContent(BaseModel):
+    """A bitmap placed in a slide.
+
+    Either ``path`` (a workspace-relative or absolute file path, typically a
+    ``visual_asset_*`` output under ``outputs/visual_assets/``) or ``asset_ref``
+    (a logical reference the renderer can resolve to a path) must be set. The
+    renderer resolves a relative ``path`` against the workspace root.
+
+    ``fit`` controls how the source maps into the element bbox:
+      * ``cover``   — fill the box, center-crop the overflow (no distortion)
+      * ``contain`` — fit entirely inside the box, letterbox the remainder
+      * ``fill``    — stretch to the box exactly (may distort)
+    """
+    path: str = ""
+    asset_ref: str = ""
+    fit: Literal["cover", "contain", "fill"] = "cover"
+    opacity: float = 1.0
+    crop: Optional[ImageCrop] = None
+    alt_text: str = ""
+
+    def resolved_ref(self) -> str:
+        """The path/ref the renderer should try to open (path wins)."""
+        return self.path or self.asset_ref
+
+
 class CodeContent(BaseModel):
     language: str = "text"
     code: str = ""
@@ -458,6 +496,7 @@ class SlideElement(BaseModel):
     shape_type: Optional[ShapeType] = None
     shape_style: Optional[ShapeStyle] = None
     chart: Optional[ChartContent] = None
+    image: Optional[ImageContent] = None
     children: list["SlideElement"] = Field(default_factory=list)
     source_references: list[str] = Field(default_factory=list)
 
@@ -552,7 +591,7 @@ class ValidationReport(BaseModel):
 class PatchOperation(BaseModel):
     op: Literal[
         "replace_text", "update_style", "update_shape_style",
-        "move", "resize", "add_decoration", "delete",
+        "move", "resize", "add_decoration", "delete", "set_image",
     ]
     target: str
     value: Optional[str] = None

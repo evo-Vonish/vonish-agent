@@ -1,0 +1,407 @@
+{
+  "sessionId": "mihoyo_browser_test",
+  "startedAt": "2026-06-27T21:55:36.258Z",
+  "steps": [
+    {
+      "stepIndex": 0,
+      "traceStepId": "88411f53-eb74-4a10-95f7-624579232429",
+      "timestamp": "2026-06-27T21:55:36.259Z",
+      "sessionId": "mihoyo_browser_test",
+      "pageId": "default",
+      "action": {
+        "type": "wait",
+        "condition": "networkidle",
+        "timeout": 8000
+      },
+      "observation": {
+        "url": "https://www.mihoyo.com/",
+        "title": "米哈游-TECH OTAKUS SAVE THE WORLD"
+      },
+      "result": {
+        "success": false,
+        "actionId": "action_1782597336254_t1xtzk",
+        "status": "failure",
+        "durationMs": 8047,
+        "pageChanges": {
+          "urlChanged": false,
+          "domHashChanged": false
+        },
+        "error": {
+          "code": "NAVIGATION_TIMEOUT",
+          "source": "wait",
+          "message": "页面加载超时 (networkidle): page.waitForLoadState: Timeout 8000ms exceeded.",
+          "recoverable": true,
+          "suggestedAction": "增加 timeout 参数或检查网络连接"
+        },
+        "traceStepId": "88411f53-eb74-4a10-95f7-624579232429"
+      },
+      "duration": 8052,
+      "safetyCheck": {
+        "passed": true,
+        "riskLevel": "safe",
+        "rulesTriggered": [],
+        "approvalRequired": false
+      }
+    },
+    {
+      "stepIndex": 1,
+      "traceStepId": "9244a1b4-c82c-4465-b1f6-366fed8e58e9",
+      "timestamp": "2026-06-27T21:55:50.074Z",
+      "sessionId": "mihoyo_browser_test",
+      "pageId": "default",
+      "action": {
+        "type": "scroll",
+        "target": {
+          "element_id": "e_e91f24"
+        },
+        "direction": "up",
+        "amount": 500
+      },
+      "observation": {
+        "url": "https://www.mihoyo.com/",
+        "title": "米哈游-TECH OTAKUS SAVE THE WORLD"
+      },
+      "result": {
+        "success": false,
+        "actionId": "action_1782597350071_1msm3d",
+        "status": "failure",
+        "durationMs": 3060,
+        "pageChanges": {
+          "urlChanged": false,
+          "domHashChanged": false
+        },
+        "error": {
+          "code": "ELEMENT_NOT_FOUND",
+          "source": "scroll",
+          "message": "未能定位到目标滚动元素: kind=undefined",
+          "recoverable": true,
+          "suggestedAction": "尝试使用更宽松的定位策略"
+        },
+        "traceStepId": "9244a1b4-c82c-4465-b1f6-366fed8e58e9"
+      },
+      "duration": 3063,
+      "safetyCheck": {
+        "passed": true,
+        "riskLevel": "safe",
+        "rulesTriggered": [],
+        "approvalRequired": false
+      }
+    },
+    {
+      "stepIndex": 2,
+      "traceStepId": "b43a3cc6-1644-4ef9-8425-6743438fddd8",
+      "timestamp": "2026-06-27T21:55:55.615Z",
+      "sessionId": "mihoyo_browser_test",
+      "pageId": "default",
+      "action": {
+        "type": "scroll",
+        "direction": "down",
+        "amount": 800
+      },
+      "observation": {
+        "url": "https://www.mihoyo.com/",
+        "title": "米哈游-TECH OTAKUS SAVE THE WORLD",
+        "snapshotId": "snap_1782597346861_4",
+        "screenshotRef": "ac2338393369ff1c"
+      },
+      "result": {
+        "success": true,
+        "actionId": "action_1782597355613_do9a2p",
+        "status": "success",
+        "durationMs": 353,
+        "pageChanges": {
+          "urlChanged": false,
+          "domHashChanged": false
+        },
+        "screenshotRef": "ac2338393369ff1c",
+        "traceStepId": "b43a3cc6-1644-4ef9-8425-6743438fddd8",
+        "snapshotId": "snap_1782597346861_4"
+      },
+      "duration": 355,
+      "safetyCheck": {
+        "passed": true,
+        "riskLevel": "safe",
+        "rulesTriggered": [],
+        "approvalRequired": false
+      }
+    },
+    {
+      "stepIndex": 3,
+      "traceStepId": "6258de76-99a1-45c6-9dd6-456a9de8f123",
+      "timestamp": "2026-06-27T21:55:58.213Z",
+      "sessionId": "mihoyo_browser_test",
+      "pageId": "default",
+      "action": {
+        "type": "click",
+        "target": {
+          "element_id": "e_aeb75e"
+        }
+      },
+      "observation": {
+        "url": "https://www.mihoyo.com/",
+        "title": "米哈游-TECH OTAKUS SAVE THE WORLD"
+      },
+      "result": {
+        "success": false,
+        "actionId": "action_1782597358211_ytcf68",
+        "status": "failure",
+        "durationMs": 3045,
+        "pageChanges": {
+          "urlChanged": false,
+          "domHashChanged": false
+        },
+        "error": {
+          "code": "ELEMENT_NOT_FOUND",
+          "source": "click",
+          "message": "未能定位到目标元素: kind=undefined",
+          "recoverable": true,
+          "suggestedAction": "尝试使用更宽松的定位策略（如 text 或 selector）"
+        },
+        "traceStepId": "6258de76-99a1-45c6-9dd6-456a9de8f123"
+      },
+      "duration": 3048,
+      "safetyCheck": {
+        "passed": true,
+        "riskLevel": "safe",
+        "rulesTriggered": [],
+        "approvalRequired": false
+      }
+    },
+    {
+      "stepIndex": 4,
+      "traceStepId": "1252b96c-d6e5-41ce-a612-914067ae099c",
+      "timestamp": "2026-06-27T21:56:03.521Z",
+      "sessionId": "mihoyo_browser_test",
+      "pageId": "default",
+      "action": {
+        "type": "click",
+        "target": {
+          "selector": "a[href=\"https://www.mihoyo.com/news\"]"
+        }
+      },
+      "observation": {
+        "url": "https://www.mihoyo.com/",
+        "title": "米哈游-TECH OTAKUS SAVE THE WORLD"
+      },
+      "result": {
+        "success": false,
+        "actionId": "action_1782597363519_kufbbi",
+        "status": "failure",
+        "durationMs": 3057,
+        "pageChanges": {
+          "urlChanged": false,
+          "domHashChanged": false
+        },
+        "error": {
+          "code": "ELEMENT_NOT_FOUND",
+          "source": "click",
+          "message": "未能定位到目标元素: kind=undefined",
+          "recoverable": true,
+          "suggestedAction": "尝试使用更宽松的定位策略（如 text 或 selector）"
+        },
+        "traceStepId": "1252b96c-d6e5-41ce-a612-914067ae099c"
+      },
+      "duration": 3059,
+      "safetyCheck": {
+        "passed": true,
+        "riskLevel": "safe",
+        "rulesTriggered": [],
+        "approvalRequired": false
+      }
+    },
+    {
+      "stepIndex": 5,
+      "traceStepId": "3f82f527-7990-44a6-95ee-8d28e6987437",
+      "timestamp": "2026-06-27T21:56:14.362Z",
+      "sessionId": "mihoyo_browser_test",
+      "pageId": "default",
+      "action": {
+        "type": "press_key",
+        "key": "End"
+      },
+      "observation": {
+        "url": "https://www.mihoyo.com/",
+        "title": "米哈游-TECH OTAKUS SAVE THE WORLD",
+        "snapshotId": "snap_1782597346861_4",
+        "screenshotRef": "ac2338393369ff1c"
+      },
+      "result": {
+        "success": true,
+        "actionId": "action_1782597374360_xu2bbs",
+        "status": "success",
+        "durationMs": 163,
+        "pageChanges": {
+          "urlChanged": false,
+          "domHashChanged": false
+        },
+        "screenshotRef": "ac2338393369ff1c",
+        "traceStepId": "3f82f527-7990-44a6-95ee-8d28e6987437",
+        "snapshotId": "snap_1782597346861_4"
+      },
+      "duration": 165,
+      "safetyCheck": {
+        "passed": true,
+        "riskLevel": "safe",
+        "rulesTriggered": [],
+        "approvalRequired": false
+      }
+    },
+    {
+      "stepIndex": 6,
+      "traceStepId": "458b47b9-7152-40af-bb59-217c097dee79",
+      "timestamp": "2026-06-27T21:56:16.567Z",
+      "sessionId": "mihoyo_browser_test",
+      "pageId": "default",
+      "action": {
+        "type": "press_key",
+        "key": "Home"
+      },
+      "observation": {
+        "url": "https://www.mihoyo.com/",
+        "title": "米哈游-TECH OTAKUS SAVE THE WORLD",
+        "snapshotId": "snap_1782597346861_4",
+        "screenshotRef": "ac2338393369ff1c"
+      },
+      "result": {
+        "success": true,
+        "actionId": "action_1782597376563_7num6j",
+        "status": "success",
+        "durationMs": 139,
+        "pageChanges": {
+          "urlChanged": false,
+          "domHashChanged": false
+        },
+        "screenshotRef": "ac2338393369ff1c",
+        "traceStepId": "458b47b9-7152-40af-bb59-217c097dee79",
+        "snapshotId": "snap_1782597346861_4"
+      },
+      "duration": 143,
+      "safetyCheck": {
+        "passed": true,
+        "riskLevel": "safe",
+        "rulesTriggered": [],
+        "approvalRequired": false
+      }
+    },
+    {
+      "stepIndex": 7,
+      "traceStepId": "40fcc2c8-c338-47f7-81d0-f8d2ee8a7330",
+      "timestamp": "2026-06-27T21:56:18.742Z",
+      "sessionId": "mihoyo_browser_test",
+      "pageId": "default",
+      "action": {
+        "type": "screenshot"
+      },
+      "observation": {
+        "url": "https://www.mihoyo.com/",
+        "title": "米哈游-TECH OTAKUS SAVE THE WORLD",
+        "snapshotId": "snap_1782597346861_4",
+        "screenshotRef": "ac2338393369ff1c"
+      },
+      "result": {
+        "success": true,
+        "actionId": "action_1782597378739_9agfl6",
+        "status": "success",
+        "durationMs": 100,
+        "pageChanges": {
+          "urlChanged": false,
+          "domHashChanged": false
+        },
+        "screenshotRef": "ac2338393369ff1c",
+        "traceStepId": "40fcc2c8-c338-47f7-81d0-f8d2ee8a7330",
+        "snapshotId": "snap_1782597346861_4"
+      },
+      "duration": 104,
+      "safetyCheck": {
+        "passed": true,
+        "riskLevel": "safe",
+        "rulesTriggered": [],
+        "approvalRequired": false
+      }
+    },
+    {
+      "stepIndex": 8,
+      "traceStepId": "ff5b7d60-facc-47b7-a132-0cca119d2d8a",
+      "timestamp": "2026-06-27T21:56:22.934Z",
+      "sessionId": "mihoyo_browser_test",
+      "pageId": "default",
+      "action": {
+        "type": "navigate",
+        "url": "https://www.hoyoverse.com/en-us/about-us"
+      },
+      "observation": {
+        "url": "https://www.mihoyo.com/",
+        "title": "米哈游-TECH OTAKUS SAVE THE WORLD"
+      },
+      "result": {
+        "success": false,
+        "actionId": "action_1782597382931_mhnnok",
+        "status": "failure",
+        "durationMs": 36,
+        "pageChanges": {
+          "urlChanged": false,
+          "domHashChanged": false
+        },
+        "error": {
+          "code": "INVALID_ACTION",
+          "source": "action_executor",
+          "message": "不支持的 Action 类型: navigate",
+          "recoverable": false,
+          "suggestedAction": "使用支持的 action 类型"
+        },
+        "traceStepId": "ff5b7d60-facc-47b7-a132-0cca119d2d8a"
+      },
+      "duration": 39,
+      "safetyCheck": {
+        "passed": true,
+        "riskLevel": "safe",
+        "rulesTriggered": [],
+        "approvalRequired": false
+      }
+    },
+    {
+      "stepIndex": 9,
+      "traceStepId": "f2772c67-7192-49cf-a781-ef28cb69b27e",
+      "timestamp": "2026-06-27T21:56:25.115Z",
+      "sessionId": "mihoyo_browser_test",
+      "pageId": "default",
+      "action": {
+        "type": "click",
+        "target": {
+          "selector": "a[href=\"https://www.hoyoverse.com\"]"
+        }
+      },
+      "observation": {
+        "url": "https://www.mihoyo.com/",
+        "title": "米哈游-TECH OTAKUS SAVE THE WORLD"
+      },
+      "result": {
+        "success": false,
+        "actionId": "action_1782597385110_yy0gwh",
+        "status": "failure",
+        "durationMs": 3051,
+        "pageChanges": {
+          "urlChanged": false,
+          "domHashChanged": false
+        },
+        "error": {
+          "code": "ELEMENT_NOT_FOUND",
+          "source": "click",
+          "message": "未能定位到目标元素: kind=undefined",
+          "recoverable": true,
+          "suggestedAction": "尝试使用更宽松的定位策略（如 text 或 selector）"
+        },
+        "traceStepId": "f2772c67-7192-49cf-a781-ef28cb69b27e"
+      },
+      "duration": 3056,
+      "safetyCheck": {
+        "passed": true,
+        "riskLevel": "safe",
+        "rulesTriggered": [],
+        "approvalRequired": false
+      }
+    }
+  ],
+  "stepCount": 10,
+  "endedAt": "2026-06-27T21:56:30.020Z"
+}

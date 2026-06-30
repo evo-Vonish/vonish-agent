@@ -1,0 +1,252 @@
+pageType: content
+background:
+  type: solid
+  color: "$background"
+elements:
+  - elementId: title-bar
+    elementType: shape
+    bounds: [60, 50, 3, 28]
+    shapeName: rect
+    fill: {type: solid, color: "$accent"}
+  - elementId: page-title
+    elementType: text
+    bounds: [76, 48, 900, 36]
+    content:
+      style: "$title"
+      fontSize: 30
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p>工具系统：16 个内置工具，覆盖 6 大类别</p>
+  - elementId: cat1-bg
+    elementType: shape
+    bounds: [60, 110, 370, 170]
+    shapeName: rect
+    fill: {type: solid, color: "$card"}
+  - elementId: cat1-icon
+    elementType: icon
+    bounds: [80, 125, 28, 28]
+    iconName: "fas:file-lines"
+    fill: {type: solid, color: "$primary"}
+  - elementId: cat1-title
+    elementType: text
+    bounds: [118, 124, 292, 28]
+    content:
+      style: "$heading"
+      fontSize: 18
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p>文件操作</p>
+  - elementId: cat1-desc
+    elementType: text
+    bounds: [80, 160, 330, 105]
+    content:
+      style: "$body"
+      fontSize: 14
+      lineHeight: 1.6
+      color: "$secondary"
+      align: [left, top]
+      text: |
+        <p>file_read, edit_file</p>
+        <p>write_to_file, delete_file</p>
+        <p>apply_patch</p>
+  - elementId: cat2-bg
+    elementType: shape
+    bounds: [450, 110, 370, 170]
+    shapeName: rect
+    fill: {type: solid, color: "$card"}
+  - elementId: cat2-icon
+    elementType: icon
+    bounds: [470, 125, 28, 28]
+    iconName: "fas:folder-tree"
+    fill: {type: solid, color: "$primary"}
+  - elementId: cat2-title
+    elementType: text
+    bounds: [508, 124, 292, 28]
+    content:
+      style: "$heading"
+      fontSize: 18
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p>工作区管理</p>
+  - elementId: cat2-desc
+    elementType: text
+    bounds: [470, 160, 330, 105]
+    content:
+      style: "$body"
+      fontSize: 14
+      lineHeight: 1.6
+      color: "$secondary"
+      align: [left, top]
+      text: |
+        <p>list_directory, snapshot</p>
+        <p>search_workspace</p>
+        <p>create_directories</p>
+  - elementId: cat3-bg
+    elementType: shape
+    bounds: [840, 110, 380, 170]
+    shapeName: rect
+    fill: {type: solid, color: "$card"}
+  - elementId: cat3-icon
+    elementType: icon
+    bounds: [860, 125, 28, 28]
+    iconName: "fas:terminal"
+    fill: {type: solid, color: "$primary"}
+  - elementId: cat3-title
+    elementType: text
+    bounds: [898, 124, 302, 28]
+    content:
+      style: "$heading"
+      fontSize: 18
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p>终端</p>
+  - elementId: cat3-desc
+    elementType: text
+    bounds: [860, 160, 340, 105]
+    content:
+      style: "$body"
+      fontSize: 14
+      lineHeight: 1.6
+      color: "$secondary"
+      align: [left, top]
+      text: |
+        <p>shell_command</p>
+        <p>命令行执行与系统交互</p>
+  - elementId: cat4-bg
+    elementType: shape
+    bounds: [60, 300, 370, 170]
+    shapeName: rect
+    fill: {type: solid, color: "$card"}
+  - elementId: cat4-icon
+    elementType: icon
+    bounds: [80, 315, 28, 28]
+    iconName: "fas:code"
+    fill: {type: solid, color: "$primary"}
+  - elementId: cat4-title
+    elementType: text
+    bounds: [118, 314, 292, 28]
+    content:
+      style: "$heading"
+      fontSize: 18
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p>Python 执行</p>
+  - elementId: cat4-desc
+    elementType: text
+    bounds: [80, 350, 330, 105]
+    content:
+      style: "$body"
+      fontSize: 14
+      lineHeight: 1.6
+      color: "$secondary"
+      align: [left, top]
+      text: |
+        <p>ipython</p>
+        <p>IPython 内核 + 沙箱</p>
+        <p>Artifact 生成</p>
+  - elementId: cat5-bg
+    elementType: shape
+    bounds: [450, 300, 370, 170]
+    shapeName: rect
+    fill: {type: solid, color: "$card"}
+  - elementId: cat5-icon
+    elementType: icon
+    bounds: [470, 315, 28, 28]
+    iconName: "fas:globe"
+    fill: {type: solid, color: "$primary"}
+  - elementId: cat5-title
+    elementType: text
+    bounds: [508, 314, 292, 28]
+    content:
+      style: "$heading"
+      fontSize: 18
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p>Web 工具</p>
+  - elementId: cat5-desc
+    elementType: text
+    bounds: [470, 350, 330, 105]
+    content:
+      style: "$body"
+      fontSize: 14
+      lineHeight: 1.6
+      color: "$secondary"
+      align: [left, top]
+      text: |
+        <p>web_search, web_fetch</p>
+        <p>联网搜索与网页抓取</p>
+  - elementId: cat6-bg
+    elementType: shape
+    bounds: [840, 300, 380, 170]
+    shapeName: rect
+    fill: {type: solid, color: "$card"}
+  - elementId: cat6-icon
+    elementType: icon
+    bounds: [860, 315, 28, 28]
+    iconName: "fas:hand"
+    fill: {type: solid, color: "$primary"}
+  - elementId: cat6-title
+    elementType: text
+    bounds: [898, 314, 302, 28]
+    content:
+      style: "$heading"
+      fontSize: 18
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p>系统交互</p>
+  - elementId: cat6-desc
+    elementType: text
+    bounds: [860, 350, 340, 105]
+    content:
+      style: "$body"
+      fontSize: 14
+      lineHeight: 1.6
+      color: "$secondary"
+      align: [left, top]
+      text: |
+        <p>set_todo_list</p>
+        <p>ask_user_question</p>
+        <p>request_approval</p>
+  - elementId: sync-note
+    elementType: text
+    bounds: [60, 500, 700, 40]
+    content:
+      style: "$body"
+      fontSize: 16
+      lineHeight: 1.5
+      color: "$secondary"
+      align: [left, middle]
+      text: |
+        <p>工具白名单在 <span style="color:$primary;">api/prompt.py</span> 的 _tool_configs 中配置，启动时自动与 tool_registry.py 同步</p>
+  - elementId: note-icon
+    elementType: icon
+    bounds: [60, 548, 20, 20]
+    iconName: "fas:gear"
+    fill: {type: solid, color: "$secondary"}
+  - elementId: note-text
+    elementType: text
+    bounds: [88, 546, 500, 24]
+    content:
+      style: "$caption"
+      fontSize: 14
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p>max_tool_calls_per_step = 4 (balanced 档)</p>
+  - elementId: page-num
+    elementType: text
+    bounds: [1160, 680, 60, 20]
+    content:
+      style: "$caption"
+      fontSize: 14
+      align: [right, middle]
+      wrap: false
+      text: |
+        <p>08</p>

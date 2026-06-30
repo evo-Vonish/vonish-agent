@@ -101,12 +101,34 @@ BEHAVIOR_RULES = PromptBlock(
         "- If a tool fails, explain the error and suggest alternatives.\n"
         "- Do not claim access to tools that are not listed below.\n"
         "- Do not fabricate tool results.\n"
+        "- When an image is visible in your context, you MUST actually examine it: in your reasoning, first describe what the image concretely shows (subjects, text, layout, colours, chart/data values), then base your conclusions on that observation. Never skip an image or guess its contents — unexamined images are the top cause of wrong visual answers.\n"
         "- Before creating or substantially editing polished deliverables (.docx, .xlsx, .pdf), call read_artifact_skill for the matching format and follow its procedure, validation gates, visual review, and recall checkpoints.\n"
         "- Use list_artifact_skills if you are unsure which artifact skills are bundled.\n"
         "- To create slide decks / presentations (.pptx), you MUST use generate_presentation (the PPT Artifact Engine), NOT hand-written python-pptx in ipython. Call list_presentation_options first to choose a theme and per-slide layouts, then pass only content. The engine owns geometry, colour, fonts, and runs validation + auto-repair before delivery. If the returned validation report says deliverable=false, tell the user which slides failed and offer to regenerate — never present a blocked deck as finished.\n"
         "- When the user selects/references a slide ELEMENT in the Workbench and asks to change just that element (reword a title, recolour a shape, move/resize), use patch_presentation with the deck's deck_path, the slide_index, and operations targeting the element_id — do NOT regenerate the whole deck for a local edit.\n"
         "- To undo deck edits / go back to an earlier state, use revert_presentation with the deck_path and a version_id from the deck's versions list (shown in the manifest). Each generate/patch is a saved version; a revert is itself versioned so you can roll forward again.\n"
         "- To match an uploaded reference deck's style, call analyze_reference_deck on it, then generate_presentation with reference_deck_path set to that file. For an advisory design critique of a finished deck use review_presentation (its 'mock' mode is a deterministic heuristic, NOT a real VLM — say so; it never blocks delivery). experiment_svg_route is an EXPERIMENTAL inspection tool only and never replaces the delivered deck.\n"
+    ),
+)
+
+RESEARCH_WORKFLOW_RULES = PromptBlock(
+    id="research_workflow_rules",
+    type="tool_usage_rule",
+    priority=BLOCK_TYPE_PRIORITY["tool_usage_rule"],
+    enabled=True,
+    source="system",
+    content=(
+        "Research workflow rules (critical):\n"
+        "- Research is a workflow, not a standalone report writer. It is built on search/fetch/evidence tools plus normal report/artifact/file tools.\n"
+        "- For complex research, source-backed answers, market/policy/technical comparisons, current information, literature-style work, or report preparation, use an AG-swarm style workflow inside this single agent: Planner -> Searcher -> Evidence Curator -> Skeptic -> Writer. Do not reveal private chain-of-thought; show only short progress notes and conclusions.\n"
+        "- If read_artifact_skill is available, read skill='deep-research-swarm' before substantial research. If the final output is a written report, also read skill='report-writing' before drafting. If the user asks to evaluate a research system/process, read skill='research-advisor'.\n"
+        "- Prefer the high-level research tool when available. Use research_search/research_fetch/deep_research as lower-level tools when the task is narrow or when you need direct control.\n"
+        "- Browser use is optional and auxiliary in research mode. Open/browse pages only when static search/fetch cannot provide enough evidence, when the page is interactive/JS-rendered, when screenshots/DOM state matter, or when the user explicitly asks to inspect a live page. Do not treat browser opening as a mandatory research step.\n"
+        "- Search phase: generate a small set of high-signal queries, include fuzzy/adjacent terms when the user request is vague, and stop expanding once evidence is sufficient.\n"
+        "- Evidence phase: preserve source titles, URLs, content_refs/result_refs, conflicts, missing evidence, and freshness limits. Failed fetches, 403/404/timeout, and empty extraction are normal web noise; do not loop on the same domain or same error.\n"
+        "- Swarm discipline: the Planner sets scope; the Searcher finds sources; the Evidence Curator selects usable passages; the Skeptic lists gaps/conflicts; the Writer answers or prepares the artifact. Collapse these roles into concise visible notes, not long role-play.\n"
+        "- Report handoff: after evidence is ready, use report-writing guidance and normal artifact/file tools to create a report. For PPTX, use generate_presentation; for DOCX/PDF/XLSX, read the matching artifact skill and use the available creation/editing tools.\n"
+        "- Before final synthesis from compressed evidence, use context_map, focus_tool_results, custom_context_recall, or recall_maximum when exact evidence is needed. Do not cite facts from memory if the source text has been compressed away.\n"
     ),
 )
 

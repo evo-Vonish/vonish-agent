@@ -1,0 +1,253 @@
+pageType: content
+background:
+  type: solid
+  color: "$background"
+elements:
+  - elementId: title-bar
+    elementType: shape
+    bounds: [60, 50, 3, 28]
+    shapeName: rect
+    fill: {type: solid, color: "$accent"}
+  - elementId: page-title
+    elementType: text
+    bounds: [76, 48, 900, 36]
+    content:
+      style: "$title"
+      fontSize: 30
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p>Context OS：六层上下文架构与智能压缩</p>
+  - elementId: left-title
+    elementType: text
+    bounds: [60, 110, 400, 26]
+    content:
+      style: "$heading"
+      fontSize: 18
+      color: "$accent"
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p>六层上下文组装</p>
+  - elementId: layer1-bg
+    elementType: shape
+    bounds: [60, 148, 560, 36]
+    shapeName: rect
+    fill: {type: solid, color: "$primary"}
+  - elementId: layer1-text
+    elementType: text
+    bounds: [60, 148, 560, 36]
+    content:
+      fontSize: 14
+      color: "#FFFFFF"
+      fontFamily: "QuattrocentoSans, MiSans"
+      align: [center, middle]
+      wrap: false
+      text: |
+        <p>1. System Prompt → 2. Task Definition → 3. Recent Turns</p>
+  - elementId: layer2-bg
+    elementType: shape
+    bounds: [60, 192, 560, 36]
+    shapeName: rect
+    fill: {type: solid, color: "#4A4AC0"}
+  - elementId: layer2-text
+    elementType: text
+    bounds: [60, 192, 560, 36]
+    content:
+      fontSize: 14
+      color: "#FFFFFF"
+      fontFamily: "QuattrocentoSans, MiSans"
+      align: [center, middle]
+      wrap: false
+      text: |
+        <p>4. Memory Recall → 5. Workspace Context → 6. Tool Definitions</p>
+  - elementId: right-title
+    elementType: text
+    bounds: [660, 110, 400, 26]
+    content:
+      style: "$heading"
+      fontSize: 18
+      color: "$accent"
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p>四档预算配置</p>
+  - elementId: profile-table
+    elementType: table
+    bounds: [660, 148, 560, 192]
+    columnWidths: [0.22, 0.22, 0.22, 0.34]
+    rowHeights: [0.2, 0.27, 0.27, 0.26]
+    style: "$default"
+    rows:
+      - - content: {text: "档位"}
+        - content: {text: "Max Tokens"}
+        - content: {text: "Recent Turns"}
+        - content: {text: "压缩策略"}
+      - - content: {text: "Cheap"}
+        - content: {text: "32K"}
+        - content: {text: "6"}
+        - content: {text: "Aggressive"}
+      - - content: {text: "Balanced"}
+        - content: {text: "96K"}
+        - content: {text: "16"}
+        - content: {text: "Balanced"}
+      - - content: {text: "Max"}
+        - content: {text: "256K"}
+        - content: {text: "50"}
+        - content: {text: "Minimal"}
+  - elementId: components-title
+    elementType: text
+    bounds: [60, 260, 400, 26]
+    content:
+      style: "$heading"
+      fontSize: 18
+      color: "$accent"
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p>核心组件</p>
+  - elementId: comp1-bg
+    elementType: shape
+    bounds: [60, 300, 270, 160]
+    shapeName: rect
+    fill: {type: solid, color: "$card"}
+  - elementId: comp1-icon
+    elementType: icon
+    bounds: [80, 318, 28, 28]
+    iconName: "fas:compress"
+    fill: {type: solid, color: "$primary"}
+  - elementId: comp1-title
+    elementType: text
+    bounds: [118, 317, 192, 28]
+    content:
+      style: "$heading"
+      fontSize: 18
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p>Compression Engine</p>
+  - elementId: comp1-desc
+    elementType: text
+    bounds: [80, 355, 230, 90]
+    content:
+      style: "$body"
+      fontSize: 14
+      lineHeight: 1.5
+      color: "$secondary"
+      align: [left, top]
+      text: |
+        <p>智能压缩算法，三档策略：aggressive / balanced / minimal</p>
+  - elementId: comp2-bg
+    elementType: shape
+    bounds: [350, 300, 270, 160]
+    shapeName: rect
+    fill: {type: solid, color: "$card"}
+  - elementId: comp2-icon
+    elementType: icon
+    bounds: [370, 318, 28, 28]
+    iconName: "fas:database"
+    fill: {type: solid, color: "$primary"}
+  - elementId: comp2-title
+    elementType: text
+    bounds: [408, 317, 192, 28]
+    content:
+      style: "$heading"
+      fontSize: 18
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p>Memory Selector</p>
+  - elementId: comp2-desc
+    elementType: text
+    bounds: [370, 355, 230, 90]
+    content:
+      style: "$body"
+      fontSize: 14
+      lineHeight: 1.5
+      color: "$secondary"
+      align: [left, top]
+      text: |
+        <p>向量召回 + RRF 融合检索，从 ChromaDB 召回用户记忆和会话记忆</p>
+  - elementId: comp3-bg
+    elementType: shape
+    bounds: [640, 355, 290, 160]
+    shapeName: rect
+    fill: {type: solid, color: "$card"}
+  - elementId: comp3-icon
+    elementType: icon
+    bounds: [660, 373, 28, 28]
+    iconName: "fas:coins"
+    fill: {type: solid, color: "$primary"}
+  - elementId: comp3-title
+    elementType: text
+    bounds: [698, 372, 212, 28]
+    content:
+      style: "$heading"
+      fontSize: 18
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p>Token Budget</p>
+  - elementId: comp3-desc
+    elementType: text
+    bounds: [660, 410, 250, 90]
+    content:
+      style: "$body"
+      fontSize: 14
+      lineHeight: 1.5
+      color: "$secondary"
+      align: [left, top]
+      text: |
+        <p>渐进式压缩阈值，超过阈值自动触发压缩策略</p>
+  - elementId: comp4-bg
+    elementType: shape
+    bounds: [950, 355, 270, 160]
+    shapeName: rect
+    fill: {type: solid, color: "$card"}
+  - elementId: comp4-icon
+    elementType: icon
+    bounds: [970, 373, 28, 28]
+    iconName: "fas:sliders"
+    fill: {type: solid, color: "$primary"}
+  - elementId: comp4-title
+    elementType: text
+    bounds: [1008, 372, 192, 28]
+    content:
+      style: "$heading"
+      fontSize: 18
+      align: [left, middle]
+      wrap: false
+      text: |
+        <p>Context Profile</p>
+  - elementId: comp4-desc
+    elementType: text
+    bounds: [970, 410, 230, 90]
+    content:
+      style: "$body"
+      fontSize: 14
+      lineHeight: 1.5
+      color: "$secondary"
+      align: [left, top]
+      text: |
+        <p>四档预算配置：Cheap / Balanced / Max / Custom</p>
+  - elementId: persist-note
+    elementType: text
+    bounds: [60, 525, 700, 40]
+    content:
+      style: "$body"
+      fontSize: 16
+      lineHeight: 1.5
+      color: "$secondary"
+      align: [left, middle]
+      text: |
+        <p>上下文构建记录持久化到 <span style="color:$primary;">context_builds</span> 表，Token 使用记录到 <span style="color:$primary;">token_usage</span> 表</p>
+  - elementId: page-num
+    elementType: text
+    bounds: [1160, 680, 60, 20]
+    content:
+      style: "$caption"
+      fontSize: 14
+      align: [right, middle]
+      wrap: false
+      text: |
+        <p>09</p>

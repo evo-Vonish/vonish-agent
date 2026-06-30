@@ -79,6 +79,24 @@ def _read_text_silent(path: Path) -> str:
         return ""
 
 
+TEXT_ENCODINGS = ("utf-8", "utf-8-sig", "gbk", "gb18030")
+
+
+def _read_text_multi(path: Path) -> tuple[str, str]:
+    """Read text trying several encodings (handles BOM and Chinese GBK/GB18030).
+
+    Returns (text, encoding_used). Raises UnicodeDecodeError if none decode —
+    that signals genuinely binary content (callers should fall back to base64).
+    """
+    last_err: UnicodeDecodeError | None = None
+    for enc in TEXT_ENCODINGS:
+        try:
+            return path.read_text(encoding=enc), enc
+        except UnicodeDecodeError as exc:
+            last_err = exc
+    raise last_err or UnicodeDecodeError("utf-8", b"", 0, 1, "no encoding matched")
+
+
 # ---------------------------------------------------------------------------
 # ReadFileTool
 # ---------------------------------------------------------------------------
@@ -141,15 +159,18 @@ class ReadFileTool(BaseTool):
                 error=f"Not a regular file: {path}",
             )
 
-        # Read content
+        # Read content (multi-encoding fallback: utf-8 / utf-8-sig / gbk / gb18030)
         try:
-            content = file_path.read_text(encoding="utf-8")
+            content, used_encoding = _read_text_multi(file_path)
         except UnicodeDecodeError:
             return ToolResult(
                 success=False,
                 tool_name=self.name,
                 path=str(file_path),
-                error=f"File is not valid UTF-8: {path}",
+                error=(
+                    f"File could not be decoded as text (tried utf-8/utf-8-sig/gbk/gb18030). "
+                    f"If it is binary, read it with encoding=base64: {path}"
+                ),
             )
 
         total_lines = content.count("\n") + (1 if content and not content.endswith("\n") else 0)
@@ -169,6 +190,7 @@ class ReadFileTool(BaseTool):
                     "total_lines": total_lines,
                     "shown_lines": total_lines,
                     "truncated": False,
+                    "encoding": used_encoding,
                 },
             )
 
@@ -203,6 +225,7 @@ class ReadFileTool(BaseTool):
             "total_lines": total_lines,
             "shown_lines": shown_count,
             "truncated": truncated,
+            "encoding": used_encoding,
         }
         if truncated:
             meta["next_start_line"] = zero_end + 1
