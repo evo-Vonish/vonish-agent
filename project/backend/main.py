@@ -239,12 +239,15 @@ def _register_routers(app: FastAPI) -> None:
     from api.memory import router as memory_router
     from api.models import router as models_router
     from api.api_configs import router as api_configs_router
+    from api.ai_settings import router as ai_settings_router
     from api.prompt import router as prompt_router
     from api.auth import router as auth_router
     from api.browser_runtime import router as browser_runtime_router
+    from api.reader import router as reader_router
 
     app.include_router(auth_router)
     app.include_router(browser_runtime_router)
+    app.include_router(reader_router)
     app.include_router(chat_router)
     app.include_router(conversations_router)
     app.include_router(workspace_router)
@@ -254,6 +257,7 @@ def _register_routers(app: FastAPI) -> None:
     app.include_router(memory_router)
     app.include_router(models_router)
     app.include_router(api_configs_router)
+    app.include_router(ai_settings_router)
     app.include_router(prompt_router)
 
     # ── Frontend static files (disabled in dev mode — use Vite dev server on :18473)

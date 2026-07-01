@@ -4,7 +4,7 @@ import { previewWorkspaceFile, readWorkspaceFile, saveWorkspaceFile } from '@/se
 import { useUIStore } from '@/stores/uiStore';
 import { useWorkspaceStore } from '@/stores/workspaceStore';
 
-export type WorkbenchTabType = 'file' | 'settings' | 'workspace' | 'browser';
+export type WorkbenchTabType = 'file' | 'settings' | 'workspace' | 'browser' | 'reader';
 
 export interface WorkbenchTab {
   id: string;
@@ -37,6 +37,8 @@ export interface WorkbenchTab {
   browserScreenshotRef?: string;
   browserSourceTool?: string;
   browserUpdatedAt?: string;
+  /** Reader (crawler) panel: the URL being scraped/read. */
+  readerUrl?: string;
 }
 
 export interface BrowserWorkbenchPayload {
@@ -117,6 +119,7 @@ interface WorkbenchState {
   setActiveTab: (id: string) => void;
   openSpecialTab: (type: 'settings' | 'workspace') => void;
   openBrowserTab: (payload: BrowserWorkbenchPayload) => void;
+  openReaderTab: (url: string, opts?: { title?: string }) => void;
   signalArtifactRefresh: (workspaceId: string | null | undefined, path: string) => void;
   openFile: (
     workspaceId: string | null,
@@ -195,6 +198,40 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
         readonly: true,
         editable: false,
         ...nextPatch,
+      };
+      return {
+        tabs: [...state.tabs, tab],
+        activeTabId: id,
+        panelWidth: editorWidthFloor(state.panelWidth),
+      };
+    });
+  },
+
+  openReaderTab: (url, opts) => {
+    const clean = String(url ?? '').trim();
+    if (!clean) return;
+    const id = `reader:${clean}`;
+    let title = opts?.title?.trim() || '';
+    if (!title) {
+      try {
+        title = new URL(clean).hostname || clean;
+      } catch {
+        title = clean;
+      }
+    }
+    useUIStore.getState().setRightPanelOpen(true);
+    set((state) => {
+      const existing = state.tabs.find((tab) => tab.id === id);
+      if (existing) {
+        return { activeTabId: id, panelWidth: editorWidthFloor(state.panelWidth) };
+      }
+      const tab: WorkbenchTab = {
+        id,
+        type: 'reader',
+        title,
+        readerUrl: clean,
+        readonly: true,
+        editable: false,
       };
       return {
         tabs: [...state.tabs, tab],

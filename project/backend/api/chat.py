@@ -20,7 +20,7 @@ from core.config import MODEL_CONFIGS
 from core.logging import get_logger
 from core.streaming import SSEStream, sse_event
 from db.session import get_db
-from services.api_config_service import get_default_api_config
+from services.ai_settings_service import resolve_model_config
 
 logger = get_logger(__name__)
 
@@ -163,7 +163,7 @@ async def chat_stream(
     if request.workspace_id:
         await require_workspace_access(db, user, request.workspace_id)
     api_config = (
-        await get_default_api_config(db, user.id, provider)
+        await resolve_model_config(db, user.id, provider)
         if provider in ("deepseek", "kimi")
         else None
     )
@@ -918,7 +918,7 @@ async def polish_text(
         if provider not in ("deepseek", "kimi"):
             raise ValueError(f"Unsupported polish model: {request.model}")
 
-        config = await get_default_api_config(db, user.id, provider)
+        config = await resolve_model_config(db, user.id, provider)
         if not config or not config.api_key:
             raise ValueError(f"No API configuration found for provider: {provider}")
 

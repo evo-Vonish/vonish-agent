@@ -91,7 +91,41 @@ async def init_db() -> None:
     async with engine.begin() as conn:
         logger.info("Creating database tables...")
         await conn.run_sync(Base.metadata.create_all)
+        await _run_lightweight_migrations(conn)
         logger.info("Database tables created.")
+
+
+async def _run_lightweight_migrations(conn) -> None:
+    """Additive, idempotent column migrations for environments without Alembic.
+
+    ``create_all`` only creates missing tables; it never ALTERs an existing one,
+    so a newly-added column on a pre-existing table must be added by hand. Each
+    step checks the live schema first and is safe to run on every startup.
+    """
+    from sqlalchemy import inspect as sa_inspect, text
+
+    def _columns(sync_conn) -> set[str]:
+        try:
+            return {c["name"] for c in sa_inspect(sync_conn).get_columns("conversations")}
+        except Exception:
+            return set()
+
+    cols = await conn.run_sync(_columns)
+    if cols and "mode" not in cols:
+        logger.info("Migrating: adding conversations.mode column (default 'chat')")
+        await conn.execute(
+            text("ALTER TABLE conversations ADD COLUMN mode VARCHAR(20) DEFAULT 'chat'")
+        )
+        try:
+            await conn.execute(text("UPDATE conversations SET mode = 'chat' WHERE mode IS NULL"))
+        except Exception:  # pragma: no cover - best effort backfill
+            pass
+    try:
+        await conn.execute(
+            text("CREATE INDEX IF NOT EXISTS ix_conversations_mode ON conversations (mode)")
+        )
+    except Exception as exc:  # pragma: no cover - non-fatal
+        logger.debug(f"mode index create skipped: {exc}")
 
 
 async def close_db() -> None:

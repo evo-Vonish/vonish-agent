@@ -55,7 +55,24 @@ class Settings(BaseSettings):
         default="https://api.moonshot.cn/v1",
         alias="KIMI_API_BASE",
     )
+    glm_api_key: str = Field(default="", alias="GLM_API_KEY")
+    glm_api_base: str = Field(
+        default="https://open.bigmodel.cn/api/paas/v4",
+        alias="GLM_API_BASE",
+    )
     openai_api_key: str = Field(default="", alias="OPENAI_API_KEY")
+
+    # Official AI gateway (Vonish gateway proxy). In "official" mode the client
+    # holds only a short-lived gateway token; the real provider keys live behind
+    # this gateway and never reach the client. (Gateway itself is still a stub.)
+    official_gateway_base: str = Field(
+        default="https://api.vonish.local/v1",
+        alias="OFFICIAL_GATEWAY_BASE",
+    )
+    official_gateway_enabled: bool = Field(default=True, alias="OFFICIAL_GATEWAY_ENABLED")
+    official_gateway_token_ttl_minutes: int = Field(
+        default=15, alias="OFFICIAL_GATEWAY_TOKEN_TTL_MINUTES"
+    )
 
     # Workspace
     workspace_root: str = Field(

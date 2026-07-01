@@ -102,39 +102,56 @@ export function ProcessPanel({ segments, message }: ProcessPanelProps) {
 
   if (segments.length === 0) return null;
 
-  return (
-    <div className="relative w-full pl-9">
-      {!open && (
-        <span
-          className={cn('workflow-rail-line', stats.hasError && !isStreaming && 'workflow-rail-line-error')}
-        />
-      )}
-      <span
-        className={cn(
-          'workflow-rail-icon border-[#c66a38]/35 bg-[#1f160f] text-[#e0a072]',
-          isStreaming && 'workflow-rail-icon-running',
-          stats.hasError && !isStreaming && 'workflow-rail-icon-error',
-        )}
-      >
-        {isStreaming ? <Loader2 className="h-4 w-4 animate-spin" /> : <Workflow className="h-4 w-4" />}
-      </span>
+  // Tone drives the framed-drawer border + the status-colored left edge ("状态线").
+  const tone: 'running' | 'error' | 'neutral' = isStreaming
+    ? 'running'
+    : stats.hasError
+      ? 'error'
+      : 'neutral';
 
+  return (
+    <div
+      className={cn(
+        'w-full overflow-hidden rounded-xl border border-l-2 bg-white/[0.015] transition-colors',
+        tone === 'running'
+          ? 'border-[#c66a38]/22 border-l-[#e0a072]/70'
+          : tone === 'error'
+            ? 'border-error/25 border-l-error/70'
+            : 'border-white/[0.08] border-l-[#c66a38]/45',
+      )}
+    >
       <button
         type="button"
-        className="group flex max-w-full items-center gap-2 text-left text-[15px] font-semibold text-foreground-muted transition-colors duration-200 hover:text-foreground"
+        className="group flex w-full items-center gap-2.5 px-3.5 py-2.5 text-left transition-colors hover:bg-white/[0.02]"
         onClick={() => disclosure.toggle()}
       >
-        <span className="execution-title min-w-0 truncate" data-motion={isStreaming ? 'running' : 'idle'}>
+        <span
+          className={cn(
+            'flex h-6 w-6 shrink-0 items-center justify-center rounded-full border transition-colors',
+            tone === 'running'
+              ? 'border-[#c66a38]/40 bg-[#1f160f] text-[#e0a072]'
+              : tone === 'error'
+                ? 'border-error/40 bg-error/10 text-error'
+                : 'border-white/10 bg-[#161514] text-[#9a9590]',
+          )}
+        >
+          {isStreaming ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Workflow className="h-3.5 w-3.5" />}
+        </span>
+        <span
+          className="execution-title min-w-0 flex-1 truncate text-[14px] font-semibold text-foreground-muted"
+          data-motion={isStreaming ? 'running' : 'idle'}
+          data-kind="segment"
+        >
           {isStreaming ? '正在工作…' : '工作过程'}
           <span className="ml-2 font-normal text-foreground-subtle">{summary}</span>
         </span>
-        <span className="rounded-md p-0.5 text-foreground-subtle transition-colors group-hover:bg-white/5 group-hover:text-foreground">
-          {open ? <ChevronDown className="h-4 w-4 shrink-0" /> : <ChevronRight className="h-4 w-4 shrink-0" />}
+        <span className="shrink-0 rounded-md p-0.5 text-foreground-subtle transition-colors group-hover:bg-white/5 group-hover:text-foreground">
+          {open ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
         </span>
       </button>
 
       <ExecutionCollapse open={open}>
-        <div className="mt-2.5 space-y-2.5">
+        <div className="space-y-2.5 border-t border-white/[0.06] px-3.5 py-3">
           {segments.map((segment, index) => (
             <SegmentRenderer key={`${segment.id}-${index}`} segment={segment} />
           ))}

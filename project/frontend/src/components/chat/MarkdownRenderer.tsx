@@ -4,6 +4,7 @@ import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
 import { cn } from '@/lib/utils';
 import { CodeBlock } from './CodeBlock';
+import { useWorkbenchStore } from '@/stores/workbenchStore';
 import 'katex/dist/katex.min.css';
 
 interface MarkdownRendererProps {
@@ -34,9 +35,31 @@ export function MarkdownRenderer({ content, className }: MarkdownRendererProps) 
           }
           return <CodeBlock language={match?.[1]} code={code} />;
         },
-        a({ children, ...props }) {
+        a({ children, href, ...props }) {
+          const isExternal = typeof href === 'string' && /^https?:\/\//i.test(href);
           return (
-            <a {...props} target="_blank" rel="noopener noreferrer">
+            <a
+              {...props}
+              href={href}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={(event) => {
+                // Modifier / non-left clicks keep native behaviour (open in new tab, etc.).
+                if (
+                  !isExternal ||
+                  event.metaKey ||
+                  event.ctrlKey ||
+                  event.shiftKey ||
+                  event.altKey ||
+                  event.button !== 0
+                ) {
+                  return;
+                }
+                // Plain click → open the in-app reader panel instead of navigating away.
+                event.preventDefault();
+                useWorkbenchStore.getState().openReaderTab(href as string);
+              }}
+            >
               {children}
             </a>
           );

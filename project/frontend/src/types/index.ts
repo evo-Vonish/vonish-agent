@@ -191,6 +191,7 @@ export interface Conversation {
   createdAt: number;
   updatedAt: number;
   messageCount: number;
+  mode?: 'chat' | 'work' | 'code';
   metadata?: Record<string, unknown>;
 }
 

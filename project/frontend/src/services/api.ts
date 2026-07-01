@@ -20,6 +20,7 @@ interface BackendConversation {
   created_at: string;
   updated_at: string;
   message_count: number;
+  mode?: 'chat' | 'work' | 'code';
   metadata?: Record<string, unknown>;
 }
 
@@ -107,6 +108,7 @@ function toConversation(conversation: BackendConversation): Conversation {
     createdAt: toTimestamp(conversation.created_at),
     updatedAt: toTimestamp(conversation.updated_at),
     messageCount: conversation.message_count,
+    mode: conversation.mode ?? 'chat',
     metadata: conversation.metadata ?? {},
   };
 }
@@ -203,6 +205,7 @@ export async function createConversation(
   title: string,
   model: string,
   metadata: Record<string, unknown> = {},
+  mode: 'chat' | 'work' | 'code' = 'chat',
 ): Promise<Conversation> {
   const response = await fetch('/api/conversations', {
     method: 'POST',
@@ -211,11 +214,28 @@ export async function createConversation(
       title,
       model,
       context_profile: 'balanced',
+      mode,
       metadata,
     }),
   });
   if (!response.ok) {
     throw new Error(`Failed to create conversation: HTTP ${response.status}`);
+  }
+  const conversation = (await response.json()) as BackendConversation;
+  return toConversation(conversation);
+}
+
+export async function updateConversationMode(
+  conversationId: string,
+  mode: 'chat' | 'work' | 'code',
+): Promise<Conversation> {
+  const response = await fetch(`/api/conversations/${conversationId}/mode`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ mode }),
+  });
+  if (!response.ok) {
+    throw new Error(`Failed to update conversation mode: HTTP ${response.status}`);
   }
   const conversation = (await response.json()) as BackendConversation;
   return toConversation(conversation);

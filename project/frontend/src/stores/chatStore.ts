@@ -23,6 +23,7 @@ import {
   listConversations,
   listModels,
   renameProject as apiRenameProject,
+  updateConversationMode as apiUpdateConversationMode,
   streamChat,
   stopChat,
   getConversationMessages,
@@ -146,6 +147,7 @@ interface ChatState {
   retryMessage: (messageId: string) => Promise<void>;
   selectConversation: (id: string) => Promise<void>;
   createConversation: (title?: string) => Promise<string>;
+  moveConversationMode: (conversationId: string, mode: 'chat' | 'work' | 'code') => Promise<void>;
   createProject: (input: { name: string; directoryPath?: string }) => Promise<string>;
   deleteConversation: (id: string) => Promise<void>;
   renameProject: (projectId: string, name: string) => Promise<void>;
@@ -214,6 +216,23 @@ const fallbackModels: Model[] = [
 
 let createConversationPromise: Promise<string> | null = null;
 let initializePromise: Promise<void> | null = null;
+
+/**
+ * Pure selector: given the loaded conversations, return the most recently
+ * updated one belonging to `mode` (missing mode falls back to 'chat').
+ * Used by the Sidebar to land on the newest conversation when switching modes.
+ */
+export function latestConversationForMode(
+  conversations: Conversation[],
+  mode: 'chat' | 'work' | 'code',
+): Conversation | undefined {
+  return conversations
+    .filter((conversation) => (conversation.mode ?? 'chat') === mode)
+    .reduce<Conversation | undefined>((latest, conversation) => {
+      if (!latest || conversation.updatedAt > latest.updatedAt) return conversation;
+      return latest;
+    }, undefined);
+}
 
 function appendMessageToConversation(
   conversations: Conversation[],
@@ -1858,6 +1877,12 @@ export const useChatStore = create<ChatState>((set, get) => ({
     const conversation = get().conversations.find((c) => c.id === id);
     if (!conversation) return;
 
+    // Keep the UI mode in sync with the selected conversation's mode.
+    const conversationMode = conversation.mode ?? 'chat';
+    if (useUIStore.getState().activeMode !== conversationMode) {
+      useUIStore.getState().setActiveMode(conversationMode);
+    }
+
     set((state) => {
       const runtime = state.conversationRuntimes[id];
       const localMessages = conversation.messages ?? [];
@@ -1961,7 +1986,8 @@ export const useChatStore = create<ChatState>((set, get) => ({
       const metadata = projectId
         ? { project_id: projectId, project_name: String(projectName), workspace_id: String(workspaceId) }
         : {};
-      const conversation = await apiCreateConversation(title, get().selectedModelId, metadata);
+      const mode = useUIStore.getState().activeMode;
+      const conversation = await apiCreateConversation(title, get().selectedModelId, metadata, mode);
       set((state) => ({
         conversations: [conversation, ...state.conversations.filter((item) => item.id !== conversation.id)],
         currentConversationId: conversation.id,
@@ -1986,6 +2012,38 @@ export const useChatStore = create<ChatState>((set, get) => ({
       throw error;
     } finally {
       createConversationPromise = null;
+    }
+  },
+
+  moveConversationMode: async (conversationId, mode) => {
+    // Optimistically flip local mode so the row leaves the current list immediately.
+    const previousMode = get().conversations.find((c) => c.id === conversationId)?.mode ?? 'chat';
+    set((state) => ({
+      conversations: state.conversations.map((c) =>
+        c.id === conversationId ? { ...c, mode } : c,
+      ),
+    }));
+    try {
+      const updated = await apiUpdateConversationMode(conversationId, mode);
+      set((state) => ({
+        conversations: state.conversations.map((c) =>
+          c.id === conversationId ? { ...c, mode: updated.mode ?? mode } : c,
+        ),
+      }));
+      // If we just moved the conversation currently open, realign the UI mode to it
+      // so it stays visible (and the main area matches its new mode).
+      if (get().currentConversationId === conversationId) {
+        useUIStore.getState().setActiveMode(updated.mode ?? mode);
+      }
+    } catch (error) {
+      // Roll back the optimistic change on failure.
+      set((state) => ({
+        conversations: state.conversations.map((c) =>
+          c.id === conversationId ? { ...c, mode: previousMode } : c,
+        ),
+        apiError: error instanceof Error ? error.message : String(error),
+      }));
+      throw error;
     }
   },
 

@@ -46,7 +46,12 @@ class CreateConversationRequest(BaseModel):
     title: str = Field(default="新对话")
     model: str = Field(default="deepseek-v4-pro")
     context_profile: str = Field(default="balanced")
+    mode: str = Field(default="chat", description="UI surface: chat | work | code")
     metadata: dict[str, Any] = Field(default_factory=dict)
+
+
+class UpdateConversationModeRequest(BaseModel):
+    mode: str = Field(..., description="Move the conversation to this mode: chat | work | code")
 
 
 class ConversationResponse(BaseModel):
@@ -54,6 +59,7 @@ class ConversationResponse(BaseModel):
     title: str
     model: str
     context_profile: str
+    mode: str = "chat"
     created_at: str
     updated_at: str
     message_count: int = 0
@@ -99,12 +105,22 @@ class ProjectResponse(BaseModel):
     first_conversation: ConversationResponse | None = None
 
 
+_VALID_MODES = {"chat", "work", "code"}
+
+
+def _normalize_mode(value: Any) -> str:
+    """Coerce any incoming mode to a known surface, defaulting to 'chat'."""
+    v = str(value or "chat").lower()
+    return v if v in _VALID_MODES else "chat"
+
+
 def _conv_to_response(conv: Conversation, msg_count: int = 0) -> ConversationResponse:
     return ConversationResponse(
         id=str(conv.id),
         title=conv.title,
         model=conv.model,
         context_profile=conv.context_profile,
+        mode=_normalize_mode(getattr(conv, "mode", None)),
         created_at=conv.created_at.isoformat() if conv.created_at else "",
         updated_at=conv.updated_at.isoformat() if conv.updated_at else "",
         message_count=msg_count,
@@ -199,6 +215,7 @@ async def create_conversation(
         title=request.title,
         model=request.model,
         context_profile=request.context_profile,
+        mode=_normalize_mode(request.mode),
         workspace_path=workspace_path,
         metadata_=meta,
     )
@@ -213,12 +230,16 @@ async def create_conversation(
 async def list_conversations(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
+    mode: str | None = Query(default=None, description="Filter by UI surface: chat | work | code"),
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     uid = _user_uuid(user)
+    mode_filter = _normalize_mode(mode) if mode else None
     # Count total
     count_q = select(func.count(Conversation.id)).where(Conversation.user_id == uid)
+    if mode_filter:
+        count_q = count_q.where(Conversation.mode == mode_filter)
     total = (await db.execute(count_q)).scalar() or 0
 
     # Fetch page with message count
@@ -229,6 +250,8 @@ async def list_conversations(
         .offset((page - 1) * page_size)
         .limit(page_size)
     )
+    if mode_filter:
+        q = q.where(Conversation.mode == mode_filter)
     rows = (await db.execute(q)).scalars().all()
 
     # Get message counts in one query
@@ -483,6 +506,24 @@ async def summarize_title(
     conv.title = title
     await db.commit()
     return SummarizeTitleResponse(title=title)
+
+
+@router.patch("/conversations/{conversation_id}/mode", response_model=ConversationResponse)
+async def update_conversation_mode(
+    conversation_id: str,
+    request: UpdateConversationModeRequest,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Move a conversation to a different UI surface (chat | work | code)."""
+    conv = await get_owned_conversation(db, user, conversation_id)
+    conv.mode = _normalize_mode(request.mode)
+    await db.commit()
+    await db.refresh(conv)
+    cnt_q = select(func.count(Message.id)).where(Message.conversation_id == conv.id)
+    msg_count = (await db.execute(cnt_q)).scalar() or 0
+    logger.info(f"Moved conversation {conversation_id} to mode={conv.mode}")
+    return _conv_to_response(conv, msg_count)
 
 
 @router.delete("/conversations/{conversation_id}")
@@ -799,6 +840,7 @@ async def get_conversation_messages(
 @router.get("/conversations/search", response_model=ConversationSearchResponse)
 async def search_conversations(
     q: str = Query(..., min_length=1, description="Search query"),
+    mode: str | None = Query(default=None, description="Filter by UI surface: chat | work | code"),
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -812,8 +854,11 @@ async def search_conversations(
     if not query_lower:
         return ConversationSearchResponse(results=[], total=0)
 
+    mode_filter = _normalize_mode(mode) if mode else None
     # Fetch all conversations for this user
     conv_q = select(Conversation).where(Conversation.user_id == uid)
+    if mode_filter:
+        conv_q = conv_q.where(Conversation.mode == mode_filter)
     conv_rows = (await db.execute(conv_q)).scalars().all()
     conv_map: dict[UUID, Conversation] = {c.id: c for c in conv_rows}
 

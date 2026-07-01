@@ -19,8 +19,8 @@ import {
   X,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { useUIStore } from '@/stores/uiStore';
-import { useChatStore } from '@/stores/chatStore';
+import { useUIStore, type AppMode } from '@/stores/uiStore';
+import { useChatStore, latestConversationForMode } from '@/stores/chatStore';
 import { useSessionDraftStore } from '@/stores/sessionDraftStore';
 import { useWorkspaceStore } from '@/stores/workspaceStore';
 import { useI18n } from '@/i18n';
@@ -176,6 +176,8 @@ function ConversationRow({
   onSelect,
   onExport,
   onDelete,
+  onMove,
+  moveTarget,
   isRunning = false,
 }: {
   conversation: Conversation;
@@ -185,8 +187,11 @@ function ConversationRow({
   onSelect: () => void;
   onExport: () => void;
   onDelete: () => void;
+  onMove?: () => void;
+  moveTarget?: AppMode;
   isRunning?: boolean;
 }) {
+  const moveLabel = moveTarget === 'work' ? '移到 Work' : moveTarget === 'chat' ? '移到 Chat' : '';
   return (
     <div
       role="button"
@@ -226,6 +231,11 @@ function ConversationRow({
       </div>
       <div className="flex shrink-0 items-center gap-0.5">
         {isRunning && <Loader2 className="mr-1 mt-0.5 h-3.5 w-3.5 animate-spin text-foreground-muted" />}
+        {onMove && moveTarget && (
+          <SidebarIconButton title={moveLabel} onClick={(event) => { event.stopPropagation(); onMove(); }}>
+            {moveTarget === 'work' ? <Briefcase className="h-3.5 w-3.5" /> : <MessageSquare className="h-3.5 w-3.5" />}
+          </SidebarIconButton>
+        )}
         <SidebarIconButton title="导出" onClick={(event) => { event.stopPropagation(); onExport(); }}>
           <Download className="h-3.5 w-3.5" />
         </SidebarIconButton>
@@ -555,6 +565,8 @@ export function Sidebar({ className }: SidebarProps) {
     selectConversation,
     deleteConversation,
     createConversation,
+    moveConversationMode,
+    clearMessages,
     createProject,
     renameProject,
     deleteProject,
@@ -606,21 +618,35 @@ export function Sidebar({ className }: SidebarProps) {
   }, [searchQuery]);
 
   const isSearching = searchQuery.trim().length > 0;
+  // Conversations belonging to the currently active mode (missing mode => 'chat').
+  // `code` naturally yields an empty list.
+  const modeConversations = useMemo(
+    () => conversations.filter((conversation) => (conversation.mode ?? 'chat') === activeMode),
+    [conversations, activeMode],
+  );
   const displayConversations: Conversation[] = isSearching
-    ? searchResults.map((result) => ({
-        id: result.conversation_id,
-        title: result.title,
-        messages: [],
-        model: '',
-        createdAt: new Date(result.updated_at).getTime(),
-        updatedAt: new Date(result.updated_at).getTime(),
-        messageCount: result.matches.length,
-        metadata: {},
-      }))
-    : conversations;
+    ? searchResults
+        // Search results carry no mode; look it up from the loaded conversations
+        // (default 'chat') so results stay scoped to the active mode.
+        .filter((result) => {
+          const loaded = conversations.find((c) => c.id === result.conversation_id);
+          return (loaded?.mode ?? 'chat') === activeMode;
+        })
+        .map((result) => ({
+          id: result.conversation_id,
+          title: result.title,
+          messages: [],
+          model: '',
+          createdAt: new Date(result.updated_at).getTime(),
+          updatedAt: new Date(result.updated_at).getTime(),
+          messageCount: result.matches.length,
+          mode: activeMode,
+          metadata: {},
+        }))
+    : modeConversations;
 
   const projectGroups = useMemo(() => {
-    return conversations
+    return modeConversations
       .reduce<Array<{ id: string; name: string; workspaceId: string; conversations: Conversation[] }>>((items, conversation) => {
         const projectId = String(conversation.metadata?.project_id ?? '');
         if (!projectId) return items;
@@ -638,7 +664,7 @@ export function Sidebar({ className }: SidebarProps) {
         return items;
       }, [])
       .sort((a, b) => Math.max(...b.conversations.map((c) => c.updatedAt)) - Math.max(...a.conversations.map((c) => c.updatedAt)));
-  }, [conversations]);
+  }, [modeConversations]);
 
   const looseConversations = isSearching ? displayConversations : displayConversations.filter((conversation) => !conversation.metadata?.project_id);
   const exportTarget = exportConversationId ? conversations.find((conversation) => conversation.id === exportConversationId) : undefined;
@@ -726,6 +752,18 @@ export function Sidebar({ className }: SidebarProps) {
               onClick={() => {
                 setActiveMode(tab.id);
                 setSearchQuery('');
+                // Land on the most recent conversation of the target mode, if any.
+                // `code` has none, so this clears the selection into the placeholder.
+                const latest = latestConversationForMode(conversations, tab.id);
+                if (latest) {
+                  setDraftWorkspaceId(
+                    String(latest.metadata?.project_id || latest.metadata?.workspace_id || '') || null,
+                  );
+                  void selectConversation(latest.id);
+                } else {
+                  setDraftWorkspaceId(null);
+                  clearMessages();
+                }
               }}
               className={cn(
                 'flex items-center justify-center gap-1.5 rounded px-2 py-1.5 text-[12px] font-semibold transition-colors',
@@ -884,6 +922,12 @@ export function Sidebar({ className }: SidebarProps) {
                                 onDelete={() => {
                                   if (window.confirm('删除该会话？')) void deleteConversation(conversation.id);
                                 }}
+                                moveTarget={activeMode === 'work' ? 'chat' : activeMode === 'chat' ? 'work' : undefined}
+                                onMove={
+                                  activeMode === 'chat' || activeMode === 'work'
+                                    ? () => void moveConversationMode(conversation.id, activeMode === 'work' ? 'chat' : 'work')
+                                    : undefined
+                                }
                               />
                             ))}
                           </div>
@@ -922,6 +966,12 @@ export function Sidebar({ className }: SidebarProps) {
                     onDelete={() => {
                       if (window.confirm('删除该会话？')) void deleteConversation(conversation.id);
                     }}
+                    moveTarget={activeMode === 'work' ? 'chat' : activeMode === 'chat' ? 'work' : undefined}
+                    onMove={
+                      activeMode === 'chat' || activeMode === 'work'
+                        ? () => void moveConversationMode(conversation.id, activeMode === 'work' ? 'chat' : 'work')
+                        : undefined
+                    }
                   />
                 ))}
               </div>
@@ -980,7 +1030,7 @@ export function Sidebar({ className }: SidebarProps) {
           <div className="absolute left-full top-2 z-40 ml-2 w-[240px] overflow-hidden rounded-md border border-white/[0.1] bg-[#202020] shadow-2xl">
             <div className="border-b border-white/[0.08] px-3 py-2 text-xs font-medium text-foreground">最近对话</div>
             <div className="max-h-[360px] space-y-1 overflow-y-auto p-2">
-              {conversations.slice(0, 8).map((conversation) => (
+              {modeConversations.slice(0, 8).map((conversation) => (
                 <button
                   key={conversation.id}
                   className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-xs text-foreground-muted hover:bg-surface-hover hover:text-foreground"

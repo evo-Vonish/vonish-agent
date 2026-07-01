@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from agent.model_adapter import MessageBlock, ModelAdapterFactory
 from core.config import MODEL_CONFIGS
 from core.logging import get_logger
-from services.api_config_service import get_default_api_config
+from services.ai_settings_service import resolve_model_config
 
 logger = get_logger(__name__)
 
@@ -54,7 +54,7 @@ async def _complete_short_text(
 ) -> str:
     provider = MODEL_CONFIGS.get(model).provider if model in MODEL_CONFIGS else ""
     api_config = (
-        await get_default_api_config(db, user_id, provider)
+        await resolve_model_config(db, user_id, provider)
         if provider in ("deepseek", "kimi")
         else None
     )

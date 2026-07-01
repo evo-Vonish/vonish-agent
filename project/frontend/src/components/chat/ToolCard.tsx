@@ -36,6 +36,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { useWorkbenchStore } from '@/stores/workbenchStore';
 import type { ToolCall } from '@/types';
 import { formatDuration } from '@/lib/utils';
 import { ExecutionCollapse } from './ExecutionCollapse';
@@ -213,30 +214,38 @@ function extractSearchResults(result: unknown) {
 
 function SearchResultView({ result }: { result: unknown }) {
   const items = extractSearchResults(result);
+  const openReaderTab = useWorkbenchStore((s) => s.openReaderTab);
   if (!items.length) return null;
   return (
-    <div className="space-y-1.5 py-1">
+    <div className="space-y-1 py-1">
       {items.map((item, index) => (
-        <div key={`${item.url}-${index}`} className="flex items-start gap-2 rounded-md px-1 py-1.5">
+        <div
+          key={`${item.url}-${index}`}
+          onClick={() => item.url && openReaderTab(item.url)}
+          className={cn(
+            'flex items-start gap-2 rounded-md px-1.5 py-1.5 transition-colors',
+            item.url && 'cursor-pointer hover:bg-white/[0.045]',
+          )}
+          title={item.url ? '在右侧阅读器中爬取并查看' : undefined}
+        >
           <span className="mt-0.5 w-5 shrink-0 text-right font-mono-code text-[10.5px] text-[#5c5855]">
             {index + 1}
           </span>
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5">
-              {item.url ? (
+              <span className="truncate text-[12.5px] font-medium text-[#e8e6e3]">{item.title}</span>
+              {item.url && (
                 <a
                   href={item.url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="truncate text-[12.5px] font-medium text-[#e8e6e3] hover:underline"
                   onClick={(event) => event.stopPropagation()}
+                  className="shrink-0 text-[#5c5855] transition-colors hover:text-[#9a9590]"
+                  title="在浏览器打开原网站"
                 >
-                  {item.title}
+                  <ExternalLink className="h-2.5 w-2.5" />
                 </a>
-              ) : (
-                <span className="truncate text-[12.5px] font-medium text-[#e8e6e3]">{item.title}</span>
               )}
-              {item.url && <ExternalLink className="h-2.5 w-2.5 shrink-0 text-[#5c5855]" />}
             </div>
             {item.url && (
               <div className="mt-0.5 truncate font-mono-code text-[10.5px] text-primary/75">

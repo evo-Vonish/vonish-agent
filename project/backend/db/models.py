@@ -71,6 +71,9 @@ class User(Base):
     email: Mapped[str | None] = mapped_column(String(255), unique=True, nullable=True)
     avatar_url: Mapped[str | None] = mapped_column(Text, nullable=True)
     preferences: Mapped[dict[str, Any]] = mapped_column(JSON_DATA, default=dict)
+    # AI service mode: 'official' (Vonish gateway) | 'custom' (user's own provider key).
+    # NULL = not chosen yet -> resolved dynamically (custom if legacy keys exist, else official).
+    ai_service_mode: Mapped[str | None] = mapped_column(String(20), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
@@ -107,6 +110,11 @@ class Conversation(Base):
     title: Mapped[str] = mapped_column(String(255), default="新对话")
     model: Mapped[str] = mapped_column(String(50), default="deepseek-v4-pro")
     context_profile: Mapped[str] = mapped_column(String(20), default="balanced")
+    # UI surface the conversation belongs to: 'chat' | 'work' | 'code'.
+    # server_default keeps legacy rows / raw inserts valid; index supports per-mode listing.
+    mode: Mapped[str] = mapped_column(
+        String(20), default="chat", server_default="chat", index=True
+    )
     workspace_path: Mapped[str | None] = mapped_column(Text, nullable=True)
     metadata_: Mapped[dict[str, Any]] = mapped_column("metadata", JSON_DATA, default=dict)
     created_at: Mapped[datetime] = mapped_column(

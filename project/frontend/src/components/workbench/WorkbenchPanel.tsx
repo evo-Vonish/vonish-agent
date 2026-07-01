@@ -11,6 +11,7 @@ import { ConfirmCloseDialog } from './ConfirmCloseDialog';
 import { WorkspacePanel } from '@/components/workspace/WorkspacePanel';
 import { useChatStore } from '@/stores/chatStore';
 import { BrowserRenderer } from './BrowserRenderer';
+import { ReaderRenderer } from './ReaderRenderer';
 
 /**
  * The right-side workbench: a VS Code-style tab strip plus the active tab's
@@ -167,6 +168,7 @@ export function WorkbenchPanel() {
         {activeTab?.type === 'file' && <FileRenderer tab={activeTab} />}
         {activeTab?.type === 'settings' && <SettingsTab />}
         {activeTab?.type === 'browser' && <BrowserRenderer tab={activeTab} />}
+        {activeTab?.type === 'reader' && <ReaderRenderer tab={activeTab} />}
       </div>
 
       {pendingClose && (

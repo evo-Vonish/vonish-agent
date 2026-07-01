@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef } from 'react';
 import { useUIStore } from '@/stores/uiStore';
 import { useWorkbenchStore } from '@/stores/workbenchStore';
 import { MessageStream } from '@/components/chat';
+import { CodeModePlaceholder } from '@/components/chat/CodeModePlaceholder';
 import { Composer } from '@/components/composer';
 import { WorkbenchPanel, SelectionToolbar, InlineAIPrompt } from '@/components/workbench';
 import { DissonanceField } from './DissonanceField';
@@ -12,6 +13,7 @@ import { useChatStore } from '@/stores/chatStore';
 
 export function AgentIDEShell() {
   const { rightPanelOpen, setIsMobile } = useUIStore();
+  const activeMode = useUIStore((state) => state.activeMode);
   const hasMessages = useChatStore((state) => state.messages.length > 0);
   const panelWidth = useWorkbenchStore((state) => state.panelWidth);
   const setPanelWidth = useWorkbenchStore((state) => state.setPanelWidth);
@@ -60,8 +62,14 @@ export function AgentIDEShell() {
         <main className="flex min-w-0 flex-1 flex-col border-l border-white/[0.08] bg-background">
           <TopBar />
           <div className="relative flex min-h-0 flex-1 flex-col">
-            <MessageStream />
-            {hasMessages && <Composer />}
+            {activeMode === 'code' ? (
+              <CodeModePlaceholder />
+            ) : (
+              <>
+                <MessageStream />
+                {hasMessages && <Composer />}
+              </>
+            )}
           </div>
         </main>
 

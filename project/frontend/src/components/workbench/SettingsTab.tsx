@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { ContextManagerPanel } from '@/components/composer/ContextManagerPanel';
+import { AiServiceModeSection } from '@/components/workbench/AiServiceModeSection';
 import { useChatStore } from '@/stores/chatStore';
 import { useLanguageStore } from '@/stores/languageStore';
 import { useSettingsStore, type AutoSaveMode } from '@/stores/settingsStore';
@@ -238,11 +239,13 @@ export function SettingsTab() {
           )}
 
           {active === 'models' && (
-            <SettingsGroup title="模型与 API">
-              <div className="h-[calc(100vh-210px)] min-h-[520px]">
-                <ContextManagerPanel embedded lockedTab="api" className="border-0 bg-transparent" />
-              </div>
-            </SettingsGroup>
+            <AiServiceModeSection
+              customPanel={
+                <div className="h-[calc(100vh-360px)] min-h-[440px]">
+                  <ContextManagerPanel embedded lockedTab="api" className="border-0 bg-transparent" />
+                </div>
+              }
+            />
           )}
 
           {active === 'tools' && (
