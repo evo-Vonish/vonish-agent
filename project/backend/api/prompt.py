@@ -50,6 +50,7 @@ _tool_configs: dict[str, bool] = {
     "review_presentation": True,
     "experiment_svg_route": True,
     # Visual Asset Engine (图片供应链)
+    "image_search": True,
     "visual_asset_search": True,
     "visual_asset_fetch": True,
     "visual_asset_prepare": True,

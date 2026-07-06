@@ -88,7 +88,7 @@ def main() -> int:
               f"size={f['size_bytes']}B status={f['license_status']}")
         print(f"[3/3] prepare : path={p['path']} {p['width']}x{p['height']} "
               f"size={p['size_bytes']}B ops={p['operations']}")
-        print("[visual_asset smoke] PASS — full chain succeeded.")
+        print("[visual_asset smoke] PASS - full chain succeeded.")
     return 0
 
 

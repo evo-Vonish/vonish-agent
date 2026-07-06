@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
-import { History, PanelRightClose, RotateCcw } from 'lucide-react';
+import { ExternalLink, History, Loader2, PanelRightClose, RotateCcw } from 'lucide-react';
 import { useUIStore } from '@/stores/uiStore';
 import { isTabDirty, useWorkbenchStore, type WorkbenchTab } from '@/stores/workbenchStore';
 import { useSettingsStore } from '@/stores/settingsStore';
-import { getArtifactVersions, restoreArtifactVersion, type ArtifactVersionItem } from '@/services/api';
+import { getArtifactVersions, restoreArtifactVersion, openWorkspaceFileInOffice, type ArtifactVersionItem } from '@/services/api';
 import { WorkbenchTabs } from './WorkbenchTabs';
+import { WorkbenchLauncher } from './WorkbenchLauncher';
 import { FileRenderer } from './FileRenderer';
 import { SettingsTab } from './SettingsTab';
 import { ConfirmCloseDialog } from './ConfirmCloseDialog';
@@ -12,6 +13,12 @@ import { WorkspacePanel } from '@/components/workspace/WorkspacePanel';
 import { useChatStore } from '@/stores/chatStore';
 import { BrowserRenderer } from './BrowserRenderer';
 import { ReaderRenderer } from './ReaderRenderer';
+import { TerminalRenderer } from './TerminalRenderer';
+import { SideChatTab } from './SideChatTab';
+import { WorkbenchFileComposer } from './WorkbenchFileComposer';
+
+// File extensions we can hand off to the OS default app (Office / PDF viewer).
+const OFFICE_EXTS = new Set(['docx', 'doc', 'pptx', 'ppt', 'xlsx', 'xls', 'pdf', 'csv']);
 
 /**
  * The right-side workbench: a VS Code-style tab strip plus the active tab's
@@ -24,16 +31,58 @@ export function WorkbenchPanel() {
   const closeTab = useWorkbenchStore((s) => s.closeTab);
   const saveTab = useWorkbenchStore((s) => s.saveTab);
   const openFile = useWorkbenchStore((s) => s.openFile);
+  const fileActivities = useWorkbenchStore((s) => s.fileActivities);
+  const clearFileActivities = useWorkbenchStore((s) => s.clearFileActivities);
   const setRightPanelOpen = useUIStore((s) => s.setRightPanelOpen);
   const autoSave = useSettingsStore((s) => s.autoSave);
   const currentConversationId = useChatStore((s) => s.currentConversationId);
+  const isStreaming = useChatStore((s) => s.isStreaming);
   const [pendingClose, setPendingClose] = useState<WorkbenchTab | null>(null);
   const [versionsOpen, setVersionsOpen] = useState(false);
   const [versionsLoading, setVersionsLoading] = useState(false);
   const [versionsError, setVersionsError] = useState('');
   const [versions, setVersions] = useState<ArtifactVersionItem[]>([]);
+  const [openingOffice, setOpeningOffice] = useState(false);
 
   const activeTab = tabs.find((t) => t.id === activeTabId) ?? null;
+  const activeFileActivity = activeTab ? fileActivities[activeTab.id] : null;
+  const officeOpenable =
+    activeTab?.type === 'file' && !!activeTab.ext && OFFICE_EXTS.has(activeTab.ext.toLowerCase());
+
+  const openInOffice = async () => {
+    if (!activeTab || activeTab.type !== 'file' || !activeTab.workspaceId || !activeTab.path) return;
+    setOpeningOffice(true);
+    try {
+      await openWorkspaceFileInOffice(activeTab.workspaceId, activeTab.path);
+    } catch {
+      // best-effort — the OS may still open it
+    } finally {
+      setOpeningOffice(false);
+    }
+  };
+
+  // Keep-alive: mount visited tabs and hide inactive ones (display:none) so their
+  // renderer state (scroll, slide index, zoom, scraped content) survives tab
+  // switches — VS Code-style. Cap the live set (LRU) so many open decks don't pin
+  // many heavy renderers at once; the active tab is always kept.
+  const KEEP_ALIVE_MAX = 8;
+  const [mountedTabs, setMountedTabs] = useState<string[]>(() => (activeTabId ? [activeTabId] : []));
+
+  useEffect(() => {
+    if (!activeTabId) return;
+    setMountedTabs((prev) => {
+      const next = [...prev.filter((id) => id !== activeTabId), activeTabId];
+      return next.length > KEEP_ALIVE_MAX ? next.slice(next.length - KEEP_ALIVE_MAX) : next;
+    });
+  }, [activeTabId]);
+
+  useEffect(() => {
+    const ids = new Set(tabs.map((t) => t.id));
+    setMountedTabs((prev) => {
+      const next = prev.filter((id) => ids.has(id));
+      return next.length === prev.length ? prev : next;
+    });
+  }, [tabs]);
 
   const requestClose = (tab: WorkbenchTab) => {
     if (isTabDirty(tab)) setPendingClose(tab);
@@ -110,23 +159,46 @@ export function WorkbenchPanel() {
     setVersionsError('');
   }, [activeTabId]);
 
+  useEffect(() => {
+    if (!isStreaming) clearFileActivities();
+  }, [clearFileActivities, isStreaming]);
+
   return (
     <div className="relative flex h-full min-h-0 flex-col">
-      <div className="flex h-10 shrink-0 items-stretch border-b border-white/[0.08] bg-[#141414]">
+      <div className="flex h-[38px] shrink-0 items-stretch border-b border-white/[0.09] bg-surface/95">
         <WorkbenchTabs onRequestClose={requestClose} />
+        <div className="flex shrink-0 items-center gap-0.5 border-l border-white/[0.07] px-1.5">
+          <WorkbenchLauncher variant="strip" />
+        </div>
+        {officeOpenable && (
+          <button
+            type="button"
+            onClick={() => void openInOffice()}
+            disabled={openingOffice}
+            className="group flex h-full shrink-0 items-center gap-1.5 border-l border-white/[0.07] px-2.5 text-[11.5px] text-foreground-subtle transition-colors hover:bg-primary/[0.08] hover:text-primary disabled:opacity-50"
+            title="用本机 Office / 默认程序打开原文件"
+          >
+            {openingOffice ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <ExternalLink className="h-3.5 w-3.5 transition-transform duration-200 group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
+            )}
+            用 Office 打开
+          </button>
+        )}
         {activeTab?.type === 'file' && (
-          <div className="relative border-l border-white/[0.06]">
+          <div className="relative border-l border-white/[0.07]">
             <button
               type="button"
               onClick={() => void loadVersions()}
-              className="grid h-10 w-10 place-items-center text-foreground-subtle transition-colors hover:bg-white/[0.06] hover:text-foreground"
+              className="grid h-full w-9 place-items-center text-foreground-subtle transition-colors hover:bg-primary/[0.08] hover:text-primary"
               title="版本"
             >
               <History className="h-4 w-4" />
             </button>
             {versionsOpen && (
-              <div className="absolute right-0 top-10 z-30 w-72 rounded-md border border-white/10 bg-[#202020] p-2 text-xs text-foreground shadow-2xl">
-                <div className="px-2 py-1 text-[11px] font-medium uppercase tracking-wide text-foreground-subtle">Artifact Versions</div>
+              <div className="absolute right-0 top-full z-30 mt-1 w-72 rounded-[11px] border border-white/[0.14] bg-surface p-2 text-xs text-foreground shadow-2xl">
+                <div className="px-2 py-1 font-mono-code text-[9.5px] tracking-[2px] text-foreground-subtle">ARTIFACT VERSIONS</div>
                 {versionsLoading && <div className="px-2 py-3 text-foreground-subtle">Loading...</div>}
                 {!versionsLoading && versionsError && <div className="px-2 py-3 text-error">{versionsError}</div>}
                 {!versionsLoading && !versionsError && versions.length === 0 && (
@@ -137,7 +209,7 @@ export function WorkbenchPanel() {
                     key={item.id}
                     type="button"
                     onClick={() => void restoreVersion(item.version)}
-                      className="flex w-full items-center gap-2 rounded px-2 py-2 text-left hover:bg-white/[0.06]"
+                      className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left hover:bg-primary/[0.08]"
                   >
                     <RotateCcw className="h-3.5 w-3.5 text-foreground-subtle" />
                     <span className="min-w-0 flex-1">
@@ -153,22 +225,50 @@ export function WorkbenchPanel() {
         <button
           type="button"
           onClick={() => setRightPanelOpen(false)}
-          className="grid w-10 shrink-0 place-items-center border-l border-white/[0.08] text-foreground-subtle transition-colors hover:bg-white/[0.06] hover:text-foreground"
+          className="grid w-9 shrink-0 place-items-center border-l border-white/[0.09] text-foreground-subtle transition-colors hover:bg-primary/[0.08] hover:text-primary"
           title="关闭工作台面板"
         >
           <PanelRightClose className="h-4 w-4" />
         </button>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-hidden">
-        {!activeTab && (
-          <div className="flex h-full items-center justify-center text-[12px] text-foreground-subtle">没有打开的标签页</div>
-        )}
-        {activeTab?.type === 'workspace' && <WorkspacePanel currentConversationId={currentConversationId} />}
-        {activeTab?.type === 'file' && <FileRenderer tab={activeTab} />}
-        {activeTab?.type === 'settings' && <SettingsTab />}
-        {activeTab?.type === 'browser' && <BrowserRenderer tab={activeTab} />}
-        {activeTab?.type === 'reader' && <ReaderRenderer tab={activeTab} />}
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+        <div className="relative min-h-0 flex-1 overflow-hidden">
+          {!activeTab && <WorkbenchLauncher variant="empty" />}
+          {activeTab?.type === 'file' && activeFileActivity && isStreaming && (
+            <div className="pointer-events-none absolute bottom-4 left-1/2 z-20 -translate-x-1/2">
+              <div className="flex items-center gap-2 rounded-full border border-primary/25 bg-surface/90 px-3 py-1.5 text-[11.5px] text-primary shadow-[0_10px_28px_rgba(0,0,0,0.36)] backdrop-blur-md">
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                <span>{activeFileActivity.status === 'modifying' ? '修改中' : '思考中'}</span>
+              </div>
+            </div>
+          )}
+          {tabs
+            .filter((tab) => mountedTabs.includes(tab.id))
+            .map((tab) => (
+              <div
+                key={tab.id}
+                className="h-full w-full"
+                style={{ display: tab.id === activeTabId ? undefined : 'none' }}
+              >
+                {tab.type === 'workspace' && <WorkspacePanel currentConversationId={currentConversationId} />}
+                {tab.type === 'file' && <FileRenderer tab={tab} />}
+                {tab.type === 'settings' && <SettingsTab />}
+                {tab.type === 'browser' && <BrowserRenderer tab={tab} />}
+                {tab.type === 'reader' && <ReaderRenderer tab={tab} />}
+                {tab.type === 'terminal' && (
+                  <TerminalRenderer
+                    conversationId={tab.terminalConversationId ?? currentConversationId ?? ''}
+                    workspaceId={tab.terminalConversationId ?? currentConversationId ?? null}
+                  />
+                )}
+                {tab.type === 'chat' && tab.sideConversationId && (
+                  <SideChatTab tabId={tab.id} conversationId={tab.sideConversationId} />
+                )}
+              </div>
+            ))}
+        </div>
+        {activeTab?.type === 'file' && <WorkbenchFileComposer tab={activeTab} />}
       </div>
 
       {pendingClose && (

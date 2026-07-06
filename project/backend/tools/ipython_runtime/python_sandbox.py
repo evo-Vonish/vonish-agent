@@ -269,14 +269,20 @@ __sandbox_Path.open = __safe_path_open
 # Static validation blocks dangerous builtins before execution. Do not delete
 # compile/eval/exec here because IPython itself needs compile() to run cells.
 
-# Set working directory
-__sandbox_os.chdir(str(__WORKSPACE))
-
 # Configure matplotlib
 import matplotlib as __mpl
 __mpl.use("Agg")
 
 print("[sandbox] ok")
+'''
+
+
+def _get_chdir_script(workspace_root: Path) -> str:
+    """Generate the chdir script - always runs, even without sandbox hardening."""
+    workspace_literal = json.dumps(str(workspace_root.resolve()))
+    return f'''
+import os as __chdir_os
+__chdir_os.chdir({workspace_literal})
 '''
 
 
@@ -315,9 +321,9 @@ def get_kernel_startup_scripts(workspace_root: Path, policy: SandboxPolicy) -> l
     Splitting into small chunks avoids executing library issues with large
     code blocks.
     """
-    scripts = [_get_resource_limit_script(policy)]
+    scripts = [_get_chdir_script(workspace_root), _get_resource_limit_script(policy)]
     if policy.allowed_output_dirs:
-        scripts.insert(0, _get_safe_open_script(workspace_root))
+        scripts.insert(1, _get_safe_open_script(workspace_root))
     if policy.block_network:
         scripts.append(_get_socket_block_script())
     return scripts

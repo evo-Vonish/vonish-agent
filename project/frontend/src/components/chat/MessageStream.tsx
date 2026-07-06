@@ -4,6 +4,7 @@ import type { Message } from '@/types';
 import { MessageBubble } from './MessageBubble';
 import { WelcomeScreen } from './WelcomeScreen';
 import { useChatStore } from '@/stores/chatStore';
+import { useScopedMessages, useScopedIsStreaming } from '@/hooks/useConversationScope';
 import { Loader2, MessageSquare } from 'lucide-react';
 
 interface MessageStreamProps {
@@ -69,7 +70,13 @@ const VirtualMessageRow = memo(function VirtualMessageRow({
 });
 
 export function MessageStream({ className }: MessageStreamProps) {
-  const messages = useChatStore((s) => s.messages);
+  // Scope-aware: with no ConversationScopeProvider (center panel) these resolve to
+  // the current conversation — same array identity + streaming bool as before, so
+  // the center renders byte-identically. Inside a provider they read the scoped
+  // (side-panel) conversation. `editingTurn`/`isLoadingConversation` remain
+  // single-instance (current-conversation) fields this phase.
+  const messages = useScopedMessages();
+  const isStreaming = useScopedIsStreaming();
   const editingTurn = useChatStore((s) => s.editingTurn);
   const isLoadingConversation = useChatStore((s) => s.isLoadingConversation);
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -133,12 +140,32 @@ export function MessageStream({ className }: MessageStreamProps) {
     setMeasuredHeights((current) => (current[id] === rounded ? current : { ...current, [id]: rounded }));
   }, []);
 
-  // Auto-scroll to bottom when new messages arrive
+  // Snap to bottom when a brand-new message arrives or streaming ends (unless the
+  // user scrolled up). Streaming-end matters because the reveal snaps to full text.
   useEffect(() => {
-    if (!userScrolled && bottomRef.current) {
-      bottomRef.current.scrollIntoView({ behavior: shouldVirtualize ? 'auto' : 'smooth' });
-    }
-  }, [messages.length, messages[messages.length - 1]?.content, shouldVirtualize, userScrolled]);
+    if (userScrolled) return;
+    const node = containerRef.current;
+    if (node) node.scrollTop = node.scrollHeight;
+  }, [messages.length, isStreaming, userScrolled]);
+
+  // Smoothly follow streaming growth: while streaming and pinned to the bottom,
+  // keep the view glued to the bottom each frame. Content grows smoothly via the
+  // typewriter, so instant pinning reads as a smooth downward scroll — and it
+  // stops the instant the user scrolls up to read earlier content.
+  useEffect(() => {
+    if (userScrolled || !isStreaming) return;
+    let raf = 0;
+    const pin = () => {
+      const node = containerRef.current;
+      if (node) {
+        const dist = node.scrollHeight - node.scrollTop - node.clientHeight;
+        if (dist > 1) node.scrollTop = node.scrollHeight;
+      }
+      raf = requestAnimationFrame(pin);
+    };
+    raf = requestAnimationFrame(pin);
+    return () => cancelAnimationFrame(raf);
+  }, [isStreaming, userScrolled]);
 
   useEffect(() => {
     setMeasuredHeights((current) => {
@@ -157,11 +184,22 @@ export function MessageStream({ className }: MessageStreamProps) {
   const handleScroll = useCallback(() => {
     if (!containerRef.current) return;
     const { scrollTop, scrollHeight, clientHeight } = containerRef.current;
-    setViewport({ scrollTop, clientHeight });
-    const nearBottom = scrollHeight - scrollTop - clientHeight < 100;
-    setUserScrolled(!nearBottom);
-    setShowScrollBtn(!nearBottom);
+    setViewport((prev) => (prev.scrollTop === scrollTop && prev.clientHeight === clientHeight ? prev : { scrollTop, clientHeight }));
+    const dist = scrollHeight - scrollTop - clientHeight;
+    // Hysteresis: re-attach only when truly at the bottom (<8px); detach when
+    // clearly scrolled up (>120px). In between, leave the flag as-is so the
+    // per-frame pin can't fight a small wheel delta back into a locked state.
+    if (dist < 8) setUserScrolled(false);
+    else if (dist > 120) setUserScrolled(true);
+    setShowScrollBtn((prev) => (prev === dist > 120 ? prev : dist > 120));
   }, []);
+
+  // Manual scroll-up intent (wheel up / touch drag) immediately releases the
+  // auto-follow pin — before the pin resets the small delta and feels locked.
+  const handleWheel = useCallback((event: React.WheelEvent) => {
+    if (event.deltaY < 0) setUserScrolled(true);
+  }, []);
+  const handleTouchMove = useCallback(() => setUserScrolled(true), []);
 
   useLayoutEffect(() => {
     const node = containerRef.current;
@@ -196,8 +234,10 @@ export function MessageStream({ className }: MessageStreamProps) {
       <div
         ref={containerRef}
         onScroll={handleScroll}
+        onWheel={handleWheel}
+        onTouchMove={handleTouchMove}
         className={cn(
-          'flex-1 overflow-y-auto overflow-x-hidden scroll-smooth',
+          'flex-1 overflow-y-auto overflow-x-hidden',
           'px-4 py-5',
           className
         )}
@@ -225,9 +265,10 @@ export function MessageStream({ className }: MessageStreamProps) {
       {showScrollBtn && (
         <button
           onClick={scrollToBottom}
-          className="absolute bottom-4 right-4 z-10 rounded-full border border-white/[0.08] bg-[#252423]/90 p-2 shadow-[0_16px_40px_rgba(0,0,0,0.42)] backdrop-blur-xl transition-colors hover:bg-white/[0.08]"
+          className="absolute bottom-4 right-4 z-10 inline-flex h-8 items-center gap-1.5 rounded-full border border-white/[0.16] bg-[rgba(16,17,19,0.94)] px-3.5 text-[11.5px] text-[#B9B3A6] shadow-[0_12px_30px_rgba(0,0,0,0.4)] transition-colors hover:border-[#E3A455]/45 hover:text-[#EAE5DA]"
         >
-          <MessageSquare className="h-4 w-4 text-[#9a9590]" />
+          <MessageSquare className="h-3.5 w-3.5" />
+          回到底部
         </button>
       )}
     </>

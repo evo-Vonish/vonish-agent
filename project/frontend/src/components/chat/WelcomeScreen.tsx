@@ -4,117 +4,45 @@ import { useChatStore } from '@/stores/chatStore';
 import { useUIStore } from '@/stores/uiStore';
 import {
   Bug,
+  ChevronDown,
   ClipboardList,
   Code2,
   FileText,
   FolderTree,
   GitBranch,
   GraduationCap,
-  Mic,
+  Layers,
   PenLine,
   Plus,
   Presentation,
   Search,
   Send,
-  Sparkles,
   Square,
   Terminal,
 } from 'lucide-react';
 import { ConfigPanel } from '@/components/composer/ConfigPanel';
 import { ComposerContextBar } from '@/components/composer/ComposerContextBar';
+import { ModeDrawer, ModeChips } from '@/components/composer/ModeDrawer';
+import { useModeStore } from '@/stores/modeStore';
 import { useReferenceStore } from '@/stores/referenceStore';
+import { useAuthStore } from '@/stores/authStore';
 
-// ── Typewriter Cycle ────────────────────────────────────────────────────
+// ── Time-of-day greeting ─────────────────────────────────────────────────
 
-const PHRASES = [
-  'Hi, Vonish',
-  'Welcome back',
-  "Let's get to work.",
-  'What should we build today?',
-];
-
-const TYPE_SPEED = 80;   // ms per char
-const PAUSE = 3500;       // ms pause after full phrase
-const DELETE_SPEED = 40;  // ms per char delete
-
-function useTypewriterCycle(phrases: string[]) {
-  const [text, setText] = useState(phrases[0] ?? PHRASES[1]);
-  const [cursor, setCursor] = useState(true);
-  const phraseIdx = useRef(0);
-  const charIdx = useRef((phrases[0] ?? PHRASES[1]).length);
-  const deleting = useRef(false);
-  const paused = useRef(true);
-
-  useEffect(() => {
-    const initial = phrases[0] ?? PHRASES[1];
-    phraseIdx.current = 0;
-    charIdx.current = initial.length;
-    deleting.current = false;
-    paused.current = true;
-    setText(initial);
-  }, [phrases]);
-
-  // Blinking cursor
-  useEffect(() => {
-    const t = setInterval(() => setCursor((v) => !v), 530);
-    return () => clearInterval(t);
-  }, []);
-
-  // Typewriter cycle
-  useEffect(() => {
-    let timer: ReturnType<typeof setTimeout>;
-
-    const tick = () => {
-      const phrase = phrases[phraseIdx.current % phrases.length] ?? '';
-
-      if (paused.current) {
-        paused.current = false;
-        deleting.current = true;
-        timer = setTimeout(tick, PAUSE);
-        return;
-      }
-
-      if (deleting.current) {
-        charIdx.current--;
-        setText(phrase.slice(0, Math.max(0, charIdx.current)));
-        if (charIdx.current <= 0) {
-          deleting.current = false;
-          phraseIdx.current++;
-          charIdx.current = 0;
-          // resume typing immediately – don't enter paused/delete loop
-          timer = setTimeout(tick, TYPE_SPEED * 3);
-          return;
-        }
-        timer = setTimeout(tick, DELETE_SPEED);
-        return;
-      }
-
-      // Typing
-      charIdx.current++;
-      setText(phrase.slice(0, charIdx.current));
-      if (charIdx.current >= phrase.length) {
-        paused.current = true;
-        timer = setTimeout(tick, TYPE_SPEED * 2);
-        return;
-      }
-      timer = setTimeout(tick, TYPE_SPEED);
-    };
-
-    timer = setTimeout(tick, 300);
-    return () => clearTimeout(timer);
-  }, [phrases]);
-
-  return { text, cursor };
+function getGreeting(name: string): string {
+  const h = new Date().getHours();
+  if (h >= 5 && h < 11) return `Good morning, ${name}`;
+  if (h >= 11 && h < 14) return 'Ready when you are.';
+  if (h >= 14 && h < 18) return `Good afternoon, ${name}`;
+  if (h >= 18 && h < 23) return `Good evening, ${name}`;
+  return 'Moonlit chat?';
 }
 
 // ── Task Prompts ─────────────────────────────────────────────────────────
 
 const MODE_CONTENT = {
   chat: {
-    eyebrow: 'CHAT · Evidence Desk',
-    phrases: ['What shall we think through?', 'Bring the evidence together.', 'Ask, compare, decide.'],
     note: '以对话为中心，适合问答、研究、总结、方案推演。工具、Workspace、上下文和模型配置都会走真实后端。',
-    tryLabel: 'Start with',
     tasks: [
       {
         icon: PenLine,
@@ -160,10 +88,7 @@ const MODE_CONTENT = {
     ],
   },
   work: {
-    eyebrow: 'WORK · Local Office',
-    phrases: ["What's on your desk today?", 'Turn files into decisions.', 'Draft, organize, deliver.'],
     note: '以日常办公为中心，适合资料整理、文档/PPT/表格处理、报告产出和文件交付。',
-    tryLabel: 'Pick a task',
     tasks: [
       {
         icon: Presentation,
@@ -189,10 +114,7 @@ const MODE_CONTENT = {
     ],
   },
   code: {
-    eyebrow: 'CODE · Local Runtime',
-    phrases: ["What's up next, Vonish?", 'Inspect, patch, verify.', 'Ship the local fix.'],
     note: '以开发编程为中心，适合代码理解、修复、重构、测试、Git 检查和本地工具调用。',
-    tryLabel: 'Open a session',
     tasks: [
       {
         icon: Terminal,
@@ -244,19 +166,18 @@ export function WelcomeScreen() {
     removeAttachment,
   } = useChatStore();
   const referenceCount = useReferenceStore((state) => state.references.length);
+  const modeCount = useModeStore((state) => state.activeModes.length);
   const activeMode = useUIStore((state) => state.activeMode);
   const content = MODE_CONTENT[activeMode];
-  const { text, cursor } = useTypewriterCycle(content.phrases);
-  const [visible, setVisible] = useState(false);
+  const username = useAuthStore((state) => state.user?.username) || 'Vonish';
+  // Computed once per mount — static, no looping animation.
+  const [greeting] = useState(() => getGreeting(username));
   const [draft, setDraft] = useState(inputText);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const selectedModel = models.find((model) => model.id === selectedModelId);
-
-  useEffect(() => {
-    const t = setTimeout(() => setVisible(true), 100);
-    return () => clearTimeout(t);
-  }, []);
+  const hasContextBar = attachments.length > 0 || referenceCount > 0;
+  const canSend = Boolean(draft.trim()) || attachments.length > 0 || referenceCount > 0;
 
   useEffect(() => {
     if (inputText !== draft) setDraft(inputText);
@@ -289,46 +210,29 @@ export function WelcomeScreen() {
   );
 
   const placeholder =
-    activeMode === 'work'
-      ? 'How can I help with your files today?'
-      : activeMode === 'code'
-        ? 'Describe a task or ask a question'
-        : 'Type / for skills';
+    activeMode === 'work' || activeMode === 'code'
+      ? 'Describe a task or ask a question'
+      : 'How can I help you today?';
 
   return (
-    <div className="flex-1 overflow-y-auto px-4 py-10">
-      <div
-        className={cn(
-          'mx-auto flex min-h-full w-full max-w-[860px] flex-col items-center justify-center transition-opacity duration-700',
-          visible ? 'opacity-100' : 'opacity-0',
-        )}
-      >
-        <div className="mb-9 text-center">
-          <div className="mb-3 font-mono-code text-[11px] uppercase tracking-[0.18em] text-foreground-subtle">{content.eyebrow}</div>
-          <h1 className="font-evidence-title min-h-[58px] text-[42px] font-semibold leading-tight text-foreground md:text-[48px]">
-            <Sparkles className="mr-4 inline h-8 w-8 -translate-y-1 text-[#c9784b]" />
-            {text}
-            <span
-              className={cn(
-                'ml-1 text-primary transition-opacity',
-                cursor ? 'opacity-100' : 'opacity-0'
-              )}
-            >
-              |
-            </span>
+    <div className="flex-1 overflow-y-auto px-4">
+      <div className="mx-auto flex min-h-full w-full max-w-[860px] flex-col items-center">
+        {/* Top spacer — parks the greeting block at ~38-42% viewport height */}
+        <div className="h-[30vh] min-h-[56px] w-full shrink-0" />
+
+        {/* Greeting: static time-of-day line */}
+        <div className="anim-rise flex items-center justify-center">
+          <h1
+            className="font-medium leading-tight tracking-normal text-foreground"
+            style={{ fontFamily: 'var(--font-title)', fontSize: 'clamp(24px, 3vw, 30px)' }}
+          >
+            {greeting}
           </h1>
-          <p className="mx-auto mt-2 max-w-xl text-[13px] leading-6 text-foreground-muted">
-            {content.note}
-          </p>
         </div>
 
-        <div
-          className={cn(
-            'w-full transition-all delay-300 duration-500',
-            visible ? 'translate-y-0 opacity-100' : 'translate-y-4 opacity-0',
-          )}
-        >
-          {(attachments.length > 0 || referenceCount > 0) && (
+        {/* Composer card */}
+        <div className="anim-rise anim-rise-2 mt-7 w-full max-w-[780px]">
+          {hasContextBar && (
             <ComposerContextBar
               attachments={attachments.map((attachment) => ({
                 id: attachment.id,
@@ -338,15 +242,18 @@ export function WelcomeScreen() {
                 uploading: attachment.uploading,
               }))}
               onRemoveAttachment={removeAttachment}
-              className="rounded-t-[18px] border border-b-0 border-white/10 bg-[#2c2c2b]"
+              className="rounded-t-2xl border border-b-0 border-white/[0.08] bg-surface-elevated"
             />
           )}
+          <ModeChips />
           <div
             className={cn(
-              'border border-white/10 bg-[#2c2c2b] p-4 shadow-[0_18px_44px_rgba(0,0,0,0.28)]',
-              attachments.length > 0 || referenceCount > 0 ? 'rounded-b-[20px] rounded-t-none' : 'rounded-[20px]',
+              'relative border border-white/[0.08] bg-surface-elevated p-4 shadow-[0_18px_44px_rgba(0,0,0,0.30)]',
+              'transition-[border-color,box-shadow] duration-200 focus-within:border-[#E3A455]/25 focus-within:shadow-[0_0_0_1px_rgba(227,164,85,0.12),0_22px_52px_rgba(0,0,0,0.38)]',
+              hasContextBar ? 'rounded-b-2xl rounded-t-none' : 'rounded-2xl',
             )}
           >
+            <ModeDrawer />
             <textarea
               ref={textareaRef}
               value={draft}
@@ -358,7 +265,7 @@ export function WelcomeScreen() {
               disabled={isStreaming}
               rows={3}
               placeholder={isStreaming ? 'Generating...' : placeholder}
-              className="min-h-[72px] w-full resize-none bg-transparent text-[18px] leading-7 text-[#d6d2ca] outline-none placeholder:text-[#918d86] disabled:opacity-55"
+              className="min-h-[90px] w-full resize-none bg-transparent text-[16px] leading-6 text-foreground outline-none placeholder:text-foreground-subtle disabled:opacity-55"
             />
             <div className="mt-2 flex items-center justify-between gap-3">
               <div className="flex items-center gap-1">
@@ -372,68 +279,87 @@ export function WelcomeScreen() {
                 />
                 <button
                   type="button"
-                  className="grid h-8 w-8 place-items-center rounded-md text-[#d8d4cf] transition-colors hover:bg-white/10"
+                  className="grid h-8 w-8 place-items-center rounded-full border border-white/[0.09] text-foreground-muted transition-colors hover:bg-white/[0.06] hover:text-foreground"
                   aria-label="Add file"
                   onClick={() => fileInputRef.current?.click()}
                   disabled={isStreaming}
                 >
-                  <Plus className="h-5 w-5" />
+                  <Plus className="h-4 w-4" />
                 </button>
-              </div>
-              <div className="flex min-w-0 items-center gap-2">
-                <ConfigPanel />
-                <span className="hidden max-w-[180px] truncate text-[13px] font-medium text-[#c9c4ba] sm:block">
-                  {selectedModel?.name ?? selectedModelId}
-                </span>
                 <button
                   type="button"
-                  className="grid h-8 w-8 place-items-center rounded-md text-[#d8d4cf] transition-colors hover:bg-white/10"
-                  aria-label="Voice"
+                  onClick={() => useModeStore.getState().toggleDrawer()}
+                  className={cn(
+                    'relative grid h-8 w-8 place-items-center rounded-full transition-colors hover:bg-white/[0.06]',
+                    modeCount > 0 ? 'text-primary' : 'text-foreground-muted hover:text-foreground',
+                  )}
+                  title="工具板块 · Modes"
                 >
-                  <Mic className="h-4 w-4" />
+                  <Layers className="h-4 w-4" />
+                  {modeCount > 0 && (
+                    <span className="absolute -right-0.5 -top-0.5 grid h-3.5 w-3.5 place-items-center rounded-full bg-primary text-[8px] font-semibold text-background">
+                      {modeCount}
+                    </span>
+                  )}
                 </button>
+              </div>
+              <div className="flex min-w-0 items-center gap-1.5">
+                {/* Model selector — visible affordance is name + chevron; the
+                    ConfigPanel trigger is stretched invisibly over it so the
+                    existing popover keeps working untouched. */}
+                <div className="relative flex h-8 min-w-0 items-center rounded-md px-1.5 transition-colors hover:bg-white/[0.06]">
+                  <span className="pointer-events-none flex min-w-0 items-center gap-1 text-[13.5px] font-medium text-foreground">
+                    <span className="max-w-[160px] truncate">{selectedModel?.name ?? selectedModelId}</span>
+                    <ChevronDown className="h-3.5 w-3.5 shrink-0 text-foreground-muted" />
+                  </span>
+                  <ConfigPanel className="absolute inset-0 [&>button]:h-full [&>button]:w-full [&>button]:opacity-0" />
+                </div>
                 {isStreaming ? (
                   <button
                     type="button"
                     onClick={stopGeneration}
-                    className="grid h-8 w-8 place-items-center rounded-md bg-error text-white transition-colors hover:bg-error/80"
+                    className="grid h-8 w-8 place-items-center rounded-full bg-error text-white transition-colors hover:bg-error/80"
                     aria-label="Stop"
                   >
                     <Square className="h-3.5 w-3.5" fill="currentColor" />
                   </button>
                 ) : (
-                  <button
-                    type="button"
-                    onClick={sendDraft}
-                    disabled={!draft.trim() && attachments.length === 0 && referenceCount === 0}
-                    className={cn(
-                      'grid h-8 w-8 place-items-center rounded-md transition-colors',
-                      draft.trim() || attachments.length > 0 || referenceCount > 0
-                        ? 'bg-[#d8d4cf] text-[#1f1f1d] hover:bg-white'
-                        : 'cursor-not-allowed bg-white/10 text-[#918d86]',
-                    )}
-                    aria-label="Send"
-                  >
-                    <Send className="h-4 w-4" />
-                  </button>
+                  canSend && (
+                    <button
+                      type="button"
+                      onClick={sendDraft}
+                      className="anim-pop grid h-8 w-8 place-items-center rounded-full bg-primary text-background transition-colors hover:bg-primary/90"
+                      aria-label="Send"
+                    >
+                      <Send className="h-4 w-4" />
+                    </button>
+                  )
                 )}
               </div>
             </div>
           </div>
-
-          <div className="mt-4 flex flex-wrap justify-center gap-2">
-            {content.tasks.slice(0, 5).map((task) => (
-              <button
-                key={task.title}
-                onClick={() => sendMessage(task.prompt)}
-                className="group inline-flex h-9 items-center gap-2 rounded-lg bg-[#333331] px-3 text-[13px] font-semibold text-[#d6d2ca] transition-colors hover:bg-[#42423f] hover:text-white"
-              >
-                <task.icon className="h-4 w-4 text-[#a7a39c] transition-colors group-hover:text-[#d8d4cf]" />
-                {task.chip ?? task.title}
-              </button>
-            ))}
-          </div>
         </div>
+
+        {/* Task chips */}
+        <div className="anim-rise anim-rise-3 mt-5 flex flex-wrap justify-center gap-2">
+          {content.tasks.slice(0, 5).map((task) => (
+            <button
+              key={task.title}
+              onClick={() => sendMessage(task.prompt)}
+              className="group inline-flex h-[34px] items-center gap-2 rounded-[10px] border border-white/[0.09] bg-transparent px-3.5 text-[13px] font-medium text-foreground-muted transition-colors hover:bg-white/[0.04] hover:text-foreground"
+            >
+              <task.icon className="h-[15px] w-[15px] text-foreground-subtle transition-colors group-hover:text-foreground-muted" />
+              {task.chip ?? task.title}
+            </button>
+          ))}
+        </div>
+
+        {/* Mode explainer */}
+        <p className="anim-rise anim-rise-3 mx-auto mt-4 max-w-[640px] text-center text-[12.5px] leading-5 text-foreground-muted">
+          {content.note}
+        </p>
+
+        <div className="min-h-10 w-full flex-1 shrink-0" />
       </div>
     </div>
   );

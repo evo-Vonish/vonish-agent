@@ -13,6 +13,8 @@ from .registry import get_layout_registry, get_theme_registry
 from .schema import (
     Canvas,
     DeckDesignSpec,
+    ImageContent,
+    ImageCrop,
     SlideContent,
     SlideSpec,
 )
@@ -57,6 +59,33 @@ def _norm_column(col: Any) -> dict | None:
     return None
 
 
+def _norm_crop(c: Any) -> ImageCrop | None:
+    if not isinstance(c, dict):
+        return None
+    return ImageCrop(**{k: float(v) for k, v in c.items()
+                        if k in ("left", "top", "right", "bottom")})
+
+
+def _norm_image(img: Any) -> ImageContent | None:
+    if img is None:
+        return None
+    if isinstance(img, str):
+        return ImageContent(path=img)
+    if isinstance(img, dict):
+        fit = img.get("fit", "cover")
+        if fit not in ("cover", "contain", "fill"):
+            fit = "cover"
+        return ImageContent(
+            path=str(img.get("path", "") or ""),
+            asset_ref=str(img.get("asset_ref", "") or ""),
+            fit=fit,
+            opacity=float(img.get("opacity", 1.0) or 1.0),
+            crop=_norm_crop(img.get("crop")),
+            alt_text=str(img.get("alt_text", "") or ""),
+        )
+    return None
+
+
 def _norm_content(d: dict) -> SlideContent:
     data: dict[str, Any] = {}
     for key in ("title", "subtitle", "meta", "chapter_number", "body", "footer"):
@@ -76,6 +105,8 @@ def _norm_content(d: dict) -> SlideContent:
         data["left"] = _norm_column(d["left"])
     if d.get("right") is not None:
         data["right"] = _norm_column(d["right"])
+    if d.get("image") is not None:
+        data["image"] = _norm_image(d["image"])
     for passthrough in ("chart", "code", "quote", "diagram"):
         if d.get(passthrough) is not None:
             data[passthrough] = d[passthrough]

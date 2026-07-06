@@ -2,9 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { cn } from '@/lib/utils';
 import type { SheetInfo } from '@/services/api';
 import type { NewReference } from '@/stores/referenceStore';
+import { useSelectionStore } from '@/stores/selectionStore';
 import { useWorkbenchStore, type WorkbenchTab } from '@/stores/workbenchStore';
 import { useDocumentPreview } from './useDocumentPreview';
-import { SelectionActionBar } from './SelectionActionBar';
 import { CenteredMessage, ErrorView, LimitationBanner } from './RendererChrome';
 
 interface CellRange {
@@ -55,13 +55,24 @@ export function XlsxRenderer({ tab }: { tab: WorkbenchTab }) {
   const [sheetIdx, setSheetIdx] = useState(0);
   const [sel, setSel] = useState<CellRange | null>(null);
   const draggingRef = useRef(false);
+  const tableRef = useRef<HTMLTableElement>(null);
+  const draftRef = useRef<NewReference | null>(null);
+  const origin = `xlsx:${tab.id}`;
   const reveal = useWorkbenchStore((s) => (s.reveal && s.reveal.tabId === tab.id ? s.reveal : null));
 
   useEffect(() => {
-    const up = () => { draggingRef.current = false; };
+    const up = () => {
+      const wasDragging = draggingRef.current;
+      draggingRef.current = false;
+      if (!wasDragging) return;
+      const currentDraft = draftRef.current;
+      if (!currentDraft) return;
+      const rect = tableRef.current?.getBoundingClientRect() ?? null;
+      useSelectionStore.getState().setSelection({ origin, rect, draft: currentDraft, trigger: 'select' });
+    };
     window.addEventListener('mouseup', up);
     return () => window.removeEventListener('mouseup', up);
-  }, []);
+  }, [origin]);
 
   useEffect(() => {
     if (!data?.success || !data.sheets || !reveal?.sheetName) return;
@@ -94,45 +105,51 @@ export function XlsxRenderer({ tab }: { tab: WorkbenchTab }) {
       location: { filePath: tab.path, workspaceId: tab.workspaceId ?? undefined, sheetName: sheet.name, cellRange: rangeStr(sel) },
     };
   }
+  draftRef.current = draft;
 
   return (
     <div className="flex h-full min-h-0 flex-col">
       <LimitationBanner text="XLSX 预览与引用已支持；AI 编辑将以提议形式呈现（Apply/Reject），不会静默写入。" />
-      <div className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-white/[0.06] px-2 py-1">
-        {data.sheets.map((s, i) => (
-          <button
-            key={`${s.name}-${i}`}
-            onClick={() => { setSheetIdx(i); setSel(null); }}
-            className={cn('shrink-0 rounded-md px-2.5 py-1 text-[11.5px] transition-colors', i === sheetIdx ? 'bg-white/[0.08] text-[#e8e6e3]' : 'text-[#5c5855] hover:text-[#9a9590]')}
-          >
-            {s.name}
-          </button>
-        ))}
-        {sel && <span className="ml-auto shrink-0 font-mono-code text-[11px] text-[#c66a38]">{sheet.name}!{rangeStr(sel)}</span>}
+      {/* toolbar: filename-less strip carrying the active A1 range chip */}
+      <div className="flex h-[42px] shrink-0 items-center gap-2.5 border-b border-border bg-surface px-3.5">
+        <span className="truncate text-[12px] font-medium text-foreground">{sheet.name}</span>
+        {sel && (
+          <>
+            <span className="h-4 w-px shrink-0 bg-border" />
+            <span className="shrink-0 rounded-md border border-primary/30 bg-primary/[0.09] px-2.5 py-[3px] font-mono-code text-[11px] text-primary">
+              {rangeStr(sel)}
+            </span>
+          </>
+        )}
       </div>
-      <div className="min-h-0 flex-1 overflow-auto bg-[#0c0c0d]">
-        <table className="border-collapse select-none text-[12px]">
+      <div className="min-h-0 flex-1 overflow-auto bg-[#0D0E10]">
+        <table ref={tableRef} className="border-collapse select-none text-[11px]">
           <thead>
             <tr>
-              <th className="sticky left-0 top-0 z-20 border border-white/[0.06] bg-[#161618] px-2 py-1" />
+              <th className="sticky left-0 top-0 z-30 min-w-[70px] border border-border bg-surface-elevated px-1 py-[5px]" />
               {Array.from({ length: colCount }).map((_, c) => (
-                <th key={c} className="sticky top-0 z-10 min-w-[80px] border border-white/[0.06] bg-[#161618] px-2 py-1 font-mono-code text-[10.5px] font-normal text-[#9a9590]">{colName(c)}</th>
+                <th key={c} className="sticky top-0 z-20 min-w-[70px] border border-border bg-surface px-1 py-[5px] text-center font-mono-code text-[9.5px] font-normal text-foreground-subtle">{colName(c)}</th>
               ))}
             </tr>
           </thead>
           <tbody>
             {sheet.rows.map((row, r) => (
               <tr key={r}>
-                <td className="sticky left-0 z-10 border border-white/[0.06] bg-[#161618] px-2 py-1 text-center font-mono-code text-[10.5px] text-[#9a9590]">{r + 1}</td>
+                <td className="sticky left-0 z-10 border border-border bg-surface px-1 py-[5px] text-center font-mono-code text-[9.5px] text-foreground-subtle">{r + 1}</td>
                 {Array.from({ length: colCount }).map((_, c) => (
                   <td
                     key={c}
                     onMouseDown={(e) => {
+                      useSelectionStore.getState().clearOrigin(origin);
                       if (e.shiftKey && sel) setSel({ ...sel, r2: r, c2: c });
                       else { setSel({ r1: r, c1: c, r2: r, c2: c }); draggingRef.current = true; }
                     }}
                     onMouseEnter={() => { if (draggingRef.current) setSel((p) => (p ? { ...p, r2: r, c2: c } : { r1: r, c1: c, r2: r, c2: c })); }}
-                    className={cn('min-w-[80px] max-w-[260px] truncate border border-white/[0.05] px-2 py-1 text-[#cfcdc9]', inSel(r, c) && 'bg-[#c66a38]/20 ring-1 ring-inset ring-[#c66a38]/40')}
+                    className={cn(
+                      'min-w-[70px] max-w-[260px] truncate whitespace-nowrap border border-border px-2.5 py-[5px] text-foreground-muted [font-variant-numeric:tabular-nums]',
+                      r === 0 && 'bg-white/[0.03] font-semibold text-foreground',
+                      inSel(r, c) && 'bg-primary/[0.14] text-foreground',
+                    )}
                   >
                     {row[c] ?? ''}
                   </td>
@@ -141,9 +158,25 @@ export function XlsxRenderer({ tab }: { tab: WorkbenchTab }) {
             ))}
           </tbody>
         </table>
-        {sheet.truncated && <div className="p-2 text-[10.5px] text-[#5c5855]">大表已截断显示（共 {sheet.maxRow} 行 × {sheet.maxCol} 列）。</div>}
+        {sheet.truncated && <div className="p-2 text-[10.5px] text-border-hover">大表已截断显示（共 {sheet.maxRow} 行 × {sheet.maxCol} 列）。</div>}
       </div>
-      {draft && sel && <SelectionActionBar label={`${sheet.name}!${rangeStr(sel)}`} draft={draft} onClear={() => setSel(null)} />}
+      {/* bottom sheet tabs, matching the design's tabbed-notebook affordance */}
+      <div className="flex h-8 shrink-0 items-center gap-0.5 overflow-x-auto border-t border-border bg-surface px-2.5">
+        {data.sheets.map((s, i) => (
+          <button
+            key={`${s.name}-${i}`}
+            onClick={() => { setSheetIdx(i); setSel(null); useSelectionStore.getState().clearOrigin(origin); }}
+            className={cn(
+              'shrink-0 whitespace-nowrap rounded-t-md px-3.5 py-[5px] text-[11px] transition-colors',
+              i === sheetIdx
+                ? 'border border-b-0 border-border bg-[#0D0E10] font-semibold text-foreground'
+                : 'text-foreground-subtle hover:text-foreground-muted',
+            )}
+          >
+            {s.name}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }

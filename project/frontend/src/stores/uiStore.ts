@@ -29,14 +29,27 @@ interface UIState {
   // Composer
   composerHeight: number;
   setComposerHeight: (h: number) => void;
+  /** Bumped to focus the main chat composer (e.g. after a 回复 from a selection). */
+  composerFocusNonce: number;
+  focusComposer: () => void;
 }
 
 const MIN_SIDEBAR_WIDTH = 200;
 const MAX_SIDEBAR_WIDTH = 350;
+const ACTIVE_MODE_KEY = 'vonish.activeMode';
+
+function initialActiveMode(): AppMode {
+  if (typeof window === 'undefined') return 'chat';
+  const saved = window.localStorage.getItem(ACTIVE_MODE_KEY);
+  return saved === 'work' || saved === 'code' || saved === 'chat' ? saved : 'chat';
+}
 
 export const useUIStore = create<UIState>((set) => ({
-  activeMode: 'chat',
-  setActiveMode: (mode) => set({ activeMode: mode }),
+  activeMode: initialActiveMode(),
+  setActiveMode: (mode) => {
+    if (typeof window !== 'undefined') window.localStorage.setItem(ACTIVE_MODE_KEY, mode);
+    set({ activeMode: mode });
+  },
 
   sidebarOpen: true,
   sidebarWidth: 260,
@@ -67,4 +80,6 @@ export const useUIStore = create<UIState>((set) => ({
 
   composerHeight: 160,
   setComposerHeight: (h) => set({ composerHeight: h }),
+  composerFocusNonce: 0,
+  focusComposer: () => set((state) => ({ composerFocusNonce: state.composerFocusNonce + 1 })),
 }));

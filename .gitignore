@@ -55,3 +55,8 @@ local_agent.db
 *.log 
 workspace_cache/ 
 _t*.py 
+
+project/frontend/src.pre-amber-bak/
+project/backend/tool_runtimes/*/screenshots/
+project/backend/tool_runtimes/*/traces/
+project/backend/tool_runtimes/*/downloads/

@@ -12,7 +12,7 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from agent.model_adapter import MessageBlock, ModelAdapterFactory
-from core.config import MODEL_CONFIGS
+from core.config import DEFAULT_HELPER_MODEL_ID, MODEL_CONFIGS
 from core.logging import get_logger
 from services.ai_settings_service import resolve_model_config
 
@@ -52,14 +52,18 @@ async def _complete_short_text(
     user_prompt: str,
     max_chars: int,
 ) -> str:
-    provider = MODEL_CONFIGS.get(model).provider if model in MODEL_CONFIGS else ""
+    # UI/helper LLM calls must never follow the user-selected Agent model.
+    # Keep the parameter for API compatibility, but route through the fixed
+    # low-cost helper model.
+    helper_model = DEFAULT_HELPER_MODEL_ID
+    provider = MODEL_CONFIGS.get(helper_model).provider if helper_model in MODEL_CONFIGS else ""
     api_config = (
         await resolve_model_config(db, user_id, provider)
-        if provider in ("deepseek", "kimi")
+        if provider in ("deepseek", "kimi", "glm")
         else None
     )
     adapter = ModelAdapterFactory.create(
-        model,
+        helper_model,
         api_key=api_config.api_key if api_config else None,
         api_base=api_config.api_base if api_config else None,
     )

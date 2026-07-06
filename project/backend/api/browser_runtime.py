@@ -5,11 +5,53 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter, Depends, Response
+from pydantic import BaseModel
 
 from core.auth import User, get_current_user
 from core.config import settings
 
 router = APIRouter(prefix="/api/browser-runtime")
+
+
+class BrowserOpenRequest(BaseModel):
+    url: str
+
+
+@router.post("/open")
+async def browser_runtime_open(req: BrowserOpenRequest, _: User = Depends(get_current_user)) -> dict[str, Any]:
+    """Open a URL in the local browser runtime and return session + snapshot so the
+    frontend can mount it as a Workbench Browser tab (used by the reader 'load into Browser' button)."""
+    if not settings.browser_runtime_enabled:
+        return {"success": False, "error": "browser_runtime is disabled"}
+
+    url = (req.url or "").strip()
+    if not url:
+        return {"success": False, "error": "A non-empty 'url' is required."}
+    if not (url.startswith("http://") or url.startswith("https://")):
+        url = "https://" + url
+
+    from tools.browser_runtime_client import BrowserRuntimeClient, BrowserRuntimeError
+
+    client = BrowserRuntimeClient()
+    try:
+        opened = await client.open(url=url)
+        sid = opened.get("session_id") if isinstance(opened, dict) else None
+        snapshot: dict[str, Any] = {}
+        if sid:
+            try:
+                snapshot = await client.snapshot(sid)
+            except BrowserRuntimeError:
+                snapshot = {}
+        return {
+            "success": True,
+            "session_id": sid,
+            "page_id": opened.get("page_id") if isinstance(opened, dict) else None,
+            "url": (opened.get("url") if isinstance(opened, dict) else None) or url,
+            "title": opened.get("title") if isinstance(opened, dict) else None,
+            "snapshot": snapshot,
+        }
+    except BrowserRuntimeError as error:
+        return {"success": False, "error": error.to_dict()}
 
 
 @router.get("/status")

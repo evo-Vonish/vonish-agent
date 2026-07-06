@@ -19,15 +19,19 @@ import {
   createProject as apiCreateProject,
   deleteAllConversations as apiDeleteAllConversations,
   deleteConversation as apiDeleteConversation,
+  deleteConversations as apiDeleteConversations,
   deleteProject as apiDeleteProject,
   listConversations,
   listModels,
+  renameConversation as apiRenameConversation,
   renameProject as apiRenameProject,
   updateConversationMode as apiUpdateConversationMode,
   streamChat,
   stopChat,
   getConversationMessages,
+  getChatRunStatus,
   summarizeConversationTitle,
+  subscribeChatRun,
   getContextUsage,
   editTimelineTurn,
   retryTimelineTurn,
@@ -36,6 +40,7 @@ import {
 import { generateId } from '@/lib/utils';
 import { useWorkspaceStore } from './workspaceStore';
 import { useUIStore } from './uiStore';
+import { useModeStore } from './modeStore';
 import { useToolStore } from './useToolStore';
 import { useSessionDraftStore } from './sessionDraftStore';
 import { useReferenceStore } from './referenceStore';
@@ -49,7 +54,15 @@ const MAX_ATTACHMENT_SIZE = 20 * 1024 * 1024;
 const MAX_TOTAL_ATTACHMENT_SIZE = 50 * 1024 * 1024;
 const WORKFLOW_AUTO_RESUME_PROMPT =
   '继续执行当前任务，从上一次未完成的位置恢复。不要要求用户重复需求，不要重复已经完成的工作，直接继续完成任务。';
+const NO_REPORT_RESUME_PROMPT =
+  '你上一轮结束时没有向我汇报任何结果，可能是中途被打断了。请从未完成的位置继续，把这项任务真正做完，并在结束时明确汇报结果。';
 const MAX_WORKFLOW_AUTO_RESUMES = 3;
+// 中断一律留卡等人点「继续任务」，不再自动注入 continue 消息硬续（用户明确要求）。
+// 机制保留、默认关闭：如需恢复自动续跑改回 true 即可。
+const AUTO_RESUME_ENABLED = false;
+// 这些错误码是刻意的人工闸门（上下文超限 / 回合数熔断），必须等用户手动点「继续任务」，
+// 不允许被自动恢复静默绕过。
+const AUTO_RESUME_BLOCKED_ERROR_CODES = new Set(['CONTEXT_LIMIT_EXCEEDED', 'MAX_ROUNDS_EXHAUSTED']);
 const ALLOWED_ATTACHMENT_EXTENSIONS = new Set([
   'txt',
   'md',
@@ -123,6 +136,13 @@ interface ChatState {
    *  not the welcome screen, so a slow load never looks like an empty/blank conversation). */
   isLoadingConversation: boolean;
   inputText: string;
+  /**
+   * Per-conversation composer drafts, keyed by conversationId. Used by SECONDARY
+   * (non-center) composers so each parallel conversation keeps its own in-progress
+   * text. The CENTER composer still uses the top-level `inputText` this phase and
+   * does NOT read from here — see `useScopedDraft`.
+   */
+  drafts: Record<string, string>;
   attachments: { id: string; file: File; uploading: boolean }[];
   suggestions: string[];
   apiError: string | null;
@@ -133,23 +153,41 @@ interface ChatState {
 
   initialize: () => Promise<void>;
   setInputText: (text: string) => void;
+  /** Set the per-conversation draft for a secondary composer (see `drafts`). */
+  setDraft: (conversationId: string, text: string) => void;
   addMessage: (msg: Message) => void;
   addMessageToConversation: (conversationId: string, msg: Message) => void;
   updateMessage: (id: string, partial: Partial<Message>) => void;
   updateMessageInConversation: (conversationId: string, id: string, partial: Partial<Message>) => void;
   isConversationStreaming: (conversationId?: string | null) => boolean;
   sendMessage: (content: string, options?: SendMessageOptions) => Promise<void>;
-  resumeWorkflow: (prompt?: string) => Promise<void>;
+  resumeWorkflow: (prompt?: string, conversationId?: string | null) => Promise<void>;
+  dismissWorkflowError: (messageId: string, segmentId: string, conversationId?: string | null) => void;
   stopGeneration: () => void;
+  /** Stop generation for a SPECIFIC conversation (e.g. a side-panel parallel chat)
+   *  without assuming it is the current one. */
+  stopGenerationForConversation: (conversationId: string) => void;
   respondToInteraction: (choice: string, message?: string) => Promise<void>;
   beginEditMessage: (messageId: string) => void;
   cancelEditMessage: () => void;
   retryMessage: (messageId: string) => Promise<void>;
   selectConversation: (id: string) => Promise<void>;
+  attachToRunningConversation: (conversationId: string) => Promise<void>;
   createConversation: (title?: string) => Promise<string>;
+  /** Create a conversation in the BACKGROUND: it is appended to the conversation
+   *  list but does NOT become the current conversation (the center panel stays put).
+   *  Used by secondary surfaces (side-panel chat) that host a parallel conversation. */
+  createConversationBackground: (title?: string) => Promise<string>;
+  /** Fetch a conversation's messages and store them on that conversation WITHOUT
+   *  switching the current conversation. Used by secondary surfaces (side-panel chat)
+   *  to hydrate an existing conversation's history for scoped rendering. No-op if the
+   *  conversation is the current one (its messages are already the live `messages`). */
+  loadConversationMessagesBackground: (conversationId: string) => Promise<void>;
   moveConversationMode: (conversationId: string, mode: 'chat' | 'work' | 'code') => Promise<void>;
   createProject: (input: { name: string; directoryPath?: string }) => Promise<string>;
   deleteConversation: (id: string) => Promise<void>;
+  deleteConversations: (ids: string[]) => Promise<void>;
+  renameConversation: (id: string, title: string) => Promise<void>;
   renameProject: (projectId: string, name: string) => Promise<void>;
   deleteProject: (projectId: string) => Promise<void>;
   clearAll: (confirmation: string) => Promise<void>;
@@ -168,13 +206,22 @@ interface ChatState {
 
 const fallbackModels: Model[] = [
   {
-    id: 'deepseek-v4-flash',
-    name: 'DeepSeek V4 Flash',
-    provider: 'deepseek',
-    description: 'Fast DeepSeek chat model',
+    id: 'glm-5.2',
+    name: 'GLM-5.2',
+    provider: 'glm',
+    description: 'GLM thinking model',
     maxTokens: 8192,
     contextWindow: 256_000,
-    tags: ['chat'],
+    tags: ['thinking'],
+  },
+  {
+    id: 'kimi-k2-7',
+    name: 'Kimi K2.7 Code',
+    provider: 'kimi',
+    description: 'Kimi thinking model',
+    maxTokens: 8192,
+    contextWindow: 256_000,
+    tags: ['thinking', 'vision'],
   },
   {
     id: 'deepseek-v4-pro',
@@ -185,33 +232,6 @@ const fallbackModels: Model[] = [
     contextWindow: 256_000,
     tags: ['thinking'],
   },
-  {
-    id: 'kimi-k2-7',
-    name: 'Kimi K2.7',
-    provider: 'kimi',
-    description: 'Kimi thinking model',
-    maxTokens: 8192,
-    contextWindow: 256_000,
-    tags: ['thinking', 'vision'],
-  },
-  {
-    id: 'kimi-k2-6',
-    name: 'Kimi K2.6',
-    provider: 'kimi',
-    description: 'Kimi thinking model',
-    maxTokens: 8192,
-    contextWindow: 256_000,
-    tags: ['thinking', 'vision'],
-  },
-  {
-    id: 'kimi-k2-5',
-    name: 'Kimi K2.5',
-    provider: 'kimi',
-    description: 'Kimi thinking model',
-    maxTokens: 8192,
-    contextWindow: 256_000,
-    tags: ['thinking', 'vision'],
-  },
 ];
 
 let createConversationPromise: Promise<string> | null = null;
@@ -219,7 +239,7 @@ let initializePromise: Promise<void> | null = null;
 
 /**
  * Pure selector: given the loaded conversations, return the most recently
- * updated one belonging to `mode` (missing mode falls back to 'chat').
+ * updated one belonging to `mode`.
  * Used by the Sidebar to land on the newest conversation when switching modes.
  */
 export function latestConversationForMode(
@@ -227,7 +247,7 @@ export function latestConversationForMode(
   mode: 'chat' | 'work' | 'code',
 ): Conversation | undefined {
   return conversations
-    .filter((conversation) => (conversation.mode ?? 'chat') === mode)
+    .filter((conversation) => conversation.mode === mode)
     .reduce<Conversation | undefined>((latest, conversation) => {
       if (!latest || conversation.updatedAt > latest.updatedAt) return conversation;
       return latest;
@@ -635,6 +655,53 @@ function createWorkflowErrorSegment(
   };
 }
 
+/** A completed turn "reported" to the user if it left any closing reply text
+ *  (top-level content or a non-empty text segment) — or delivered an artifact,
+ *  which IS the report for artifact-only turns (deck/doc/sheet deliverables). */
+function hasFinalReport(message: Message): boolean {
+  if (message.content && message.content.trim()) return true;
+  return (message.segments ?? []).some(
+    (segment) =>
+      (segment.type === 'text' && segment.content.trim().length > 0) ||
+      segment.type === 'artifact',
+  );
+}
+
+/** The turn actually did work (ran tools / executed steps) — used to distinguish
+ *  a genuine mid-flow interruption from a trivially empty reply. */
+function didRealWork(message: Message): boolean {
+  return (message.segments ?? []).some(
+    (segment) => segment.type === 'tool' || segment.type === 'execution',
+  );
+}
+
+function hasWorkflowErrorSegment(message: Message): boolean {
+  return (message.segments ?? []).some((segment) => segment.type === 'workflow_error');
+}
+
+/** Card shown when a turn finished but never reported back to the user — usually
+ *  a silent mid-flow interruption. Offers a manual 继续任务 (resume) + 误报 (dismiss). */
+function createNoReportSegment(): Extract<MessageSegment, { type: 'workflow_error' }> {
+  const error = normalizeWorkflowError({
+    title: '本轮结束时没有向你汇报，可能中途中断了',
+    message:
+      '这一轮执行结束时没有产出任何面向你的回复文字，通常意味着流程在中途被打断。你可以点「继续任务」让我从未完成处接着做完；如果其实已经做完了、这是误判，点「误报」忽略即可。',
+    errorType: 'no_report_completion',
+    severity: 'warning',
+    recoverable: true,
+    actions: [
+      { id: 'continue_task', label: '继续任务', style: 'primary' },
+      { id: 'dismiss', label: '误报', style: 'secondary' },
+    ],
+  });
+  return {
+    id: `workflow-error-${error.id}`,
+    type: 'workflow_error',
+    error,
+    retryPrompt: NO_REPORT_RESUME_PROMPT,
+  };
+}
+
 function normalizeToolCall(raw: unknown): ToolCall {
   const source = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
   const rawStatus = String(source.status ?? '');
@@ -788,7 +855,7 @@ function visibleMessagesBeforeTurn(messages: Message[], turnId: string): Message
   return index >= 0 ? messages.slice(0, index) : messages;
 }
 
-function messagesForConversation(state: ChatState, conversationId: string): Message[] {
+export function messagesForConversation(state: ChatState, conversationId: string): Message[] {
   if (state.currentConversationId === conversationId) return state.messages;
   return state.conversations.find((conversation) => conversation.id === conversationId)?.messages ?? [];
 }
@@ -820,19 +887,52 @@ function setConversationMessages(
   };
 }
 
+function backendMessagesToFrontend(rawMessages: any[]): Message[] {
+  return rawMessages.map((m) => {
+    const role = m.role as Message['role'];
+    const segments =
+      role === 'assistant'
+        ? normalizeAssistantSegments(m.segments, m.thinking, m.content)
+        : [];
+    const segmentToolCalls = segments
+      .filter((segment): segment is Extract<MessageSegment, { type: 'tool' }> =>
+        segment.type === 'tool',
+      )
+      .map((segment) => segment.tool);
+    const persistedToolCalls = Array.isArray(m.tool_calls)
+      ? m.tool_calls.map((tool: unknown) => normalizeToolCall(tool))
+      : [];
+    const toolCalls = segmentToolCalls.length ? segmentToolCalls : persistedToolCalls;
+    return {
+      id: m.id ? String(m.id) : generateId(),
+      role,
+      content: m.content,
+      thinkingContent: m.thinking ?? undefined,
+      segments: segments.length ? segments : undefined,
+      toolCalls: toolCalls.length ? toolCalls : undefined,
+      files: m.files ?? undefined,
+      references: m.references ?? undefined,
+      type: 'text',
+      timestamp: Date.parse(m.timestamp) || Date.now(),
+      status: 'complete' as const,
+    };
+  });
+}
+
 export const useChatStore = create<ChatState>((set, get) => ({
   conversations: [],
   currentConversationId: null,
   messages: [],
   conversationRuntimes: {},
   models: fallbackModels,
-  selectedModelId: fallbackModels[0].id,
+  selectedModelId: fallbackModels.find((model) => model.id === 'deepseek-v4-pro')?.id ?? fallbackModels[0].id,
   contextProfile: contextProfiles.find((p) => p.id === 'balanced') ?? contextProfiles[0],
   availableProfiles: contextProfiles,
   contextUsage: null,
   isStreaming: false,
   isLoadingConversation: false,
   inputText: '',
+  drafts: {},
   attachments: [],
   suggestions: [],
   apiError: null,
@@ -881,8 +981,14 @@ export const useChatStore = create<ChatState>((set, get) => ({
           models.find((model) => model.id === state.selectedModelId)?.id ??
           models[0]?.id ??
           state.selectedModelId;
+        const activeMode = useUIStore.getState().activeMode;
+        const currentCandidate = state.currentConversationId
+          ? conversations.find((conversation) => conversation.id === state.currentConversationId)
+          : undefined;
         const currentConversationId =
-          state.currentConversationId ?? conversations[0]?.id ?? null;
+          currentCandidate?.mode === activeMode
+            ? currentCandidate.id
+            : latestConversationForMode(conversations, activeMode)?.id ?? null;
         return {
           models: models.length ? models : state.models,
           selectedModelId,
@@ -900,7 +1006,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
         try {
           const result = await getConversationMessages(cid);
           const msgs: Message[] = result.messages.map((m) => {
-            const role = m.role as 'user' | 'assistant';
+            const role = m.role as Message['role'];
             const segments =
               role === 'assistant'
                 ? normalizeAssistantSegments(m.segments, m.thinking, m.content)
@@ -934,6 +1040,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
         }
         useWorkspaceStore.getState().loadWorkspace(cid);
         void get().fetchContextUsage();
+        void get().attachToRunningConversation(cid);
       }
       // Load tools from backend
       void useToolStore.getState().loadToolsFromBackend();
@@ -946,6 +1053,11 @@ export const useChatStore = create<ChatState>((set, get) => ({
   },
 
   setInputText: (text) => set({ inputText: text }),
+
+  setDraft: (conversationId, text) =>
+    set((state) => ({
+      drafts: { ...state.drafts, [conversationId]: text },
+    })),
 
   addMessage: (msg) =>
     set((state) => {
@@ -1097,6 +1209,10 @@ export const useChatStore = create<ChatState>((set, get) => ({
     let shouldAutoResumeWorkflow = false;
     let backgroundCompletionNotified = false;
     const browserToolArgs = new Map<string, { toolName: string; args: Record<string, unknown> }>();
+    // OpenAI-style providers (DeepSeek/Kimi/GLM) send the tool call_id only on the
+    // first fragment; later fragments carry only the index. Map index → call_id per
+    // stream so every fragment of a call lands under the same composing-buffer key.
+    const toolCallIndexToId = new Map<string, string>();
 
     const currentAssistantMessage = () => messageForConversation(get(), conversationId, currentMsgId);
 
@@ -1315,6 +1431,18 @@ export const useChatStore = create<ChatState>((set, get) => ({
           if (event === 'step_start') {
             const segmentId = String(data.segmentId ?? activeExecutionSegmentId ?? '');
             if (!segmentId) return;
+            // A structured step now shows the full args — clear any matching composing preview.
+            const toolCallId = String(data.toolCallId ?? '');
+            if (toolCallId) {
+              const current = currentAssistantMessage();
+              if (current?.composingToolCalls?.[toolCallId]) {
+                const next = { ...current.composingToolCalls };
+                delete next[toolCallId];
+                get().updateMessageInConversation(conversationId, currentMsgId, {
+                  composingToolCalls: next,
+                });
+              }
+            }
             upsertExecutionStep(segmentId, normalizeExecutionStep(data, segmentId));
             return;
           }
@@ -1373,7 +1501,9 @@ export const useChatStore = create<ChatState>((set, get) => ({
               severity: error.severity,
             });
             set({ apiError: `${error.title}: ${error.message}` });
-            shouldAutoResumeWorkflow = error.recoverable;
+            const workflowErrorCode = String(data.code ?? error.errorType ?? '');
+            shouldAutoResumeWorkflow =
+              error.recoverable && !AUTO_RESUME_BLOCKED_ERROR_CODES.has(workflowErrorCode);
             return;
           }
 
@@ -1433,6 +1563,51 @@ export const useChatStore = create<ChatState>((set, get) => ({
             return;
           }
 
+          if (event === 'tool_call_delta') {
+            // Live preview of the tool-call arguments while they are still being
+            // composed (before the tool executes). Buffered per call_id (falling
+            // back to index when empty) on the assistant message; cleared once the
+            // real tool_call_start / step_start arrives with the full args.
+            const argsDelta = String(data.argsDelta ?? '');
+            const toolName = String(data.tool ?? '');
+            const callId = String(data.call_id ?? '');
+            const indexKey =
+              data.index === undefined || data.index === null ? '' : String(data.index);
+            // Nothing useful in this fragment (no name, no args) — ignore it.
+            if (!argsDelta && !toolName && !callId) return;
+            const current = currentAssistantMessage();
+            const composing = { ...(current?.composingToolCalls ?? {}) };
+            let key: string;
+            if (callId) {
+              key = callId;
+              if (indexKey && indexKey !== callId) {
+                toolCallIndexToId.set(indexKey, callId);
+                // Merge any fragments that were buffered under the bare index
+                // before the call_id was known.
+                const staged = composing[indexKey];
+                if (staged) {
+                  delete composing[indexKey];
+                  const existing = composing[callId];
+                  composing[callId] = {
+                    tool: existing?.tool || staged.tool || '',
+                    argsRaw: `${existing?.argsRaw ?? ''}${staged.argsRaw}`,
+                  };
+                }
+              }
+            } else {
+              key = (indexKey && toolCallIndexToId.get(indexKey)) || indexKey || 'pending';
+            }
+            const previous = composing[key];
+            composing[key] = {
+              tool: toolName || previous?.tool || '',
+              argsRaw: `${previous?.argsRaw ?? ''}${argsDelta}`,
+            };
+            get().updateMessageInConversation(conversationId, currentMsgId, {
+              composingToolCalls: composing,
+            });
+            return;
+          }
+
           if (event === 'tool_call_start') {
             const callId = String(data.call_id ?? '');
             const toolName = String(data.tool ?? '');
@@ -1443,14 +1618,26 @@ export const useChatStore = create<ChatState>((set, get) => ({
             if (callId && isBrowserToolName(toolName)) {
               browserToolArgs.set(callId, { toolName, args });
             }
+            // The full args have arrived — drop this call from the composing buffer
+            // so the live preview disappears and the real card takes over.
+            const clearComposing = (message: Message | undefined): Record<string, { tool: string; argsRaw: string }> | undefined => {
+              if (!message?.composingToolCalls) return undefined;
+              const next = { ...message.composingToolCalls };
+              delete next[callId];
+              return next;
+            };
             if (structuredExecutionActive || activeExecutionSegmentId) return;
             if (isInteractiveToolName(toolName)) {
               return;
             }
+            // Preserve the assembled raw JSON (if the delta stream carried it) so the
+            // ToolCard can keep the live text visible until the result lands.
+            const rawFromBuffer = currentAssistantMessage()?.composingToolCalls?.[callId]?.argsRaw;
             const newCall: ToolCall = {
               id: callId,
               name: toolName,
               arguments: args,
+              ...(rawFromBuffer ? { argumentsRaw: rawFromBuffer } : {}),
               status: 'running',
               startTime: Date.now(),
             };
@@ -1460,6 +1647,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
             get().updateMessageInConversation(conversationId, currentMsgId, {
               type: 'tool_call',
               toolCalls: [...existing, newCall],
+              composingToolCalls: clearComposing(current),
               segments: [
                 ...(current?.segments ?? []),
                 { id: `tool-${callId || generateId()}`, type: 'tool', tool: newCall },
@@ -1574,7 +1762,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
             });
             set({ apiError: detail });
             markRuntimeStopped(false);
-            shouldAutoResumeWorkflow = errorCode !== 'CONTEXT_LIMIT_EXCEEDED';
+            shouldAutoResumeWorkflow = !AUTO_RESUME_BLOCKED_ERROR_CODES.has(errorCode);
             return;
           }
 
@@ -1619,7 +1807,16 @@ export const useChatStore = create<ChatState>((set, get) => ({
           }
 
           if (event === 'message_end') {
-            get().updateMessageInConversation(conversationId, currentMsgId, { status: 'complete' });
+            // Defensively drop any leftover composing-preview entries so no stale
+            // "tool call in progress" chip survives the finished turn.
+            toolCallIndexToId.clear();
+            const hadComposing = Boolean(
+              Object.keys(currentAssistantMessage()?.composingToolCalls ?? {}).length,
+            );
+            get().updateMessageInConversation(conversationId, currentMsgId, {
+              status: 'complete',
+              ...(hadComposing ? { composingToolCalls: {} } : {}),
+            });
             markRuntimeStopped(true);
           }
         },
@@ -1632,6 +1829,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
           // Capture the active mode at send time so the backend can tune the
           // reply habit for this turn (Chat = result-first, Work = process-first).
           chatMode: useUIStore.getState().activeMode,
+          modes: useModeStore.getState().activeModes,
           references: referenceList.map((ref) => ({
             sourceType: ref.sourceType,
             sourceId: ref.sourceId,
@@ -1647,6 +1845,29 @@ export const useChatStore = create<ChatState>((set, get) => ({
       const latest = currentAssistantMessage();
       if (latest?.status === 'streaming') {
         get().updateMessageInConversation(conversationId, currentMsgId, { status: 'complete' });
+      }
+      // Silent no-report guard: the turn ended cleanly (no error/abort) but never
+      // reported back to the user after doing real work — usually a mid-flow
+      // interruption. Surface a card so the user can resume manually; never
+      // auto-continue on the agent's behalf. Applies to manual-resume turns too:
+      // if a resumed turn dies silently again, the user must get a fresh card.
+      if (!abort.signal.aborted) {
+        const finished = currentAssistantMessage();
+        const waitingForUser = Boolean(
+          get().conversationRuntimes[conversationId]?.pendingInteraction,
+        );
+        if (
+          finished &&
+          finished.status === 'complete' &&
+          !waitingForUser &&
+          !hasWorkflowErrorSegment(finished) &&
+          !hasFinalReport(finished) &&
+          didRealWork(finished)
+        ) {
+          get().updateMessageInConversation(conversationId, currentMsgId, {
+            segments: [...(finished.segments ?? []), createNoReportSegment()],
+          });
+        }
       }
       // Refresh context usage after streaming completes
       if (get().currentConversationId === conversationId) void get().fetchContextUsage();
@@ -1699,6 +1920,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       }
     } finally {
       const willAutoResume =
+        AUTO_RESUME_ENABLED &&
         shouldAutoResumeWorkflow &&
         !abort.signal.aborted &&
         (options.autoResumeDepth ?? 0) < MAX_WORKFLOW_AUTO_RESUMES;
@@ -1719,8 +1941,9 @@ export const useChatStore = create<ChatState>((set, get) => ({
     }
   },
 
-  resumeWorkflow: async (prompt) => {
-    const conversationId = get().currentConversationId;
+  resumeWorkflow: async (prompt, conversationId) => {
+    // Explicit id targets a scoped (side-panel) conversation; default = center.
+    conversationId = conversationId ?? get().currentConversationId;
     if (!conversationId) return;
     await get().sendMessage(prompt || WORKFLOW_AUTO_RESUME_PROMPT, {
       internalContinue: true,
@@ -1729,13 +1952,34 @@ export const useChatStore = create<ChatState>((set, get) => ({
     });
   },
 
+  dismissWorkflowError: (messageId, segmentId, conversationId) => {
+    conversationId = conversationId ?? get().currentConversationId;
+    if (!conversationId) return;
+    const message = messagesForConversation(get(), conversationId).find((m) => m.id === messageId);
+    if (!message) return;
+    const segments = (message.segments ?? []).filter((segment) => segment.id !== segmentId);
+    const stillHasError = segments.some((segment) => segment.type === 'workflow_error');
+    get().updateMessageInConversation(conversationId, messageId, {
+      segments,
+      // Dismissing the last error card clears the message's error flag so it no
+      // longer reads as a failed turn.
+      ...(message.type === 'error' && !stillHasError
+        ? { type: 'text' as const, status: 'complete' as const }
+        : {}),
+    });
+  },
+
   stopGeneration: () => {
     const conversationId = get().currentConversationId;
-    const ctrl = conversationId ? get().conversationRuntimes[conversationId]?.abortController : null;
+    if (conversationId) get().stopGenerationForConversation(conversationId);
+  },
+
+  stopGenerationForConversation: (conversationId) => {
+    if (!conversationId) return;
+    const ctrl = get().conversationRuntimes[conversationId]?.abortController;
     if (ctrl) {
       ctrl.abort();
       set((state) => {
-        if (!conversationId) return state;
         const previous = state.conversationRuntimes[conversationId];
         const conversationRuntimes = {
           ...state.conversationRuntimes,
@@ -1753,9 +1997,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
         };
       });
     }
-    if (conversationId) {
-      stopChat(conversationId).catch(() => {});
-    }
+    stopChat(conversationId).catch(() => {});
   },
 
   respondToInteraction: async (choice, message) => {
@@ -1873,6 +2115,124 @@ export const useChatStore = create<ChatState>((set, get) => ({
     });
   },
 
+  attachToRunningConversation: async (conversationId) => {
+    if (get().conversationRuntimes[conversationId]?.isStreaming) return;
+    let status: Awaited<ReturnType<typeof getChatRunStatus>>;
+    try {
+      status = await getChatRunStatus(conversationId);
+    } catch {
+      return;
+    }
+    if (!status.running) return;
+
+    const assistantMessageId = generateId();
+    const existingMessages = messagesForConversation(get(), conversationId);
+    const hasStreamingAssistant = existingMessages.some(
+      (message) => message.role === 'assistant' && message.status === 'streaming',
+    );
+    if (!hasStreamingAssistant) {
+      get().addMessageToConversation(conversationId, {
+        id: assistantMessageId,
+        role: 'assistant',
+        content: '后台工作流继续运行中，正在同步最新状态…',
+        type: 'text',
+        segments: [
+          {
+            id: generateId(),
+            type: 'text',
+            content: '后台工作流继续运行中，正在同步最新状态…',
+          },
+        ],
+        timestamp: Date.now(),
+        status: 'streaming',
+      });
+    }
+
+    const abort = new AbortController();
+    set((state) => {
+      const previous = state.conversationRuntimes[conversationId];
+      const conversationRuntimes = {
+        ...state.conversationRuntimes,
+        [conversationId]: {
+          isStreaming: true,
+          startedAt: previous?.startedAt ?? (status.started_at ? status.started_at * 1000 : Date.now()),
+          assistantMessageId: previous?.assistantMessageId ?? assistantMessageId,
+          abortController: abort,
+          pendingInteraction: previous?.pendingInteraction ?? null,
+        },
+      };
+      return {
+        conversationRuntimes,
+        ...currentRuntimePatch(state, conversationRuntimes),
+      };
+    });
+
+    subscribeChatRun(conversationId, () => {}, abort.signal)
+      .catch((error) => {
+        if (abort.signal.aborted) return;
+        const detail = error instanceof Error ? error.message : String(error);
+        set({ apiError: detail });
+      })
+      .finally(() => {
+        if (abort.signal.aborted) return;
+        void getConversationMessages(conversationId)
+          .then((result) => {
+            const messages = backendMessagesToFrontend(result.messages);
+            set((state) => ({
+              ...setConversationMessages(state, conversationId, messages),
+              conversationRuntimes: {
+                ...state.conversationRuntimes,
+                [conversationId]: {
+                  ...(state.conversationRuntimes[conversationId] ?? {
+                    startedAt: Date.now(),
+                  }),
+                  isStreaming: false,
+                  abortController: null,
+                  pendingInteraction: null,
+                },
+              },
+            }));
+            set((state) => currentRuntimePatch(state, state.conversationRuntimes));
+            if (get().currentConversationId === conversationId) void get().fetchContextUsage();
+            if (get().currentConversationId !== conversationId) {
+              const title =
+                get().conversations.find((conversation) => conversation.id === conversationId)?.title ||
+                '后台对话';
+              useContextToastStore.getState().pushContextToast({
+                phase: 'workflow_completed',
+                active: false,
+                mechanism: 'Conversation Runtime',
+                summary: `“${title}” 的后台工作流已完成，结果已同步。`,
+                totalTokens: 0,
+                maxTokens: 256000,
+                usageRatio: 0,
+                components: {},
+                messageCount: messages.length,
+              });
+            }
+          })
+          .catch(() => {
+            set((state) => {
+              const previous = state.conversationRuntimes[conversationId];
+              const conversationRuntimes = {
+                ...state.conversationRuntimes,
+                [conversationId]: {
+                  isStreaming: false,
+                  startedAt: previous?.startedAt ?? Date.now(),
+                  assistantMessageId: previous?.assistantMessageId,
+                  abortController: null,
+                  pendingInteraction: previous?.pendingInteraction ?? null,
+                },
+              };
+              return {
+                conversationRuntimes,
+                ...currentRuntimePatch(state, conversationRuntimes),
+              };
+            });
+          });
+      });
+  },
+
   selectConversation: async (id) => {
     const conversation = get().conversations.find((c) => c.id === id);
     if (!conversation) return;
@@ -1905,7 +2265,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
     try {
       const result = await getConversationMessages(id);
       const messages: Message[] = result.messages.map((m) => {
-        const role = m.role as 'user' | 'assistant';
+        const role = m.role as Message['role'];
         const segments =
           role === 'assistant'
             ? normalizeAssistantSegments(m.segments, m.thinking, m.content)
@@ -1964,6 +2324,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
     useWorkspaceStore.getState().loadWorkspace(String(conversation.metadata?.workspace_id || id));
     // Refresh context usage for the selected conversation
     void get().fetchContextUsage();
+    void get().attachToRunningConversation(id);
   },
 
   createConversation: async (title = 'New chat') => {
@@ -1973,7 +2334,8 @@ export const useChatStore = create<ChatState>((set, get) => ({
     // CURRENT conversation's bubbles while still showing it, which looked like the old
     // conversation lost its content and didn't switch. The create is fast now.
     createConversationPromise = (async () => {
-      const projectId = useSessionDraftStore.getState().workspaceId;
+      const mode = useUIStore.getState().activeMode;
+      const projectId = mode === 'chat' ? null : useSessionDraftStore.getState().workspaceId;
       const projectConversation = projectId
         ? get().conversations.find((conversation) => conversation.metadata?.project_id === projectId)
         : undefined;
@@ -1986,7 +2348,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       const metadata = projectId
         ? { project_id: projectId, project_name: String(projectName), workspace_id: String(workspaceId) }
         : {};
-      const mode = useUIStore.getState().activeMode;
+      if (mode === 'chat') useSessionDraftStore.getState().setWorkspaceId(null);
       const conversation = await apiCreateConversation(title, get().selectedModelId, metadata, mode);
       set((state) => ({
         conversations: [conversation, ...state.conversations.filter((item) => item.id !== conversation.id)],
@@ -2012,6 +2374,54 @@ export const useChatStore = create<ChatState>((set, get) => ({
       throw error;
     } finally {
       createConversationPromise = null;
+    }
+  },
+
+  createConversationBackground: async (title = '侧边会话') => {
+    // Background create: mints a conversation and appends it to the list WITHOUT
+    // touching currentConversationId / messages / inputText — the center panel is
+    // left exactly as it was. Deliberately does NOT share createConversationPromise
+    // (that guard is for the foreground create-and-switch path) and does NOT switch
+    // the active workspace.
+    const mode = useUIStore.getState().activeMode;
+    const projectId = mode === 'chat' ? null : useSessionDraftStore.getState().workspaceId;
+    const projectConversation = projectId
+      ? get().conversations.find((conversation) => conversation.metadata?.project_id === projectId)
+      : undefined;
+    const projectName = projectId
+      ? projectConversation?.metadata?.project_name || projectId
+      : undefined;
+    const workspaceId = projectId
+      ? projectConversation?.metadata?.workspace_id || projectId
+      : undefined;
+    const metadata = projectId
+      ? { project_id: projectId, project_name: String(projectName), workspace_id: String(workspaceId) }
+      : {};
+    try {
+      const conversation = await apiCreateConversation(title, get().selectedModelId, metadata, mode);
+      set((state) => ({
+        conversations: [conversation, ...state.conversations.filter((item) => item.id !== conversation.id)],
+      }));
+      return conversation.id;
+    } catch (error) {
+      set({ apiError: error instanceof Error ? error.message : String(error) });
+      throw error;
+    }
+  },
+
+  loadConversationMessagesBackground: async (conversationId) => {
+    if (!conversationId || get().currentConversationId === conversationId) return;
+    // Skip if already hydrated (avoid clobbering an actively streaming side conv).
+    const existing = get().conversations.find((c) => c.id === conversationId);
+    if (existing && existing.messages.length > 0) return;
+    try {
+      const result = await getConversationMessages(conversationId);
+      const messages = backendMessagesToFrontend(result.messages);
+      // Guard again: currentConversationId must not have changed to this id meanwhile.
+      if (get().currentConversationId === conversationId) return;
+      set((state) => setConversationMessages(state, conversationId, messages));
+    } catch {
+      // Non-fatal: the side view simply shows no history.
     }
   },
 
@@ -2053,6 +2463,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       directoryPath,
       model: get().selectedModelId,
       firstConversationTitle: '新对话',
+      mode: useUIStore.getState().activeMode,
     });
     useSessionDraftStore.getState().setWorkspaceId(project.id);
     set((state) => ({
@@ -2093,6 +2504,51 @@ export const useChatStore = create<ChatState>((set, get) => ({
       }
       return { conversations, conversationRuntimes };
     });
+  },
+
+  deleteConversations: async (ids) => {
+    const uniqueIds = Array.from(new Set(ids)).filter(Boolean);
+    if (uniqueIds.length === 0) return;
+    await apiDeleteConversations(uniqueIds);
+    set((state) => {
+      const removed = new Set(uniqueIds);
+      const conversations = state.conversations.filter((conversation) => !removed.has(conversation.id));
+      const conversationRuntimes = Object.fromEntries(
+        Object.entries(state.conversationRuntimes).filter(([conversationId]) => !removed.has(conversationId)),
+      );
+      if (state.currentConversationId && !removed.has(state.currentConversationId)) {
+        return { conversations, conversationRuntimes };
+      }
+      const activeMode = useUIStore.getState().activeMode;
+      const next = latestConversationForMode(conversations, activeMode) ?? null;
+      const nextId = next?.id ?? null;
+      if (nextId) useWorkspaceStore.getState().loadWorkspace(String(next?.metadata?.workspace_id || nextId));
+      else useWorkspaceStore.getState().loadWorkspace(null);
+      return {
+        conversations,
+        conversationRuntimes,
+        currentConversationId: nextId,
+        messages: next?.messages ?? [],
+        ...currentRuntimePatch({ ...state, currentConversationId: nextId }, conversationRuntimes),
+      };
+    });
+  },
+
+  renameConversation: async (id, title) => {
+    const cleanTitle = title.trim();
+    if (!cleanTitle) return;
+    const updated = await apiRenameConversation(id, cleanTitle);
+    set((state) => ({
+      conversations: state.conversations.map((conversation) =>
+        conversation.id === id
+          ? {
+              ...conversation,
+              title: updated.title,
+              updatedAt: updated.updatedAt,
+            }
+          : conversation,
+      ),
+    }));
   },
 
   renameProject: async (projectId, name) => {

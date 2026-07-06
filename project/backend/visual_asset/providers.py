@@ -9,12 +9,10 @@ things and nothing else:
 
 Activation
 ----------
-External providers (Pexels / Pixabay / Openverse) are only *activated* when
-their API key is present in settings (.env). ``available_providers()`` reads
-``settings`` and returns the live set. In this MVP the external providers are
-interface stubs: they declare how they'd be keyed and activated, but raise
-``ProviderNotConfigured`` if actually called, because wiring real HTTP calls is
-explicitly out of scope for the骨架 phase.
+External providers are activated conservatively. Openverse is public and works
+without a key, so it is enabled by default as the first real web image source.
+Pexels / Pixabay remain key-gated stubs until their real API integrations are
+wired.
 
 The local-first default is ``LocalAssetProvider`` — zero key, fully offline.
 """
@@ -22,8 +20,10 @@ The local-first default is ``LocalAssetProvider`` — zero key, fully offline.
 from __future__ import annotations
 
 import abc
+import hashlib
 from pathlib import Path
 from typing import Iterable
+from urllib.parse import urlparse
 
 from core.config import settings
 from core.logging import get_logger
@@ -218,24 +218,129 @@ class PixabayProvider(_ExternalProviderStub):
     settings_attr = "visual_asset_pixabay_key"
 
 
-class OpenverseProvider(_ExternalProviderStub):
+class OpenverseProvider(ImageProvider):
+    """Real Openverse image search provider.
+
+    Openverse exposes a public images endpoint and returns enough metadata for
+    our two-step contract: search returns thumbnails/metadata; fetch downloads
+    only the selected candidate's image URL.
+    """
+
     key = "openverse"
     label = "Openverse"
-    settings_attr = "visual_asset_openverse_key"
+    requires_key = False
+    endpoint = "https://api.openverse.org/v1/images/"
+
+    @staticmethod
+    def _license(raw: object) -> str:
+        value = str(raw or "unknown").strip().lower()
+        if value in {"by", "by-sa", "by-nc", "by-nd", "by-nc-sa", "by-nc-nd", "sa"}:
+            return f"cc-{value}"
+        return value
+
+    @staticmethod
+    def _safe_int(value: object) -> int | None:
+        try:
+            if value is None or value == "":
+                return None
+            return int(value)
+        except (TypeError, ValueError):
+            return None
+
+    def search(self, query: str, *, limit: int = 12, **kwargs) -> list[AssetCandidate]:
+        import httpx
+
+        if not (query or "").strip():
+            return []
+        page_size = max(1, min(int(limit or 12), 20))
+        headers = {
+            "User-Agent": "VonishAgent/1.0 (+local visual asset search)",
+            "Accept": "application/json",
+        }
+        params = {
+            "q": query,
+            "page_size": page_size,
+            "mature": "false",
+        }
+        with httpx.Client(timeout=httpx.Timeout(15.0, connect=6.0), headers=headers, follow_redirects=True, trust_env=True) as client:
+            response = client.get(self.endpoint, params=params)
+            response.raise_for_status()
+            payload = response.json()
+
+        rows = payload.get("results") if isinstance(payload, dict) else []
+        if not isinstance(rows, list):
+            return []
+
+        guard = LicenseGuard()
+        candidates: list[AssetCandidate] = []
+        for row in rows[:page_size]:
+            if not isinstance(row, dict):
+                continue
+            image_url = str(row.get("url") or "").strip()
+            if not image_url.startswith(("http://", "https://")):
+                continue
+            thumb = str(row.get("thumbnail") or row.get("thumbnail_url") or image_url).strip()
+            source = str(row.get("foreign_landing_url") or row.get("creator_url") or row.get("foreign_identifier") or "").strip()
+            license_str = self._license(row.get("license"))
+            tags: list[str] = []
+            raw_tags = row.get("tags")
+            if isinstance(raw_tags, list):
+                for tag in raw_tags[:12]:
+                    if isinstance(tag, dict):
+                        name = tag.get("name")
+                    else:
+                        name = tag
+                    if name:
+                        tags.append(str(name))
+            title = str(row.get("title") or urlparse(image_url).path.rsplit("/", 1)[-1] or "Openverse image").strip()
+            stable_id = row.get("id") or hashlib.sha1(image_url.encode("utf-8", errors="ignore")).hexdigest()[:16]
+            mime = str(row.get("filetype") or row.get("mime_type") or "image/jpeg")
+            if "/" not in mime:
+                mime = f"image/{'jpeg' if mime.lower() in {'jpg', 'jpeg'} else mime.lower()}"
+            candidates.append(
+                AssetCandidate(
+                    asset_id=f"openverse:{stable_id}",
+                    provider=self.key,
+                    title=title[:180],
+                    thumbnail_url=thumb,
+                    source_url=source or image_url,
+                    download_url=image_url,
+                    license=license_str,
+                    license_status=guard.search_gate(license_str),
+                    author=str(row.get("creator") or row.get("provider") or "openverse"),
+                    width=self._safe_int(row.get("width")),
+                    height=self._safe_int(row.get("height")),
+                    mime_type=mime,
+                    tags=tags,
+                    extra={"provider": row.get("provider"), "raw_license": row.get("license")},
+                )
+            )
+        return candidates
+
+    def download(self, candidate: AssetCandidate) -> bytes:
+        import httpx
+
+        url = candidate.download_url or candidate.thumbnail_url
+        if not url.startswith(("http://", "https://")):
+            raise FileNotFoundError(f"Openverse candidate has no downloadable URL: {candidate.asset_id}")
+        headers = {"User-Agent": "VonishAgent/1.0 (+local visual asset fetch)"}
+        with httpx.Client(timeout=httpx.Timeout(30.0, connect=8.0), headers=headers, follow_redirects=True, trust_env=True) as client:
+            response = client.get(url)
+            response.raise_for_status()
+            return response.content
 
 
-# All key-gated external providers, in priority order.
-_EXTERNAL_PROVIDER_CLASSES: tuple[type[_ExternalProviderStub], ...] = (
+# Key-gated external providers, in priority order.
+_KEYED_PROVIDER_CLASSES: tuple[type[_ExternalProviderStub], ...] = (
     PexelsProvider,
     PixabayProvider,
-    OpenverseProvider,
 )
 
 
 def available_providers(workspace_root: str | Path | None = None) -> list[ImageProvider]:
     """Return the live provider set: local always on + key-activated externals."""
-    providers: list[ImageProvider] = [LocalAssetProvider(workspace_root)]
-    for cls in _EXTERNAL_PROVIDER_CLASSES:
+    providers: list[ImageProvider] = [OpenverseProvider(), LocalAssetProvider(workspace_root)]
+    for cls in _KEYED_PROVIDER_CLASSES:
         inst = cls()
         if inst._key():  # only activate when the .env key is present
             providers.append(inst)
@@ -245,8 +350,11 @@ def available_providers(workspace_root: str | Path | None = None) -> list[ImageP
 
 def provider_status() -> list[dict]:
     """Lightweight introspection of which providers are active and why."""
-    status = [{"key": "local", "label": "Local Seed Assets", "active": True, "requires_key": False}]
-    for cls in _EXTERNAL_PROVIDER_CLASSES:
+    status = [
+        {"key": "openverse", "label": "Openverse", "active": True, "requires_key": False},
+        {"key": "local", "label": "Local Seed Assets", "active": True, "requires_key": False},
+    ]
+    for cls in _KEYED_PROVIDER_CLASSES:
         inst = cls()
         status.append({
             "key": inst.key,

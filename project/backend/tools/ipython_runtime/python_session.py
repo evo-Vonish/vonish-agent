@@ -115,6 +115,18 @@ class PythonSession:
             )
             os.makedirs(os.path.dirname(connection_file), exist_ok=True)
 
+            # SECRET SCRUB (defense-in-depth): jupyter_client merges extra_env onto a
+            # COPY of the backend os.environ, so the kernel would otherwise inherit
+            # SECRET_KEY / provider API keys / DATABASE_URL etc. and any user code could
+            # read every credential via os.environ. Blank every credential-shaped var
+            # here. Mitigation until the OS-isolated container sandbox (①) replaces the
+            # in-process kernel with a clean, zero-secret environment.
+            _sensitive = re.compile(
+                r"(SECRET|PASSWORD|PASSWD|TOKEN|API[_-]?KEY|ACCESS[_-]?KEY|PRIVATE[_-]?KEY"
+                r"|CREDENTIAL|PEPPER|DATABASE_URL|_DSN|_KEY$)",
+                re.IGNORECASE,
+            )
+            _scrubbed = {k: "" for k in os.environ if _sensitive.search(k)}
             self._km = KernelManager(
                 kernel_name="python3",
                 connection_file=connection_file,
@@ -122,11 +134,13 @@ class PythonSession:
                     "PYTHONDONTWRITEBYTECODE": "1",
                     "MPLBACKEND": "Agg",
                     "PYTHONPATH": str(self.workspace_root),
+                    **_scrubbed,
                 },
             )
 
-            # Start kernel in thread to not block event loop
-            await asyncio.to_thread(self._km.start_kernel)
+            # Start kernel in thread to not block event loop.
+            # cwd must be the session workspace, not the backend process cwd.
+            await asyncio.to_thread(self._km.start_kernel, cwd=str(self.workspace_root))
             self._kc = self._km.client()
             self._kernel_alive = True
 
@@ -180,7 +194,9 @@ class PythonSession:
         self._kernel_alive = False
         try:
             if self._km and self._km.is_alive():
-                await asyncio.to_thread(self._km.restart_kernel, now=True)
+                await asyncio.to_thread(
+                    self._km.restart_kernel, now=True, cwd=str(self.workspace_root)
+                )
             else:
                 await self.shutdown()
                 await self.start()

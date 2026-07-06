@@ -27,3 +27,8 @@ pytest>=9.0.0
 # copy lives in external/Scrapling (editable-installed in dev); PyPI is pinned here
 # for reproducible fresh installs.
 scrapling[fetchers]>=0.4.9
+# Interactive terminal (api/terminal.py). ConPTY-backed PTY on Windows so
+# interactive programs (REPLs, pagers) work over the terminal WebSocket. The
+# route degrades to an asyncio subprocess pipe when this is unavailable or the
+# platform is not Windows, so this is a soft dependency.
+pywinpty>=2.0.0; sys_platform == "win32"

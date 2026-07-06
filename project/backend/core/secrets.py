@@ -11,12 +11,22 @@ import ctypes
 import hashlib
 import os
 import sys
-from ctypes import POINTER, Structure, byref, c_byte, c_void_p, cast, create_string_buffer, get_last_error, string_at
-from ctypes import wintypes
 
 from cryptography.fernet import Fernet
 
 from core.config import settings
+
+# ---------------------------------------------------------------------------
+# Windows-only DPAPI machinery.
+#
+# ``ctypes.wintypes`` and ``ctypes.get_last_error`` exist only on Windows, and
+# ``_DataBlob`` references ``wintypes.DWORD`` at class-definition time, so the
+# whole block must be gated behind a platform check — otherwise importing this
+# module on Linux (the Tokyo cloud deploy) raises ImportError and takes the
+# entire backend down. On non-Windows the Fernet path is always used and these
+# symbols are never referenced (see ``_windows_dpapi_available``).
+# ---------------------------------------------------------------------------
+_IS_WINDOWS = os.name == "nt" and sys.platform.startswith("win")
 
 DPAPI_PREFIX = "v2:dpapi:"
 FERNET_PREFIX = "v2:fernet:"
@@ -30,102 +40,113 @@ def _fernet() -> Fernet:
     return Fernet(key)
 
 
-class _DataBlob(Structure):
-    _fields_ = [
-        ("cbData", wintypes.DWORD),
-        ("pbData", POINTER(c_byte)),
-    ]
-
-
-def _blob(data: bytes) -> tuple[_DataBlob, object]:
-    buffer = create_string_buffer(data)
-    return _DataBlob(len(data), cast(buffer, POINTER(c_byte))), buffer
-
-
 def _windows_dpapi_available() -> bool:
-    return os.name == "nt" and sys.platform.startswith("win")
+    return _IS_WINDOWS
 
 
-def _dpapi_protect(data: bytes) -> bytes:
-    if not _windows_dpapi_available():
-        raise RuntimeError("Windows DPAPI is not available")
-
-    crypt32 = ctypes.WinDLL("crypt32", use_last_error=True)
-    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-    crypt32.CryptProtectData.argtypes = [
-        POINTER(_DataBlob),
-        wintypes.LPCWSTR,
-        POINTER(_DataBlob),
+if _IS_WINDOWS:
+    from ctypes import (
+        POINTER,
+        Structure,
+        byref,
+        c_byte,
         c_void_p,
-        c_void_p,
-        wintypes.DWORD,
-        POINTER(_DataBlob),
-    ]
-    crypt32.CryptProtectData.restype = wintypes.BOOL
-    kernel32.LocalFree.argtypes = [c_void_p]
-    kernel32.LocalFree.restype = c_void_p
-
-    in_blob, in_buffer = _blob(data)
-    entropy_blob, entropy_buffer = _blob(_DPAPI_ENTROPY)
-    out_blob = _DataBlob()
-    ok = crypt32.CryptProtectData(
-        byref(in_blob),
-        "VonishAgent API credential",
-        byref(entropy_blob),
-        None,
-        None,
-        0x1,  # CRYPTPROTECT_UI_FORBIDDEN
-        byref(out_blob),
+        cast,
+        create_string_buffer,
+        get_last_error,
+        string_at,
+        wintypes,
     )
-    _ = (in_buffer, entropy_buffer)
-    if not ok:
-        raise OSError(get_last_error(), "CryptProtectData failed")
 
-    try:
-        return string_at(out_blob.pbData, out_blob.cbData)
-    finally:
-        kernel32.LocalFree(cast(out_blob.pbData, c_void_p))
+    class _DataBlob(Structure):
+        _fields_ = [
+            ("cbData", wintypes.DWORD),
+            ("pbData", POINTER(c_byte)),
+        ]
 
+    def _blob(data: bytes) -> tuple[_DataBlob, object]:
+        buffer = create_string_buffer(data)
+        return _DataBlob(len(data), cast(buffer, POINTER(c_byte))), buffer
 
-def _dpapi_unprotect(data: bytes) -> bytes:
-    if not _windows_dpapi_available():
-        raise RuntimeError("Windows DPAPI is not available")
+    def _dpapi_protect(data: bytes) -> bytes:
+        if not _windows_dpapi_available():
+            raise RuntimeError("Windows DPAPI is not available")
 
-    crypt32 = ctypes.WinDLL("crypt32", use_last_error=True)
-    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-    crypt32.CryptUnprotectData.argtypes = [
-        POINTER(_DataBlob),
-        POINTER(wintypes.LPWSTR),
-        POINTER(_DataBlob),
-        c_void_p,
-        c_void_p,
-        wintypes.DWORD,
-        POINTER(_DataBlob),
-    ]
-    crypt32.CryptUnprotectData.restype = wintypes.BOOL
-    kernel32.LocalFree.argtypes = [c_void_p]
-    kernel32.LocalFree.restype = c_void_p
+        crypt32 = ctypes.WinDLL("crypt32", use_last_error=True)
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        crypt32.CryptProtectData.argtypes = [
+            POINTER(_DataBlob),
+            wintypes.LPCWSTR,
+            POINTER(_DataBlob),
+            c_void_p,
+            c_void_p,
+            wintypes.DWORD,
+            POINTER(_DataBlob),
+        ]
+        crypt32.CryptProtectData.restype = wintypes.BOOL
+        kernel32.LocalFree.argtypes = [c_void_p]
+        kernel32.LocalFree.restype = c_void_p
 
-    in_blob, in_buffer = _blob(data)
-    entropy_blob, entropy_buffer = _blob(_DPAPI_ENTROPY)
-    out_blob = _DataBlob()
-    ok = crypt32.CryptUnprotectData(
-        byref(in_blob),
-        None,
-        byref(entropy_blob),
-        None,
-        None,
-        0x1,  # CRYPTPROTECT_UI_FORBIDDEN
-        byref(out_blob),
-    )
-    _ = (in_buffer, entropy_buffer)
-    if not ok:
-        raise OSError(get_last_error(), "CryptUnprotectData failed")
+        in_blob, in_buffer = _blob(data)
+        entropy_blob, entropy_buffer = _blob(_DPAPI_ENTROPY)
+        out_blob = _DataBlob()
+        ok = crypt32.CryptProtectData(
+            byref(in_blob),
+            "VonishAgent API credential",
+            byref(entropy_blob),
+            None,
+            None,
+            0x1,  # CRYPTPROTECT_UI_FORBIDDEN
+            byref(out_blob),
+        )
+        _ = (in_buffer, entropy_buffer)
+        if not ok:
+            raise OSError(get_last_error(), "CryptProtectData failed")
 
-    try:
-        return string_at(out_blob.pbData, out_blob.cbData)
-    finally:
-        kernel32.LocalFree(cast(out_blob.pbData, c_void_p))
+        try:
+            return string_at(out_blob.pbData, out_blob.cbData)
+        finally:
+            kernel32.LocalFree(cast(out_blob.pbData, c_void_p))
+
+    def _dpapi_unprotect(data: bytes) -> bytes:
+        if not _windows_dpapi_available():
+            raise RuntimeError("Windows DPAPI is not available")
+
+        crypt32 = ctypes.WinDLL("crypt32", use_last_error=True)
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        crypt32.CryptUnprotectData.argtypes = [
+            POINTER(_DataBlob),
+            POINTER(wintypes.LPWSTR),
+            POINTER(_DataBlob),
+            c_void_p,
+            c_void_p,
+            wintypes.DWORD,
+            POINTER(_DataBlob),
+        ]
+        crypt32.CryptUnprotectData.restype = wintypes.BOOL
+        kernel32.LocalFree.argtypes = [c_void_p]
+        kernel32.LocalFree.restype = c_void_p
+
+        in_blob, in_buffer = _blob(data)
+        entropy_blob, entropy_buffer = _blob(_DPAPI_ENTROPY)
+        out_blob = _DataBlob()
+        ok = crypt32.CryptUnprotectData(
+            byref(in_blob),
+            None,
+            byref(entropy_blob),
+            None,
+            None,
+            0x1,  # CRYPTPROTECT_UI_FORBIDDEN
+            byref(out_blob),
+        )
+        _ = (in_buffer, entropy_buffer)
+        if not ok:
+            raise OSError(get_last_error(), "CryptUnprotectData failed")
+
+        try:
+            return string_at(out_blob.pbData, out_blob.cbData)
+        finally:
+            kernel32.LocalFree(cast(out_blob.pbData, c_void_p))
 
 
 def secret_backend() -> str:

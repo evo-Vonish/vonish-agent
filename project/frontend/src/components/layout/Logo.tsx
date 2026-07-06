@@ -7,7 +7,7 @@ interface LogoProps {
   style?: CSSProperties;
 }
 
-const STROKE = '#c66a38';
+const STROKE = '#E3A455';
 const STROKE_SECONDARY = 'rgba(198, 106, 56, 0.45)';
 const ACCENT_FILL = 'rgba(198, 106, 56, 0.12)';
 

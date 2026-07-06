@@ -19,6 +19,8 @@ export interface OfficialStatus {
   daily_cost_limit_cents: number;
   daily_cost_used_cents: number;
   limits_mocked: boolean;
+  source?: 'gateway' | 'mock';
+  meter_backend?: string | null;
 }
 
 export interface OfficialToken {

@@ -13,21 +13,23 @@ export function MarkdownPreviewRenderer({ tab }: { tab: WorkbenchTab }) {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <ProposedEditBar tabId={tab.id} />
-      <div className="flex shrink-0 items-center gap-1 border-b border-white/[0.06] px-3 py-1.5">
-        {(['preview', 'source'] as const).map((m) => (
-          <button
-            key={m}
-            type="button"
-            onClick={() => setMode(m)}
-            className={cn(
-              'flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[11.5px] transition-colors',
-              mode === m ? 'bg-white/[0.07] text-[#e8e6e3]' : 'text-[#5c5855] hover:text-[#9a9590]',
-            )}
-          >
-            {m === 'preview' ? <Eye className="h-3.5 w-3.5" /> : <Code2 className="h-3.5 w-3.5" />}
-            {m === 'preview' ? 'Preview' : 'Source'}
-          </button>
-        ))}
+      <div className="flex h-[42px] shrink-0 items-center gap-2.5 border-b border-border bg-surface px-3.5">
+        <div className="flex shrink-0 rounded-[7px] bg-white/[0.05] p-0.5">
+          {(['preview', 'source'] as const).map((m) => (
+            <button
+              key={m}
+              type="button"
+              onClick={() => setMode(m)}
+              className={cn(
+                'flex items-center gap-1.5 rounded-[5px] px-2.5 py-1 text-[11px] transition-colors',
+                mode === m ? 'bg-white/[0.11] font-semibold text-foreground' : 'text-foreground-subtle hover:text-foreground-muted',
+              )}
+            >
+              {m === 'preview' ? <Eye className="h-3.5 w-3.5" /> : <Code2 className="h-3.5 w-3.5" />}
+              {m === 'preview' ? '预览' : '源码'}
+            </button>
+          ))}
+        </div>
       </div>
       <div className="min-h-0 flex-1 overflow-auto">
         {mode === 'preview' ? (

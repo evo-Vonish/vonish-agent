@@ -3,36 +3,36 @@
 @tailwind utilities;
 
 :root {
-  --hand-light: #8FF6D2;
-  --paper-bone: #E0E0E0;
-  --coal-black: #0F0F12;
+  --hand-light: #E3A455;
+  --paper-bone: #EAE5DA;
+  --coal-black: #17181B;
 
-  --v-bg: #0F0F12;
-  --v-rail: #181818;
-  --v-panel: #2A2A2E;
-  --v-panel-raised: #323238;
-  --v-border: #3E3E42;
-  --v-border-strong: #56565C;
-  --v-text: #E0E0E0;
-  --v-text-muted: #A8A8A8;
-  --v-text-faint: #727272;
-  --v-accent: #8FF6D2;
-  --v-accent-08: #8FF6D214;
-  --v-accent-16: #8FF6D229;
-  --v-accent-24: #8FF6D23D;
-  --v-accent-32: #8FF6D252;
-  --v-accent-dim: #1A3D32;
-  --v-error: #B85A50;
-  --v-error-dim: #3D1F1A;
+  --v-bg: #17181B;
+  --v-rail: #1B1C1F;
+  --v-panel: #101113;
+  --v-panel-raised: #1B1C1F;
+  --v-border: #2A2926;
+  --v-border-strong: #3A3733;
+  --v-text: #EAE5DA;
+  --v-text-muted: #B9B3A6;
+  --v-text-faint: #6E6960;
+  --v-accent: #E3A455;
+  --v-accent-08: #E3A45514;
+  --v-accent-16: #E3A45529;
+  --v-accent-24: #E3A4553D;
+  --v-accent-32: #E3A45552;
+  --v-accent-dim: #3A2A12;
+  --v-error: #FF6B7D;
+  --v-error-dim: #3A1C22;
   --v-warn: #D7B95A;
   --v-insert: #56F28C;
   --v-format: #F0B85A;
   --v-success: #56F28C;
-  --v-paper: #E0E0E0;
-  --v-coal: #0F0F12;
+  --v-paper: #EAE5DA;
+  --v-coal: #17181B;
 
-  --font-title: "Noto Serif SC", "Source Han Serif SC", SimSun, serif;
-  --font-body: "Inter", "SF Pro Display", "Segoe UI", "Noto Sans SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+  --font-title: "Space Grotesk", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --font-body: "Space Grotesk", "Noto Sans SC", "PingFang SC", "Segoe UI", "Microsoft YaHei", sans-serif;
   --font-mono: "JetBrains Mono", "Cascadia Code", "Fira Code", Consolas, monospace;
 
   --topbar-h: 48px;
@@ -40,6 +40,12 @@
   --right-review-w: 320px;
   --layout-gap: 24px;
   --layout-pad: 32px;
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s5: 20px;
+  --s6: 24px;
   --r1: 2px;
   --r2: 4px;
   --r3: 6px;
@@ -99,6 +105,289 @@
 }
 
 @layer components {
+  .va-app-surface {
+    background: var(--v-bg);
+    color: var(--v-text);
+  }
+
+  .va-panel {
+    border: 1px solid var(--v-border);
+    border-radius: var(--r4);
+    background: var(--v-panel);
+    color: var(--v-text);
+  }
+
+  .va-panel-raised {
+    border: 1px solid var(--v-border);
+    border-radius: var(--r3);
+    background: var(--v-panel-raised);
+    color: var(--v-text);
+  }
+
+  .va-hairline {
+    border-color: rgba(231, 225, 208, 0.09);
+  }
+
+  .va-icon-button {
+    display: inline-grid;
+    height: 30px;
+    width: 30px;
+    place-items: center;
+    border-radius: var(--r3);
+    color: var(--v-text-muted);
+    transition:
+      background-color var(--dur-fast) var(--ease-cut),
+      border-color var(--dur-fast) var(--ease-cut),
+      color var(--dur-fast) var(--ease-cut),
+      transform var(--dur-fast) var(--ease-cut);
+  }
+
+  .va-icon-button:hover {
+    background: rgba(231, 225, 208, 0.06);
+    color: var(--v-text);
+  }
+
+  .va-icon-button:active {
+    transform: translateY(1px);
+  }
+
+  .va-button-primary {
+    display: inline-flex;
+    height: 34px;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    border-radius: var(--r2);
+    border: 1px solid var(--v-accent);
+    background: var(--v-accent);
+    padding: 0 0.75rem;
+    color: var(--v-coal);
+    font-size: 12px;
+    font-weight: 700;
+    transition:
+      filter var(--dur-fast) var(--ease-cut),
+      transform var(--dur-fast) var(--ease-cut),
+      opacity var(--dur-fast) var(--ease-cut);
+  }
+
+  .va-button-primary:hover:not(:disabled) {
+    filter: brightness(1.08);
+  }
+
+  .va-button-primary:active:not(:disabled) {
+    transform: translateY(1px);
+  }
+
+  .va-button-ghost {
+    display: inline-flex;
+    height: 32px;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    border-radius: var(--r2);
+    border: 1px solid rgba(231, 225, 208, 0.1);
+    background: transparent;
+    padding: 0 0.65rem;
+    color: var(--v-text-muted);
+    font-size: 12px;
+    transition:
+      background-color var(--dur-fast) var(--ease-cut),
+      border-color var(--dur-fast) var(--ease-cut),
+      color var(--dur-fast) var(--ease-cut);
+  }
+
+  .va-button-ghost:hover:not(:disabled) {
+    border-color: rgba(231, 225, 208, 0.2);
+    background: rgba(231, 225, 208, 0.055);
+    color: var(--v-text);
+  }
+
+  .va-input {
+    border-radius: var(--r3);
+    border: 1px solid rgba(231, 225, 208, 0.12);
+    background: rgba(17, 17, 15, 0.48);
+    color: var(--v-text);
+    outline: none;
+    transition:
+      background-color var(--dur-fast) var(--ease-cut),
+      border-color var(--dur-fast) var(--ease-cut),
+      box-shadow var(--dur-fast) var(--ease-cut);
+  }
+
+  .va-input:focus {
+    border-color: var(--v-accent-32);
+    background: rgba(17, 17, 15, 0.68);
+    box-shadow: 0 0 0 1px var(--v-accent-08);
+  }
+
+  .va-top-strip {
+    height: 40px;
+    border-bottom: 1px solid rgba(231, 225, 208, 0.06);
+    background: rgba(17, 17, 15, 0.94);
+  }
+
+  .va-sidebar-shell {
+    border-right: 1px solid rgba(231, 225, 208, 0.1);
+    background: linear-gradient(180deg, rgba(26, 25, 22, 0.96), rgba(20, 19, 17, 0.98));
+  }
+
+  .va-sidebar-body {
+    color: var(--v-text-muted);
+  }
+
+  .va-segmented {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 2px;
+    border: 1px solid rgba(231, 225, 208, 0.08);
+    border-radius: var(--r4);
+    background: rgba(231, 225, 208, 0.045);
+    padding: 3px;
+  }
+
+  .va-segmented-item {
+    display: inline-flex;
+    height: 32px;
+    min-width: 0;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    border-radius: var(--r3);
+    color: var(--v-text-faint);
+    font-size: 13px;
+    font-weight: 700;
+    transition:
+      background-color var(--dur-fast) var(--ease-cut),
+      color var(--dur-fast) var(--ease-cut);
+  }
+
+  .va-segmented-item:hover {
+    color: var(--v-text);
+  }
+
+  .va-segmented-item.is-active {
+    background: rgba(231, 225, 208, 0.15);
+    color: var(--v-text);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  }
+
+  .va-nav-row {
+    display: flex;
+    height: 34px;
+    width: 100%;
+    align-items: center;
+    gap: 10px;
+    border-radius: var(--r3);
+    padding: 0 10px;
+    text-align: left;
+    color: var(--v-text-muted);
+    font-size: 13px;
+    font-weight: 650;
+    transition:
+      background-color var(--dur-fast) var(--ease-cut),
+      color var(--dur-fast) var(--ease-cut);
+  }
+
+  .va-nav-row:hover,
+  .va-nav-row.is-active {
+    background: rgba(231, 225, 208, 0.07);
+    color: var(--v-text);
+  }
+
+  .va-list-section-label {
+    color: var(--v-text-faint);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+  }
+
+  .va-conversation-row {
+    border-radius: var(--r3);
+    color: var(--v-text-muted);
+    transition:
+      background-color var(--dur-fast) var(--ease-cut),
+      color var(--dur-fast) var(--ease-cut),
+      box-shadow var(--dur-fast) var(--ease-cut);
+  }
+
+  .va-conversation-row:hover {
+    background: rgba(231, 225, 208, 0.055);
+    color: var(--v-text);
+  }
+
+  .va-conversation-row.is-active {
+    background: rgba(143, 246, 210, 0.095);
+    color: var(--v-text);
+    box-shadow: inset 2px 0 0 var(--v-accent);
+  }
+
+  .va-composer-zone {
+    border-top: 1px solid rgba(231, 225, 208, 0.09);
+    background: linear-gradient(180deg, rgba(17, 17, 15, 0.7), rgba(17, 17, 15, 0.96));
+    box-shadow: 0 -18px 42px rgba(0, 0, 0, 0.28);
+    backdrop-filter: blur(14px);
+  }
+
+  .va-composer-tray {
+    border: 1px solid rgba(231, 225, 208, 0.14);
+    border-radius: var(--r4);
+    background: rgba(42, 38, 46, 0.92);
+    box-shadow:
+      0 18px 54px rgba(0, 0, 0, 0.32),
+      inset 0 1px 0 rgba(255, 255, 255, 0.045);
+    transition:
+      border-color var(--dur-base) var(--ease-cut),
+      background-color var(--dur-base) var(--ease-cut),
+      box-shadow var(--dur-base) var(--ease-cut);
+  }
+
+  .va-composer-tray:focus-within {
+    border-color: var(--v-accent-32);
+    background: rgba(48, 44, 52, 0.96);
+    box-shadow:
+      0 0 0 1px var(--v-accent-08),
+      0 20px 64px rgba(0, 0, 0, 0.38);
+  }
+
+  .va-modal-panel {
+    border: 1px solid rgba(231, 225, 208, 0.12);
+    border-radius: var(--r4);
+    background: var(--v-rail);
+    box-shadow: 0 28px 90px rgba(0, 0, 0, 0.68);
+  }
+
+  .va-settings-grid {
+    background: var(--v-bg);
+  }
+
+  .va-settings-sidebar {
+    border-right: 1px solid rgba(231, 225, 208, 0.09);
+    background: #0F0F0D;
+  }
+
+  .va-settings-card {
+    overflow: hidden;
+    border: 1px solid rgba(231, 225, 208, 0.1);
+    border-radius: var(--r4);
+    background: rgba(34, 32, 38, 0.86);
+  }
+
+  .va-settings-row {
+    min-height: 58px;
+    border-bottom: 1px solid rgba(231, 225, 208, 0.07);
+    padding: 12px 16px;
+  }
+
+  .va-settings-row:last-child {
+    border-bottom: 0;
+  }
+
+  .va-workbench-bar {
+    height: 40px;
+    border-bottom: 1px solid rgba(231, 225, 208, 0.09);
+    background: rgba(20, 19, 17, 0.96);
+  }
+
   .font-mono-code {
     font-family: var(--font-mono);
   }
@@ -239,7 +528,7 @@
   /* Code blocks */
   .markdown-body .inline-code {
     @apply px-1.5 py-0.5 border border-border rounded text-xs;
-    background: #252526;
+    background: #1C1D20;
     color: #d4d4d4;
     font-family: var(--font-mono);
   }
@@ -264,7 +553,7 @@
     align-items: center;
     gap: 0.5rem;
     border-bottom: 1px solid rgba(255, 255, 255, 0.075);
-    background: #252526;
+    background: #1C1D20;
     padding: 0.25rem 0.5rem 0.25rem 0.75rem;
     color: #858585;
     font-size: 11px;
@@ -293,18 +582,18 @@
   }
 
   .va-diff-row.is-add {
-    background: rgba(46, 160, 67, 0.18);
-    box-shadow: inset 2px 0 0 #2ea043;
+    background: rgba(86, 242, 140, 0.15);
+    box-shadow: inset 2px 0 0 #56F28C;
   }
 
   .va-diff-row.is-delete {
-    background: rgba(248, 81, 73, 0.17);
-    box-shadow: inset 2px 0 0 #f85149;
+    background: rgba(184, 90, 80, 0.16);
+    box-shadow: inset 2px 0 0 #FF6B7D;
   }
 
   .va-diff-row.is-hunk {
-    background: rgba(79, 193, 255, 0.12);
-    color: #9cdcfe;
+    background: rgba(143, 246, 210, 0.12);
+    color: #E3A455;
   }
 
   .va-diff-row.is-meta {
@@ -357,6 +646,53 @@
     animation: fadeIn 180ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
   }
 
+  /* ── Lamplit motion:纸的物理 —— 滑入落定、无回弹 ── */
+
+  /* Staggered rise-in for page-load orchestration (welcome screen). */
+  .anim-rise {
+    animation: lamplit-rise 340ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+  .anim-rise-2 { animation-delay: 90ms; }
+  .anim-rise-3 { animation-delay: 180ms; }
+
+  /* One-time "light the lamp" for the ember mark — never loops. */
+  .anim-light-up {
+    animation: lamplit-light-up 620ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+    animation-delay: 120ms;
+    transform-origin: 50% 82%;
+  }
+
+  /* Small controls appearing (send button, badges). */
+  .anim-pop {
+    animation: lamplit-pop 160ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  }
+
+  /* Side panels sliding in from their edge. */
+  .anim-panel-slide {
+    animation: lamplit-panel-slide 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+
+  @keyframes lamplit-rise {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  @keyframes lamplit-light-up {
+    0% { opacity: 0; transform: scale(0.55); filter: brightness(0.6); }
+    62% { opacity: 1; filter: brightness(1.28); }
+    100% { opacity: 1; transform: scale(1); filter: brightness(1); }
+  }
+
+  @keyframes lamplit-pop {
+    from { opacity: 0; transform: scale(0.88); }
+    to { opacity: 1; transform: scale(1); }
+  }
+
+  @keyframes lamplit-panel-slide {
+    from { opacity: 0; transform: translateX(14px); }
+    to { opacity: 1; transform: translateX(0); }
+  }
+
   .codex-panel-reveal {
     animation: codex-panel-reveal 180ms cubic-bezier(0.22, 1, 0.36, 1);
     transform-origin: top;
@@ -404,8 +740,8 @@
     border-radius: 9999px;
     border: 1px solid rgba(143, 246, 210, 0.16);
     background:
-      linear-gradient(120deg, rgba(143, 246, 210, 0.08), rgba(198, 106, 56, 0.08), rgba(231, 225, 208, 0.035)),
-      rgba(17, 17, 15, 0.78);
+      linear-gradient(120deg, rgba(143, 246, 210, 0.08), rgba(198, 106, 56, 0.08), rgba(233, 226, 214, 0.035)),
+      rgba(18, 16, 14, 0.78);
     padding: 0.42rem 0.7rem;
     color: var(--v-text-muted);
     box-shadow: 0 12px 32px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.045);
@@ -473,12 +809,12 @@
     height: 100%;
     width: 46%;
     border-radius: inherit;
-    background: linear-gradient(90deg, transparent, var(--v-accent), #e0a072, transparent);
+    background: linear-gradient(90deg, transparent, var(--v-accent), #E3A455, transparent);
     animation: workflow-status-track 1.15s cubic-bezier(0.2, 0, 0.1, 1) infinite;
   }
 
   .workflow-status-track.is-tool span {
-    background: linear-gradient(90deg, transparent, #86efac, var(--v-accent), transparent);
+    background: linear-gradient(90deg, transparent, #56F28C, var(--v-accent), transparent);
   }
 
   .workflow-browser-pill {
@@ -562,8 +898,8 @@
   }
 
   .workflow-rail-line-error {
-    background: rgba(239, 68, 68, 0.46);
-    box-shadow: 0 0 12px rgba(239, 68, 68, 0.18);
+    background: rgba(194, 87, 73, 0.5);
+    box-shadow: 0 0 12px rgba(194, 87, 73, 0.18);
   }
 
   .workflow-rail-line-thinking {
@@ -583,9 +919,9 @@
     justify-content: center;
     border-radius: 9999px;
     border: 1px solid rgba(255, 255, 255, 0.15);
-    background: #0d0d0d;
-    color: #888888;
-    box-shadow: 0 0 0 4px #0d0d0d;
+    background: #141110;
+    color: #8d857a;
+    box-shadow: 0 0 0 4px #141110;
   }
 
   .workflow-rail-icon-running {
@@ -601,9 +937,9 @@
   }
 
   .workflow-rail-icon-error {
-    border-color: rgba(239, 68, 68, 0.42);
-    background: rgba(239, 68, 68, 0.1);
-    color: #f87171;
+    border-color: rgba(194, 87, 73, 0.46);
+    background: rgba(194, 87, 73, 0.1);
+    color: #db837a;
   }
 
   .execution-title {
@@ -623,7 +959,7 @@
   }
 
   .execution-title[data-motion='running'][data-kind='command'] {
-    color: #86efac;
+    color: #56F28C;
   }
 
   .execution-title[data-motion='running'][data-kind='file'] {
@@ -631,7 +967,7 @@
   }
 
   .execution-title[data-motion='running'][data-kind='web'] {
-    color: #9ab2d7;
+    color: #E3A455;
   }
 
   .execution-title[data-motion='running'][data-kind='tool'],
@@ -658,7 +994,7 @@
     background: linear-gradient(
       100deg,
       transparent,
-      rgba(248, 113, 113, 0.7),
+      rgba(219, 131, 122, 0.7),
       transparent
     );
   }
@@ -711,7 +1047,7 @@
     border: 1px solid rgba(255, 255, 255, 0.08);
     background: rgba(255, 255, 255, 0.03);
     padding: 0.375rem;
-    color: #888888;
+    color: #8d857a;
     transition:
       background-color 160ms ease,
       border-color 160ms ease,
@@ -853,9 +1189,13 @@
 
   .thinking-caret {
     display: inline-block;
-    margin-left: 1px;
-    opacity: 0.6;
-    animation: thinking-caret-blink 1s steps(1) infinite;
+    width: 2px;
+    height: 0.95em;
+    margin-left: 3px;
+    border-radius: 1px;
+    background: #a89f93;
+    vertical-align: text-bottom;
+    animation: stream-caret-blink 1.05s ease-in-out infinite;
   }
 
   @keyframes thinking-caret-blink {
@@ -865,6 +1205,31 @@
     }
     50% {
       opacity: 0.75;
+    }
+  }
+
+  /* Slim, softly-pulsing caret at the very end of the streaming answer text.
+     Anchored via ::after on the last markdown block so it sits inline with the
+     last character (react-markdown v9 wraps content in .markdown-body). */
+  .stream-caret-host .markdown-body > :last-child::after {
+    content: '';
+    display: inline-block;
+    width: 2px;
+    height: 1.02em;
+    margin-left: 2px;
+    border-radius: 1px;
+    background: #E3A455;
+    vertical-align: text-bottom;
+    animation: stream-caret-blink 1.05s ease-in-out infinite;
+  }
+
+  @keyframes stream-caret-blink {
+    0%,
+    100% {
+      opacity: 0.15;
+    }
+    50% {
+      opacity: 0.95;
     }
   }
 
@@ -899,7 +1264,11 @@
     .smooth-streaming-text,
     .message-user-dock,
     .workflow-status-bar::before,
-    .workflow-status-track span {
+    .workflow-status-track span,
+    .anim-rise,
+    .anim-light-up,
+    .anim-pop,
+    .anim-panel-slide {
       animation: none;
     }
 

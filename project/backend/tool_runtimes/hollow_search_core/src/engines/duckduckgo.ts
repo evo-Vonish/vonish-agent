@@ -93,10 +93,8 @@ export class DuckDuckGoEngine extends EngineAdapter {
       cookies.df = timeParam;
     }
 
-    // Build form data
     const data: Record<string, string> = {
       q: query,
-      // SafeSearch parameter for DDG
       kp: getSafesearchParam(safesearch as 0 | 1 | 2),
     };
 
@@ -118,6 +116,8 @@ export class DuckDuckGoEngine extends EngineAdapter {
     } else {
       data.ex = '-1';
     }
+
+    const params = new URLSearchParams(data);
 
     return {
       query,
@@ -141,9 +141,8 @@ export class DuckDuckGoEngine extends EngineAdapter {
         Connection: 'keep-alive',
       },
       cookies,
-      method: 'POST',
-      url: 'https://html.duckduckgo.com/html/',
-      data,
+      method: 'GET',
+      url: `https://html.duckduckgo.com/html/?${params.toString()}`,
     };
   }
 
@@ -174,17 +173,20 @@ export class DuckDuckGoEngine extends EngineAdapter {
       const el = $(element);
 
       // Title and link: h2 > a
-      const linkEl = el.find('h2 a, h2 > a');
+      const linkEl = el.find('a.result__a, h2 a, h2 > a').first();
       const title = linkEl.text().trim();
-      let url = linkEl.attr('href') ?? '';
+      let url = normalizeDuckDuckGoUrl(linkEl.attr('href') ?? '');
 
       // Sometimes DDG returns relative redirect URLs
       if (url.startsWith('/l/')) {
-        url = `https://html.duckduckgo.com${url}`;
+        url = normalizeDuckDuckGoUrl(`https://html.duckduckgo.com${url}`);
+      }
+      if (url.startsWith('//')) {
+        url = normalizeDuckDuckGoUrl(`https:${url}`);
       }
 
       // Content: a.result__snippet
-      const snippetEl = el.find('a.result__snippet');
+      const snippetEl = el.find('a.result__snippet, .result__snippet').first();
       const content = snippetEl.text().trim();
 
       if (title && url) {
@@ -210,5 +212,17 @@ export class DuckDuckGoEngine extends EngineAdapter {
     }
 
     return results;
+  }
+}
+
+function normalizeDuckDuckGoUrl(url: string): string {
+  if (!url) return "";
+  try {
+    const parsed = new URL(url, "https://duckduckgo.com");
+    const uddg = parsed.searchParams.get("uddg");
+    if (uddg) return decodeURIComponent(uddg);
+    return parsed.toString();
+  } catch {
+    return url;
   }
 }

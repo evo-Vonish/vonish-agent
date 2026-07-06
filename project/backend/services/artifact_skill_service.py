@@ -10,7 +10,12 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 ROOT = PROJECT_ROOT / "skill" / "Agent文档精美" / "improved-skills"
 RESEARCH_ROOT = PROJECT_ROOT / "docs"
 
-FORMAT_SKILLS = {"docx", "xlsx", "pdf", "pptx"}
+# docx/xlsx/pptx skill manuals are RETIRED — those formats now have native Artifact
+# Engines (generate_document / generate_workbook / generate_presentation via the
+# doc / sheet / deck modes). The old bundled manuals referenced a C#/OpenXML-SDK
+# toolchain + CLIs that never existed in this repo and actively misled the agent.
+# Only pdf still routes through read_artifact_skill.
+FORMAT_SKILLS = {"pdf"}
 RESEARCH_SKILLS: dict[str, dict[str, Any]] = {
     "deep-research-swarm": {
         "title": "Deep Research Swarm",
@@ -151,6 +156,24 @@ def read_artifact_skill(
     normalized = str(skill or "").strip().lower()
     if normalized in RESEARCH_SKILLS:
         return read_research_skill(skill=normalized, files=files)
+
+    _RETIRED = {
+        "docx": ("doc", "generate_document", "python-docx"),
+        "xlsx": ("sheet", "generate_workbook", "openpyxl"),
+        "pptx": ("deck", "generate_presentation", "python-pptx"),
+    }
+    if normalized in _RETIRED:
+        mode_id, tool, lib = _RETIRED[normalized]
+        return {
+            "success": False,
+            "deprecated": True,
+            "error": (
+                f"The bundled {normalized} skill manual is RETIRED (it referenced C#/CLI tooling that does "
+                f"not exist in this repo). VonishAgent now has a native {normalized.upper()} Artifact Engine: "
+                f"load the '{mode_id}' mode with load_mode, then use {tool} (call its list_*_options first). "
+                f"Never hand-write {lib} in ipython for {normalized} deliverables."
+            ),
+        }
 
     if normalized not in FORMAT_SKILLS:
         return {

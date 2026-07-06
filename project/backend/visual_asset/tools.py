@@ -78,6 +78,9 @@ def visual_asset_search(
             cand.license_status = guard.search_gate(cand.license)
             candidates.append(_candidate_public_view(cand))
 
+    status_rank = {"cleared": 0, "candidate_only": 1, "blocked": 2}
+    provider_rank = {"openverse": 0, "local": 1}
+    candidates.sort(key=lambda c: (status_rank.get(str(c.get("license_status")), 1), provider_rank.get(str(c.get("provider")), 2)))
     candidates = candidates[: max(1, int(limit))]
     cleared = sum(1 for c in candidates if c["license_status"] == "cleared")
     return {

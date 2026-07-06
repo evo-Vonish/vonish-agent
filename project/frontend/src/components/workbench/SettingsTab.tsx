@@ -48,13 +48,22 @@ const sections: Array<{ id: SettingsSectionId; label: string; group: string; ico
   { id: 'capabilities', label: '能力状态', group: '编码', icon: CheckCircle2 },
 ];
 
-const selectClass = 'w-full max-w-[320px] rounded-md border border-white/10 bg-[#151515] px-2.5 py-1.5 text-[12px] text-foreground outline-none focus:border-white/20';
+const selectClass =
+  'w-full max-w-[320px] h-9 rounded-md border border-border bg-[var(--v-panel)] px-2.5 text-[12.5px] text-foreground outline-none transition-colors focus:border-primary/50';
+
+function SectionLabel({ children }: { children: ReactNode }) {
+  return (
+    <div className="mb-3 font-mono-code text-[9.5px] tracking-[2px] text-foreground-subtle">
+      {children}
+    </div>
+  );
+}
 
 function SettingsGroup({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="space-y-3">
-      <h2 className="text-[15px] font-semibold text-foreground">{title}</h2>
-      <div className="overflow-hidden rounded-md border border-white/[0.09] bg-[#202020]">{children}</div>
+      <SectionLabel>{title}</SectionLabel>
+      <div className="overflow-hidden rounded-[11px] border border-border bg-white/[0.02]">{children}</div>
     </section>
   );
 }
@@ -69,12 +78,12 @@ function SettingsRow({
   children?: ReactNode;
 }) {
   return (
-    <div className="min-h-[58px] border-b border-white/[0.07] px-4 py-3 last:border-b-0">
+    <div className="flex min-h-[58px] items-center justify-between gap-4 border-b border-white/[0.055] px-4 py-3 last:border-b-0">
       <div className="min-w-0">
-        <div className="text-[13px] font-medium text-foreground">{label}</div>
-        {hint && <div className="mt-0.5 max-w-[560px] text-[12px] leading-5 text-foreground-muted">{hint}</div>}
+        <div className="text-[12.5px] font-medium text-foreground">{label}</div>
+        {hint && <div className="mt-0.5 max-w-[420px] text-[11px] leading-[1.6] text-foreground-subtle">{hint}</div>}
       </div>
-      {children && <div className="mt-2 flex min-w-0 justify-start">{children}</div>}
+      {children && <div className="flex shrink-0 min-w-0 justify-end">{children}</div>}
     </div>
   );
 }
@@ -83,11 +92,11 @@ function Pill({ children, tone = 'neutral' }: { children: ReactNode; tone?: 'neu
   return (
     <span
       className={cn(
-        'rounded px-2 py-1 font-mono-code text-[11px]',
-        tone === 'ok' && 'bg-white/[0.08] text-[#8fbf98]',
-        tone === 'warn' && 'bg-warning/10 text-warning',
-        tone === 'error' && 'bg-error/10 text-error',
-        tone === 'neutral' && 'bg-white/[0.06] text-foreground-muted',
+        'inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-[3px] font-mono-code text-[9.5px] tracking-[.5px]',
+        tone === 'ok' && 'border-primary/40 bg-primary/[0.08] text-primary',
+        tone === 'warn' && 'border-warning/40 bg-warning/[0.08] text-warning',
+        tone === 'error' && 'border-error/40 bg-error/[0.08] text-error',
+        tone === 'neutral' && 'border-border text-foreground-muted',
       )}
     >
       {children}
@@ -97,11 +106,11 @@ function Pill({ children, tone = 'neutral' }: { children: ReactNode; tone?: 'neu
 
 function Capability({ label, detail }: { label: string; detail: string }) {
   return (
-    <div className="flex items-start gap-3 border-b border-white/[0.07] px-4 py-3 last:border-b-0">
+    <div className="flex items-start gap-3 border-b border-white/[0.055] px-4 py-3 last:border-b-0">
       <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-foreground-subtle" />
       <div className="min-w-0">
-        <div className="text-[13px] font-medium text-foreground">{label}</div>
-        <div className="mt-0.5 text-[12px] leading-5 text-foreground-muted">{detail}</div>
+        <div className="text-[12.5px] font-medium text-foreground">{label}</div>
+        <div className="mt-0.5 text-[11px] leading-[1.6] text-foreground-subtle">{detail}</div>
       </div>
     </div>
   );
@@ -142,12 +151,12 @@ export function SettingsTab() {
   const activeAutoSave = AUTO_SAVE.find((item) => item.id === autoSave);
 
   return (
-    <div className="grid h-full min-h-0 grid-cols-[150px_minmax(0,1fr)] bg-background">
-      <aside className="min-h-0 overflow-y-auto border-r border-white/[0.08] bg-[#111111] px-2 py-3">
+    <div className="grid h-full min-h-0 grid-cols-[172px_minmax(0,1fr)] bg-background">
+      <aside className="flex min-h-0 flex-col gap-0.5 overflow-y-auto border-r border-white/[0.08] bg-[var(--v-panel)]/60 px-2.5 py-3.5">
         <button
           type="button"
           onClick={() => openSpecialTab('workspace')}
-          className="mb-3 flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-[12px] text-foreground-muted transition-colors hover:bg-white/[0.07] hover:text-foreground"
+          className="mb-3 flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-[12px] text-foreground-muted transition-colors hover:bg-white/[0.03] hover:text-foreground"
         >
           <FolderTree className="h-4 w-4" />
           返回 Workspace
@@ -155,10 +164,9 @@ export function SettingsTab() {
 
         {groupedSections.map(([group, items]) => (
           <div key={group} className="mb-4">
-            <div className="px-2 pb-1.5 text-[11px] font-semibold text-foreground-subtle">{group}</div>
+            <div className="px-2.5 pb-1.5 font-mono-code text-[9.5px] tracking-[2px] text-foreground-subtle">{group}</div>
             <div className="space-y-0.5">
               {items.map((item) => {
-                const Icon = item.icon;
                 const selected = active === item.id;
                 return (
                   <button
@@ -166,11 +174,18 @@ export function SettingsTab() {
                     type="button"
                     onClick={() => setActive(item.id)}
                     className={cn(
-                      'flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-[13px] font-medium transition-colors',
-                      selected ? 'bg-white/[0.1] text-foreground' : 'text-foreground-muted hover:bg-white/[0.06] hover:text-foreground',
+                      'flex w-full items-center gap-[9px] rounded-lg px-3 py-[9px] text-left text-[12.5px] transition-colors',
+                      selected
+                        ? 'bg-primary/10 font-semibold text-foreground'
+                        : 'text-foreground-muted hover:bg-white/[0.03] hover:text-foreground',
                     )}
                   >
-                    <Icon className="h-4 w-4" />
+                    <span
+                      className={cn(
+                        'h-[5px] w-[5px] shrink-0 rounded-full',
+                        selected ? 'bg-primary' : 'bg-foreground-subtle/60',
+                      )}
+                    />
                     {item.label}
                   </button>
                 );
@@ -184,7 +199,7 @@ export function SettingsTab() {
         <div className="mx-auto max-w-[860px] space-y-8 px-6 py-7">
           {active === 'general' && (
             <>
-              <SettingsGroup title="常规">
+              <SettingsGroup title="常规 · GENERAL">
                 <SettingsRow label="当前模型" hint="用于新的聊天请求；真实可选项来自后端 /api/models。">
                   <select className={selectClass} value={selectedModelId} onChange={(event) => setSelectedModel(event.target.value)}>
                     {models.map((model) => (
@@ -193,7 +208,7 @@ export function SettingsTab() {
                   </select>
                 </SettingsRow>
                 <SettingsRow label="运行状态" hint="这里只显示必要信息；详细文件和 Git 状态请去 Workspace 标签。">
-                  <Pill tone={isStreaming ? 'warn' : 'ok'}>{isStreaming ? 'Running' : 'Ready'}</Pill>
+                  <Pill tone={isStreaming ? 'warn' : 'ok'}>{isStreaming ? 'RUNNING' : 'READY'}</Pill>
                 </SettingsRow>
                 <SettingsRow label="界面语言" hint="应用 UI 语言。">
                   <select className={selectClass} value={locale} onChange={(e) => setLocale(e.target.value as Locale)}>
@@ -202,17 +217,17 @@ export function SettingsTab() {
                 </SettingsRow>
                 {apiError && (
                   <SettingsRow label="最近初始化错误" hint={apiError}>
-                    <Pill tone="error">Error</Pill>
+                    <Pill tone="error">ERROR</Pill>
                   </SettingsRow>
                 )}
               </SettingsGroup>
 
-              <SettingsGroup title="权限与 Workspace">
+              <SettingsGroup title="权限与 WORKSPACE">
                 <SettingsRow label="当前 Workspace" hint={activeWorkspaceId || '未选择'}>
                   <button
                     type="button"
                     onClick={() => openSpecialTab('workspace')}
-                    className="rounded-md border border-white/10 px-3 py-1.5 text-[12px] text-foreground-muted transition-colors hover:bg-white/[0.07] hover:text-foreground"
+                    className="h-9 rounded-md border border-white/[0.16] px-3.5 text-[12px] text-foreground-muted transition-colors hover:border-primary/40 hover:text-foreground"
                   >
                     打开 Workspace
                   </button>
@@ -225,15 +240,15 @@ export function SettingsTab() {
           )}
 
           {active === 'appearance' && (
-            <SettingsGroup title="外观">
-              <SettingsRow label="主题" hint="当前采用克制深色桌面风格：纯暗底、低边框、少发光。">
-                <Pill>Dark</Pill>
+            <SettingsGroup title="外观 · APPEARANCE (只读)">
+              <SettingsRow label="主题" hint="三色成规:掌灯青 + 纸骨 + 炭黑,层级只用透明度。">
+                <span className="mono h-9 rounded-md border border-white/10 px-3 text-[10.5px] leading-9 text-foreground-subtle">graphite</span>
               </SettingsRow>
               <SettingsRow label="背景效果" hint="已关闭流动扫描、霓虹光晕和网格底纹。">
-                <Pill tone="ok">Static</Pill>
+                <Pill tone="neutral">Static</Pill>
               </SettingsRow>
-              <SettingsRow label="强调色" hint="青色只保留给少量状态和内容高亮，不再大面积铺底。">
-                <Pill>#8FF6D2</Pill>
+              <SettingsRow label="强调色" hint="掌灯青只给选中、本地确认、识别焦点与复核定位。">
+                <Pill tone="ok">#E3A455</Pill>
               </SettingsRow>
             </SettingsGroup>
           )}
@@ -249,18 +264,18 @@ export function SettingsTab() {
           )}
 
           {active === 'tools' && (
-            <SettingsGroup title="工具">
+            <SettingsGroup title="工具 · TOOL REGISTRY">
               <SettingsRow label="启用工具" hint="工具注册、启停状态来自后端 /api/tools 和 /api/tools/config。">
-                <Pill>{enabledToolCount} / {tools.length}</Pill>
+                <Pill tone="ok">{enabledToolCount} / {tools.length}</Pill>
               </SettingsRow>
-              <div className="h-[calc(100vh-260px)] min-h-[520px]">
+              <div className="h-[calc(100vh-260px)] min-h-[520px] border-t border-white/[0.055]">
                 <ContextManagerPanel embedded lockedTab="tools" className="border-0 bg-transparent" />
               </div>
             </SettingsGroup>
           )}
 
           {active === 'context' && (
-            <SettingsGroup title="上下文">
+            <SettingsGroup title="上下文 · CONTEXT">
               <SettingsRow label="上下文档位" hint="影响 tool result、thinking、文件引用进入模型上下文时的保留策略。">
                 <select
                   className={selectClass}
@@ -273,31 +288,31 @@ export function SettingsTab() {
                 </select>
               </SettingsRow>
               <SettingsRow label="Token 使用" hint="发送消息后会根据当前模型窗口刷新。">
-                <Pill>
+                <Pill tone="neutral">
                   {contextUsage ? `${(contextUsage.totalTokens / 1000).toFixed(1)}K / ${(contextUsage.maxTokens / 1000).toFixed(0)}K` : '暂无'}
                 </Pill>
               </SettingsRow>
               <SettingsRow label="工具结果策略" hint="默认保留关键段、头尾和必要摘要；需要完整内容时由模型通过展开工具申请。">
-                <Pill>Smart</Pill>
+                <Pill tone="ok">Smart</Pill>
               </SettingsRow>
             </SettingsGroup>
           )}
 
           {active === 'workbench' && (
-            <SettingsGroup title="工作台">
+            <SettingsGroup title="工作台 · WORKBENCH">
               <SettingsRow label="自动保存" hint={activeAutoSave?.hint}>
                 <select className={selectClass} value={autoSave} onChange={(e) => setAutoSave(e.target.value as AutoSaveMode)}>
                   {AUTO_SAVE.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
                 </select>
               </SettingsRow>
               <SettingsRow label="文件预览器" hint="文件、HTML、PDF、Office、图片与文本编辑都在右侧 Workbench 标签内打开。">
-                <Pill>Enabled</Pill>
+                <Pill tone="ok">Enabled</Pill>
               </SettingsRow>
               <SettingsRow label="Workspace 标签" hint="Workspace 已从 Control 拆出，和 Settings、文件标签处于同一级。">
                 <button
                   type="button"
                   onClick={() => openSpecialTab('workspace')}
-                  className="rounded-md border border-white/10 px-3 py-1.5 text-[12px] text-foreground-muted transition-colors hover:bg-white/[0.07] hover:text-foreground"
+                  className="h-9 rounded-md border border-white/[0.16] px-3.5 text-[12px] text-foreground-muted transition-colors hover:border-primary/40 hover:text-foreground"
                 >
                   打开
                 </button>
@@ -306,8 +321,8 @@ export function SettingsTab() {
           )}
 
           {active === 'capabilities' && (
-            <SettingsGroup title="能力状态">
-              <Capability label="API 方案管理" detail="DeepSeek / Kimi 方案由后端保存，前端只展示 key preview，不回显完整密钥。" />
+            <SettingsGroup title="能力状态 · CAPABILITIES">
+              <Capability label="API 方案管理" detail="DeepSeek / Kimi / GLM 方案由后端保存，前端只展示 key preview，不回显完整密钥。" />
               <Capability label="工具管理" detail="所有工具从后端 registry 同步，可按类别启停，默认状态由 /api/tools/config 持久化。" />
               <Capability label="Workspace 工作台" detail="文件树、Git Diff、历史、上传、新建文件和文件预览集中在 Workspace 标签。" />
               <Capability label="Artifact 预览" detail="HTML、PDF、Office、图片和文本文件可作为 Workbench 标签打开，并支持选区引用。" />

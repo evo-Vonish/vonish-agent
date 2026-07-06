@@ -85,7 +85,7 @@ async def list_tools(
             "risk_level": "medium" if t.requires_confirmation else "low",
             "requires_approval": t.requires_confirmation,
             "requires_confirmation": t.requires_confirmation,
-            "workspace_bound": t.category in {"workspace", "file_ops", "shell_ops", "python_ops"},
+            "workspace_bound": t.category in {"workspace", "file_ops", "shell_ops", "python_ops", "visual_asset"},
             "schema": t.parameters,
         }
         for t in registry.list_for_context()

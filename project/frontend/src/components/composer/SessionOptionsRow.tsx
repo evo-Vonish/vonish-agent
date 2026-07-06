@@ -7,16 +7,16 @@ import { useChatStore } from '@/stores/chatStore';
 import { listProjects } from '@/services/api';
 import type { ProjectSummary } from '@/types';
 
-const BG = '#252423';
-const BORDER = '1px solid rgba(255,255,255,0.07)';
-const SHADOW = '0 12px 40px rgba(0,0,0,0.50)';
-const T1 = '#e2e0dd';
-const T2 = '#a6a4a1';
-const TM = '#6f6d6b';
-const HOVER = 'rgba(255,255,255,0.05)';
-const ACTIVE = 'rgba(255,255,255,0.04)';
-const DIV = 'rgba(255,255,255,0.06)';
-const BLUE = '#4a90d9';
+const BG = '#101113';
+const BORDER = '1px solid rgba(235,230,220,0.14)';
+const SHADOW = '0 22px 50px rgba(0,0,0,0.6)';
+const T1 = '#EAE5DA';
+const T2 = '#B9B3A6';
+const TM = '#6E6960';
+const HOVER = 'rgba(227,164,85,0.08)';
+const ACTIVE = 'rgba(227,164,85,0.08)';
+const DIV = 'rgba(235,230,220,0.1)';
+const BLUE = '#E3A455';
 
 // ═══════════════════════════════════════════
 //  Workspace Selector – only shown before conversation starts
@@ -71,13 +71,13 @@ export function SessionOptionsRow() {
         ref={btnRef}
         onClick={() => setOpen((v) => !v)}
         className={cn(
-          'flex items-center gap-1 px-2 py-1 rounded-md text-[11px] transition-colors',
-          open ? 'text-foreground bg-surface-hover' : 'text-foreground-muted hover:text-foreground hover:bg-surface-hover',
+          'flex items-center gap-1.5 rounded-lg border px-2.5 py-1 font-mono text-[11px] transition-colors',
+          open ? 'border-primary/40 text-foreground' : 'border-border text-foreground-muted hover:border-primary/40 hover:text-foreground',
         )}
       >
         <FolderOpen className="w-3.5 h-3.5 flex-shrink-0" />
         <span className="max-w-[120px] truncate">{label}</span>
-        <ChevronDown className={cn('w-3 h-3 transition-transform', open && 'rotate-180')} />
+        <ChevronDown className={cn('w-3 h-3 text-foreground-subtle transition-transform', open && 'rotate-180')} />
       </button>
 
       {open && (

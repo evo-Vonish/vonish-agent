@@ -1,0 +1,11 @@
+# never bake secrets or local data into the image (injected via env_file at runtime)
+.env
+.env.*
+data/
+*.db
+*.db-wal
+*.db-shm
+__pycache__/
+*.pyc
+.pytest_cache/
+.git/

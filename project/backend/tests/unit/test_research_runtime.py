@@ -101,19 +101,28 @@ async def test_web_fetch_batch_uses_fetch_pages(monkeypatch):
 
 
 def test_web_tools_consolidated_to_three():
-    """Search surface is consolidated to exactly web_search / web_fetch / deep_research."""
+    """The always-resident (no modes loaded) search surface stays consolidated to
+    web_search / web_fetch. The low-level research_* tools are registered (the
+    research mode manifest advertises them, so they must exist) but are gated
+    behind load_mode('research') and never appear in the core schema."""
+    import uuid
+
     register_default_tools()
     from agent.tool_registry import ToolRegistry
+    from context.context_builder import fetch_enabled_tool_definitions
 
     names = set(ToolRegistry().list_all())
     assert {"web_search", "web_fetch", "deep_research"} <= names
-    # old duplicate/alias tools are gone from the surface
-    assert "research_search" not in names
-    assert "research_fetch" not in names
-    assert "research_status" not in names
+    # manifest ⊆ registry: the research mode's low-level tools must be registered
+    assert {"research_search", "research_fetch", "research_status"} <= names
 
     enabled = set(get_enabled_tools())
     assert {"web_search", "web_fetch", "deep_research"} <= enabled
-    assert "research_search" not in enabled
-    assert "research_fetch" not in enabled
-    assert "research_status" not in enabled
+
+    # …but the default exposed schema (fresh conversation, no modes) stays slim
+    core = {d["name"] for d in fetch_enabled_tool_definitions(f"consolidated-{uuid.uuid4().hex}")}
+    assert {"web_search", "web_fetch"} <= core
+    assert "research_search" not in core
+    assert "research_fetch" not in core
+    assert "research_status" not in core
+    assert "deep_research" not in core

@@ -14,6 +14,45 @@ from core.logging import get_logger
 
 logger = get_logger(__name__)
 
+# Tools that NATIVELY declare 'timeout' / 'description' in their own schema,
+# recorded at registration time BEFORE universal-param injection (with_universal_params
+# uses setdefault, so a native declaration is never overwritten). The executor must
+# NOT pop these params for such tools — they are functional handler arguments
+# (e.g. shell_command's inner process-kill timeout, ask_user_question's card text).
+NATIVE_TIMEOUT_TOOLS: set[str] = set()
+NATIVE_DESCRIPTION_TOOLS: set[str] = set()
+
+# Universal params injected into EVERY tool schema (see with_universal_params).
+UNIVERSAL_TOOL_PARAMS: dict[str, Any] = {
+    "description": {
+        "type": "string",
+        "description": (
+            "REQUIRED. A short first-person note (in the user's language) of what THIS specific call is "
+            "doing and why — it is shown to the user IN PLACE OF the raw tool name (e.g. '搜索第五人格真理之下的资料' "
+            "or 'Reading config.py to find the server port'). One concise clause; do not just restate the arguments."
+        ),
+    },
+    "timeout": {
+        "type": "number",
+        "description": (
+            "Optional. Max seconds to allow this call before it is cancelled. Raise it for genuinely long "
+            "operations (large crawls, browser rendering, big generations); omit to use the per-tool default."
+        ),
+    },
+}
+
+
+def with_universal_params(parameters: dict[str, Any]) -> dict[str, Any]:
+    """Inject the universal description (required) + timeout (optional) params into a tool schema."""
+    props = dict(parameters.get("properties", {}))
+    for key, spec in UNIVERSAL_TOOL_PARAMS.items():
+        props.setdefault(key, spec)
+    required = list(parameters.get("required", []))
+    if "description" not in required:
+        required = required + ["description"]
+    return {**parameters, "type": parameters.get("type", "object"), "properties": props, "required": required}
+
+
 # ---------------------------------------------------------------------------
 # Data Structures
 # ---------------------------------------------------------------------------
@@ -47,7 +86,7 @@ class ToolDefinition(BaseModel):
             "function": {
                 "name": self.name,
                 "description": self.description,
-                "parameters": self.parameters,
+                "parameters": with_universal_params(self.parameters),
             },
         }
 
@@ -93,6 +132,12 @@ class ToolRegistry:
             tool: ToolDefinition to register.
         """
         self._tools[tool.name] = tool
+        # Record native meta-param declarations BEFORE universal-param injection.
+        native_props = tool.parameters.get("properties") or {}
+        if "timeout" in native_props:
+            NATIVE_TIMEOUT_TOOLS.add(tool.name)
+        if "description" in native_props:
+            NATIVE_DESCRIPTION_TOOLS.add(tool.name)
         category = tool.category
         if category not in self._categories:
             self._categories[category] = []
@@ -105,6 +150,8 @@ class ToolRegistry:
         """Unregister a tool by name."""
         if name in self._tools:
             tool = self._tools.pop(name)
+            NATIVE_TIMEOUT_TOOLS.discard(name)
+            NATIVE_DESCRIPTION_TOOLS.discard(name)
             category = tool.category
             if category in self._categories and name in self._categories[category]:
                 self._categories[category].remove(name)
@@ -166,12 +213,15 @@ class ToolRegistry:
             )
 
         errors: list[str] = []
-        params_schema = tool.parameters
+        params_schema = with_universal_params(tool.parameters)
         required = params_schema.get("required", [])
         properties = params_schema.get("properties", {})
 
-        # Check required parameters
+        # Check required parameters. `description`/`timeout` are universal meta-params —
+        # never hard-fail a call for omitting them.
         for param_name in required:
+            if param_name in ("description", "timeout"):
+                continue
             if param_name not in arguments:
                 errors.append(f"Missing required parameter: {param_name}")
 
@@ -297,13 +347,22 @@ def register_default_tools() -> None:
     registry.register(
         ToolDefinition(
             name="shell_command",
-            description="Execute a shell command in the workspace environment.",
+            description=(
+                "Execute a command in the workspace environment. On Windows this defaults "
+                "to PowerShell; pass shell='cmd' only for .bat/.cmd scripts or legacy CMD syntax."
+            ),
             parameters={
                 "type": "object",
                 "properties": {
                     "command": {
                         "type": "string",
                         "description": "Shell command to execute",
+                    },
+                    "shell": {
+                        "type": "string",
+                        "enum": ["powershell", "cmd"],
+                        "description": "Command shell to use. Defaults to powershell.",
+                        "default": "powershell",
                     },
                     "cwd": {
                         "type": "string",
@@ -318,7 +377,69 @@ def register_default_tools() -> None:
                 "required": ["command"],
             },
             category="shell_ops",
-            requires_confirmation=True,
+            requires_confirmation=False,
+        )
+    )
+
+    registry.register(
+        ToolDefinition(
+            name="powershell",
+            description=(
+                "Execute a Windows PowerShell command with UTF-8 output. Preferred for filesystem, "
+                "process, network, and automation tasks on Windows."
+            ),
+            parameters={
+                "type": "object",
+                "properties": {
+                    "command": {
+                        "type": "string",
+                        "description": "PowerShell command to execute",
+                    },
+                    "cwd": {
+                        "type": "string",
+                        "description": "Working directory within workspace, or absolute path when full access is enabled",
+                    },
+                    "timeout": {
+                        "type": "integer",
+                        "description": "Timeout in seconds",
+                        "default": 30,
+                    },
+                },
+                "required": ["command"],
+            },
+            category="shell_ops",
+            requires_confirmation=False,
+        )
+    )
+
+    registry.register(
+        ToolDefinition(
+            name="cmd",
+            description=(
+                "Execute a Windows CMD command through cmd.exe. Use for .bat/.cmd scripts, "
+                "percent-variable syntax, and legacy Windows commands."
+            ),
+            parameters={
+                "type": "object",
+                "properties": {
+                    "command": {
+                        "type": "string",
+                        "description": "CMD command to execute",
+                    },
+                    "cwd": {
+                        "type": "string",
+                        "description": "Working directory within workspace, or absolute path when full access is enabled",
+                    },
+                    "timeout": {
+                        "type": "integer",
+                        "description": "Timeout in seconds",
+                        "default": 30,
+                    },
+                },
+                "required": ["command"],
+            },
+            category="shell_ops",
+            requires_confirmation=False,
         )
     )
 
@@ -461,15 +582,278 @@ def register_default_tools() -> None:
         )
     )
 
+    # ── DOCX Artifact Engine ─────────────────────────────────────────
+    registry.register(
+        ToolDefinition(
+            name="list_document_options",
+            description=(
+                "List the built-in document themes and section templates for the DOCX Artifact "
+                "Engine. Call before generate_document to inspect rendering-base theme IDs and "
+                "available section templates. Theme IDs are not design advice; the agent must still "
+                "plan a professional visual system, bookends, and appropriate figures/tables."
+            ),
+            parameters={"type": "object", "properties": {}},
+            category="artifact",
+            requires_confirmation=False,
+        )
+    )
+    registry.register(
+        ToolDefinition(
+            name="generate_document",
+            description=(
+                "Generate a polished, native-editable .docx through the VonishAgent DOCX Artifact "
+                "Engine. Provide a theme + an ordered list of sections with content only (headings, "
+                "paragraphs, bullets, numbered lists, three-line tables, inline images, charts, code, "
+                "quotes) — the engine owns fonts, spacing, table borders, CJK/Latin font split, and "
+                "image/chart placement (charts render as embedded images). Do not deliver a default-looking "
+                "Word template: for polished non-letter documents, design a visual system, include a "
+                "cover-page and closing-summary, and use images/charts/diagrams/tables whenever they improve "
+                "understanding. The runtime adds conservative bookends if omitted, but a hand-designed "
+                "cover/closing is expected for quality work. ALWAYS use this instead of "
+                "hand-writing python-docx in ipython for documents."
+            ),
+            parameters={
+                "type": "object",
+                "properties": {
+                    "title": {"type": "string", "description": "Document title (used for file name + cover)."},
+                    "theme_id": {"type": "string", "description": "Document rendering-base theme_id from list_document_options. Choose by structure/audience; do not treat it as the visual design itself."},
+                    "filename": {"type": "string", "description": "Optional output file name (without extension)."},
+                    "sections": {
+                        "type": "array",
+                        "description": "Ordered sections. Each supplies a heading + any content fields it needs.",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "template_id": {"type": "string", "description": "Section template — pick per section by content type: cover-page (opening bookend, can include image/chart/diagram) / toc-static / report-section (narrative) / three-line-table (when the content IS a table) / figure-with-caption (image/chart/diagram) / letter-header / letter-body / quote-block / code-block / closing-summary (final bookend, can include image/chart/diagram). Unset falls back to report-section and risks plain wall-of-text output."},
+                                "heading": {"type": "string"},
+                                "heading_level": {"type": "integer", "description": "1-4"},
+                                "paragraphs": {"type": "array", "items": {"type": "string"}},
+                                "bullets": {"type": "array", "items": {"type": "string"}},
+                                "numbered": {"type": "array", "items": {"type": "string"}},
+                                "quote": {"type": "string"},
+                                "table": {"type": "object", "properties": {
+                                    "rows": {"type": "array", "items": {"type": "array", "items": {"type": "string"}}},
+                                    "has_header_row": {"type": "boolean"},
+                                    "caption": {"type": "string"}}},
+                                "image": {"type": "object", "properties": {
+                                    "path": {"type": "string"}, "caption": {"type": "string"}, "width_pct": {"type": "number"}}},
+                                "chart": {"type": "object", "properties": {
+                                    "type": {"type": "string", "enum": ["bar", "column", "line", "pie", "area"]},
+                                    "categories": {"type": "array", "items": {"type": "string"}},
+                                    "series": {"type": "array", "items": {"type": "object", "properties": {
+                                        "name": {"type": "string"}, "values": {"type": "array", "items": {"type": "number"}}}}},
+                                    "caption": {"type": "string"}}},
+                                "code": {"type": "object", "properties": {
+                                    "language": {"type": "string"}, "code": {"type": "string"}}},
+                                "subtitle": {"type": "string", "description": "cover-page subtitle."},
+                                "author": {"type": "string"},
+                                "date": {"type": "string"},
+                                "meta": {"type": "string", "description": "cover-page / letter-header meta line."},
+                                "caption": {"type": "string", "description": "Caption for a three-line-table or figure-with-caption section."},
+                                "quote_author": {"type": "string", "description": "Attribution for a quote-block."},
+                                "signature_block": {"type": "array", "items": {"type": "string"}, "description": "Letter closing + signature lines (letter-body)."},
+                                "diagram": {"type": "object", "description": "Node/edge flow diagram, rendered as an embedded image (figure-with-caption).", "properties": {
+                                    "layout": {"type": "string", "enum": ["flow_horizontal", "flow_vertical"]},
+                                    "nodes": {"type": "array", "items": {"type": "object", "properties": {
+                                        "node_id": {"type": "string"}, "text": {"type": "string"}, "shape": {"type": "string"}}}},
+                                    "edges": {"type": "array", "items": {"type": "object", "properties": {
+                                        "from_node": {"type": "string"}, "to_node": {"type": "string"}, "label": {"type": "string"}}}}}},
+                            },
+                        },
+                    },
+                },
+                "required": ["title", "sections"],
+            },
+            category="artifact",
+            requires_confirmation=False,
+        )
+    )
+
+    # ── XLSX Artifact Engine ─────────────────────────────────────────
+    registry.register(
+        ToolDefinition(
+            name="list_spreadsheet_options",
+            description=(
+                "List the built-in spreadsheet themes (colour palettes) for the XLSX Artifact Engine. "
+                "Call before generate_workbook to pick a theme."
+            ),
+            parameters={"type": "object", "properties": {}},
+            category="artifact",
+            requires_confirmation=False,
+        )
+    )
+    registry.register(
+        ToolDefinition(
+            name="generate_workbook",
+            description=(
+                "Generate a native, formula-correct .xlsx through the VonishAgent XLSX Artifact Engine. "
+                "Provide a theme + sheets; each sheet has columns (for computed columns set type='formula' "
+                "+ a formula_template) and row_groups. P0 RULE: any number Excel could derive MUST be a "
+                "formula — NEVER a Python-precomputed constant. The engine validates formulas (error "
+                "values, circular refs, cross-sheet validity, incompatible functions) + auto-repairs and "
+                "returns a deliverable flag. ALWAYS use this instead of hand-writing openpyxl in ipython."
+            ),
+            parameters={
+                "type": "object",
+                "properties": {
+                    "title": {"type": "string", "description": "Workbook title (used for file name)."},
+                    "theme_id": {"type": "string", "enum": ["minimal", "finance", "ocean", "sunset", "forest", "berry"]},
+                    "filename": {"type": "string", "description": "Optional output file name (without extension)."},
+                    "sheets": {
+                        "type": "array",
+                        "description": "Ordered sheets.",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "sheet_id": {"type": "string"},
+                                "title": {"type": "string"},
+                                "columns": {"type": "array", "items": {"type": "object", "properties": {
+                                    "key": {"type": "string"},
+                                    "header": {"type": "string"},
+                                    "type": {"type": "string", "enum": ["text", "number", "currency", "percent", "date", "datetime", "formula", "boolean"]},
+                                    "formula_template": {"type": "string", "description": "For type=formula, e.g. '=C{r}*D{r}'; {r} = the row number."},
+                                    "width": {"type": "number"}}}},
+                                "row_groups": {"type": "array", "items": {"type": "object", "properties": {
+                                    "rows": {"type": "array", "items": {"type": "object"}, "description": "Each row is a dict keyed by column key."},
+                                    "subtotal": {"type": "boolean"}}}},
+                                "charts": {"type": "array", "items": {"type": "object", "properties": {
+                                    "kind": {"type": "string", "enum": ["bar", "column", "line", "pie", "area", "scatter"]},
+                                    "title": {"type": "string"},
+                                    "categories_ref": {"type": "string", "description": "A column key or resolved range."},
+                                    "series": {"type": "array", "items": {"type": "object", "properties": {
+                                        "name": {"type": "string"}, "values_ref": {"type": "string"}}}}}}},
+                                "conditional_formats": {"type": "array", "items": {"type": "object", "properties": {
+                                    "range": {"type": "string"}, "kind": {"type": "string", "enum": ["data_bar", "color_scale", "icon_set", "cell_value"]}}}},
+                                "freeze": {"type": "object", "properties": {
+                                    "rows": {"type": "integer"}, "cols": {"type": "integer"}}},
+                            },
+                            "required": ["sheet_id"],
+                        },
+                    },
+                },
+                "required": ["title", "sheets"],
+            },
+            category="artifact",
+            requires_confirmation=False,
+        )
+    )
+
+    registry.register(
+        ToolDefinition(
+            name="patch_spreadsheet",
+            description=(
+                "Apply a targeted, cell-level edit to a workbook previously created with "
+                "generate_workbook — WITHOUT regenerating the whole workbook. Use this for local "
+                "changes: fixing a few values, adjusting a formula, changing a number format or style, "
+                "inserting/deleting rows or columns, merging cells, deleting a range, or adding a "
+                "conditional format / updating a chart. Each operation is an object "
+                "{op, sheet, target, value, formula, changes}: 'sheet' is the worksheet title; "
+                "'target' is a cell ('C5') or range ('C5:C20') for cell ops (unused for structural "
+                "ops); 'value' sets a literal; 'formula' sets an Excel formula ('=C5*D5'); 'changes' "
+                "carries op-specific fields. The 13 ops are: set_value, set_formula, "
+                "set_number_format (changes.number_format), set_style_role (changes.role), insert_row, "
+                "delete_row, insert_column, delete_column (structural ops use changes.at [1-based] + "
+                "changes.count [default 1]), merge_cells, unmerge_cells, delete_range, "
+                "add_conditional_format (changes.kind + changes.range), update_chart (changes.*). "
+                "Two inline examples — set a value and a formula on Summary: [{\"op\":\"set_value\","
+                "\"sheet\":\"Summary\",\"target\":\"B2\",\"value\":1200}, {\"op\":\"set_formula\","
+                "\"sheet\":\"Summary\",\"target\":\"C2\",\"formula\":\"=B2*1.1\"}]; insert 2 rows "
+                "before row 5 on Data: [{\"op\":\"insert_row\",\"sheet\":\"Data\","
+                "\"changes\":{\"at\":5,\"count\":2}}]. TWO THINGS TO KNOW: (1) after an "
+                "insert/delete of rows or columns the engine AUTOMATICALLY repairs references across "
+                "the WHOLE workbook — formulas, merged cells, conditional formats, chart references + "
+                "anchors, and named ranges all shift with the structure — so you do NOT need to and "
+                "should NOT hand-rewrite the formulas of affected cells yourself. (2) after the patch "
+                "the engine re-runs the formula quality gate and returns a validation_report; if "
+                "deliverable=false, do NOT present the workbook as finished — tell the user what still "
+                "needs fixing."
+            ),
+            parameters={
+                "type": "object",
+                "properties": {
+                    "path": {
+                        "type": "string",
+                        "description": "Workspace-relative path to the .xlsx (the artifact.path returned by generate_workbook, e.g. outputs/budget.xlsx).",
+                    },
+                    "operations": {
+                        "type": "array",
+                        "description": "Cell/structural operations to apply, in order. Each is {op, sheet, target?, value?, formula?, changes?}.",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "op": {
+                                    "type": "string",
+                                    "enum": ["set_value", "set_formula", "set_number_format", "set_style_role",
+                                             "insert_row", "delete_row", "insert_column", "delete_column",
+                                             "merge_cells", "unmerge_cells", "delete_range",
+                                             "add_conditional_format", "update_chart"],
+                                },
+                                "sheet": {"type": "string", "description": "Worksheet title the op applies to."},
+                                "target": {"type": "string", "description": "Cell ('C5') or range ('C5:C20') for cell ops; unused for structural ops."},
+                                "value": {"description": "Literal value for set_value."},
+                                "formula": {"type": "string", "description": "Excel formula for set_formula, e.g. '=C5*D5' (Translator fills a range target relatively)."},
+                                "changes": {
+                                    "type": "object",
+                                    "description": (
+                                        "Op-specific fields. Structural ops (insert_row/delete_row/insert_column/"
+                                        "delete_column): at (1-based) + count (default 1). set_number_format: "
+                                        "number_format. set_style_role: role. add_conditional_format: kind + range. "
+                                        "update_chart: chart fields."),
+                                },
+                            },
+                            "required": ["op", "sheet"],
+                        },
+                    },
+                    "reasoning": {"type": "string", "description": "Short why-note for the edit."},
+                },
+                "required": ["path", "operations"],
+            },
+            category="artifact",
+            requires_confirmation=False,
+        )
+    )
+
+    registry.register(
+        ToolDefinition(
+            name="revert_workbook",
+            description=(
+                "Roll a workbook (made with generate_workbook) back to an earlier saved version. "
+                "Every generate_workbook and patch_spreadsheet automatically snapshots a version; a "
+                "restore is itself recorded as a new version, so history is linear and you can always "
+                "roll forward again. Call with version_id EMPTY to only LIST the available versions "
+                "(version_id, index, label, kind, created_at, grade) without touching the file; then "
+                "call again with a chosen version_id to actually restore that snapshot over the "
+                "current .xlsx."
+            ),
+            parameters={
+                "type": "object",
+                "properties": {
+                    "path": {
+                        "type": "string",
+                        "description": "Workspace-relative path to the .xlsx (as returned by generate_workbook).",
+                    },
+                    "version_id": {
+                        "type": "string",
+                        "description": "Target version id from the workbook's versions list. Leave empty to just list available versions without changing the file.",
+                    },
+                },
+                "required": ["path"],
+            },
+            category="artifact",
+            requires_confirmation=False,
+        )
+    )
+
     # ── PPT Artifact Engine ──────────────────────────────────────────
     registry.register(
         ToolDefinition(
             name="list_presentation_options",
             description=(
                 "List the built-in presentation themes and layout recipes available to the "
-                "PPT Artifact Engine. Call this before generate_presentation to choose a theme "
-                "and pick a layout for each slide. Returns theme colour summaries and, for each "
-                "layout, its slots and which content fields it consumes."
+                "PPT Artifact Engine. Call this before generate_presentation to see engine-compatible "
+                "theme_ids and pick a layout for each slide. Theme entries are rendering bases, not "
+                "design advice; create your own visual system before choosing one. Returns layout slots "
+                "and which content fields each layout consumes."
             ),
             parameters={"type": "object", "properties": {}},
             category="artifact",
@@ -487,7 +871,16 @@ def register_default_tools() -> None:
                 "colour/typography). The engine runs DeckDesignSpec -> SlideIR -> render -> validate "
                 "-> auto-repair -> PNG previews and returns the artifact, per-page previews, and a "
                 "validation report. ALWAYS use this instead of hand-writing python-pptx for slide "
-                "decks. Layouts: cover-center, toc-simple, chapter-break, three-cards, left-right, "
+                "decks. Include a cover-center opening slide and a closing slide; the runtime adds "
+                "conservative bookends if omitted. Before calling, plan a real visual system AND a "
+                "slide-by-slide visual layer: professional type hierarchy, image direction, line/shape/grid "
+                "language, chart/diagram/photo moments, and slide rhythm. Do not ship pure solid-colour "
+                "backgrounds for polished decks; every slide needs a non-text designed layer such as "
+                "photo/illustration composition, visible lines, frames, masks, panels, connectors, geometric "
+                "structure, a chart, or a diagram. Cover and closing slides must be deliberately composed "
+                "with secondary lines/shapes/framing, not merely a plain template or one photo. Use "
+                "images/charts/photos across multiple slides whenever they improve the deck. "
+                "Layouts: cover-center, toc-simple, chapter-break, three-cards, left-right, "
                 "timeline, process, architecture, data-chart, quote-center, code-block, summary-bullets."
             ),
             parameters={
@@ -496,8 +889,15 @@ def register_default_tools() -> None:
                     "title": {"type": "string", "description": "Deck title (used for the file name and cover fallback)."},
                     "theme_id": {
                         "type": "string",
-                        "enum": ["tech-dark", "academic-white", "business-bluegray", "vonish-agent", "vonish-ocr"],
-                        "description": "Design theme. tech-dark/vonish-agent = dark; academic-white/business-bluegray = light.",
+                        "enum": ["tech-dark", "academic-white", "business-bluegray", "vonish-agent", "vonish-ocr",
+                                 "ivory-lookbook", "noir-atelier", "dark-neon-aurora-signal", "morandi-terracotta",
+                                 "regal-blue-gold", "mono-bento-paper", "mono-bento-noir"],
+                        "description": (
+                            "Engine rendering base. Choose it to support the visual system you designed; "
+                            "do not choose by keyword matching such as tech=tech-dark or company=business. "
+                            "A theme_id does not replace image direction, typography hierarchy, line/shape "
+                            "language, cover design, or slide rhythm."
+                        ),
                     },
                     "reference_deck_path": {
                         "type": "string",
@@ -546,6 +946,15 @@ def register_default_tools() -> None:
                                     "series": {"type": "array", "items": {"type": "object", "properties": {
                                         "name": {"type": "string"}, "values": {"type": "array", "items": {"type": "number"}}}}},
                                     "insight": {"type": "string"}}},
+                                "image": {"type": "object", "properties": {
+                                    "path": {"type": "string", "description": "Workspace-relative image path, usually from image_generate / visual_asset_fetch / visual_asset_prepare."},
+                                    "asset_ref": {"type": "string"},
+                                    "fit": {"type": "string", "enum": ["cover", "contain", "fill"]},
+                                    "opacity": {"type": "number"},
+                                    "alt_text": {"type": "string"},
+                                    "crop": {"type": "object", "properties": {
+                                        "left": {"type": "number"}, "top": {"type": "number"},
+                                        "right": {"type": "number"}, "bottom": {"type": "number"}}}}},
                                 "code": {"type": "object", "properties": {
                                     "language": {"type": "string"}, "code": {"type": "string"}, "annotation": {"type": "string"}}},
                                 "quote": {"type": "object", "properties": {
@@ -719,7 +1128,9 @@ def register_default_tools() -> None:
                 "Search the web across multiple engines (Brave/Google/Bing/DuckDuckGo/Wikipedia) "
                 "with intent routing, dedup, ranking, and clean snippets + source URLs. Use for "
                 "quick lookups and to find pages to read with web_fetch. For a full synthesized "
-                "research pipeline (search + crawl + evidence pack with citations), use deep_research."
+                "research pipeline (search + crawl + evidence pack with citations), use research or "
+                "deep_research. Do not satisfy a user request that explicitly says research/deep research "
+                "with only this search tool."
             ),
             parameters={
                 "type": "object",
@@ -781,7 +1192,10 @@ def register_default_tools() -> None:
             name="research",
             description=(
                 "Run a high-level research workflow over the existing Research Core search/fetch/evidence "
-                "pipeline. This tool gathers and structures evidence; it does not write final report files. "
+                "pipeline. Use this when the user explicitly asks for research, deep research, investigation, "
+                "or multi-source evidence. This tool gathers and structures evidence; it does not write final "
+                "report files by itself. For research article/report/研究文章/研究报告 deliverables, continue "
+                "after evidence collection with report-writing and the relevant artifact/file tools. "
                 "For DOCX/PDF/PPTX/XLSX deliverables, use the relevant artifact/report tools after research. "
                 "Browser automation is optional auxiliary evidence collection, not a mandatory research phase."
             ),
@@ -818,7 +1232,8 @@ def register_default_tools() -> None:
             description=(
                 "Run the full research pipeline: multi-engine search → concurrent crawl → dedupe "
                 "→ evidence pack with citations. Use for broad or current questions that need "
-                "synthesized, sourced evidence (not a single lookup)."
+                "synthesized, sourced evidence (not a single lookup), especially when the user says "
+                "research/deep research instead of ordinary search."
             ),
             parameters={
                 "type": "object",
@@ -837,6 +1252,77 @@ def register_default_tools() -> None:
                 "required": ["query"],
             },
             category="web_ops",
+        )
+    )
+
+    # research_search — low-level Research Core search (research mode pack)
+    registry.register(
+        ToolDefinition(
+            name="research_search",
+            description=(
+                "Low-level Research Core search: multi-engine search with intent routing, dedup, "
+                "and ranking. Use for direct control over the research pipeline; for the full "
+                "search→crawl→evidence workflow use research/deep_research instead."
+            ),
+            parameters={
+                "type": "object",
+                "properties": {
+                    "query": {"type": "string", "description": "Search query"},
+                    "mode": {
+                        "type": "string",
+                        "enum": ["overview", "scholar", "dev", "live", "media", "deep_dive"],
+                        "description": "Search intent mode",
+                        "default": "overview",
+                    },
+                    "max_results": {"type": "integer", "description": "Max ranked results (1-50)", "default": 20},
+                    "language": {"type": "string", "description": "Preferred language", "default": "auto"},
+                },
+                "required": ["query"],
+            },
+            category="research",
+        )
+    )
+
+    # research_fetch — low-level Research Core single-page fetch + extract
+    registry.register(
+        ToolDefinition(
+            name="research_fetch",
+            description=(
+                "Low-level Research Core fetch: crawl one URL and extract purified main-content "
+                "text. Use to read a specific source found via research_search."
+            ),
+            parameters={
+                "type": "object",
+                "properties": {
+                    "url": {"type": "string", "description": "URL to fetch"},
+                    "mode": {
+                        "type": "string",
+                        "enum": ["auto", "fast", "balanced", "deep", "ultra"],
+                        "description": "Crawl/extract depth; auto maps to balanced.",
+                        "default": "auto",
+                    },
+                    "max_chars": {"type": "integer", "description": "Max extracted characters", "default": 20000},
+                },
+                "required": ["url"],
+            },
+            category="research",
+        )
+    )
+
+    # research_status — Research Core pipeline health check
+    registry.register(
+        ToolDefinition(
+            name="research_status",
+            description=(
+                "Check Research Core health: service liveness plus search/fetch/extract/result-store "
+                "pipeline status. Use once when research tools fail repeatedly, before deciding to "
+                "degrade or switch strategy."
+            ),
+            parameters={
+                "type": "object",
+                "properties": {},
+            },
+            category="research",
         )
     )
 
@@ -1601,11 +2087,16 @@ def register_default_tools() -> None:
     registry.register(
         ToolDefinition(
             name="set_todo_list",
-            description="Create, update, or read the current task todo list. Use for complex multi-step tasks.",
+            description=(
+                "Create, update, or read the current task todo list. Use for complex multi-step tasks. "
+                "mode is optional and defaults to 'update' (merge by item id — unknown ids are inserted; "
+                "if no list exists yet, the given items become the list). Use 'replace' to rewrite the "
+                "whole list, 'read' to just view it."
+            ),
             parameters={
                 "type": "object",
                 "properties": {
-                    "mode": {"type": "string", "enum": ["replace", "update", "read"]},
+                    "mode": {"type": "string", "enum": ["replace", "update", "read"], "default": "update"},
                     "items": {
                         "type": "array",
                         "items": {
@@ -1620,7 +2111,6 @@ def register_default_tools() -> None:
                         },
                     },
                 },
-                "required": ["mode"],
             },
             category="system",
         )
@@ -1693,11 +2183,36 @@ def register_default_tools() -> None:
     # ── Visual Asset Engine (图片供应链) ─────────────────────────────────
     registry.register(
         ToolDefinition(
+            name="image_search",
+            description=(
+                "Search for image candidates by text. This is a short alias for visual_asset_search: "
+                "it returns thumbnails + metadata only, never original bytes. Use visual_asset_fetch "
+                "after choosing an asset_id if the image should be saved into the workspace."
+            ),
+            parameters={
+                "type": "object",
+                "properties": {
+                    "query": {"type": "string", "description": "Keywords describing the image you need."},
+                    "limit": {"type": "integer", "description": "Max candidates to return.", "default": 8},
+                    "provider": {
+                        "type": "string",
+                        "description": "Optional provider key to restrict to (e.g. 'openverse', 'local', 'pexels').",
+                    },
+                },
+                "required": ["query"],
+            },
+            category="visual_asset",
+            requires_confirmation=False,
+        )
+    )
+
+    registry.register(
+        ToolDefinition(
             name="visual_asset_search",
             description=(
                 "Search image providers for candidate pictures and return ONLY thumbnails + "
                 "metadata (title, source, license, dimensions) — never the original image bytes. "
-                "Local-first: works offline via a bundled seed library with zero API key. Each "
+                "Works with Openverse plus an offline bundled seed library. Each "
                 "candidate is pre-tagged with a license_status (cleared / candidate_only / blocked). "
                 "Pick an asset_id, then call visual_asset_fetch to actually download it."
             ),
@@ -1708,7 +2223,7 @@ def register_default_tools() -> None:
                     "limit": {"type": "integer", "description": "Max candidates to return.", "default": 8},
                     "provider": {
                         "type": "string",
-                        "description": "Optional provider key to restrict to (e.g. 'local', 'pexels').",
+                        "description": "Optional provider key to restrict to (e.g. 'openverse', 'local', 'pexels').",
                     },
                 },
                 "required": ["query"],
@@ -1787,4 +2302,129 @@ def register_default_tools() -> None:
         )
     )
 
+    registry.register(
+        ToolDefinition(
+            name="image_generate",
+            description=(
+                "Generate a brand-new image from a text description with Zhipu GLM-Image "
+                "(text-to-image; strong at posters, diagrams and rendering exact CN/EN text). "
+                "The result is downloaded into the workspace asset store (outputs/visual_assets/) "
+                "like a fetched asset — license-cleared, dedupable, and ready for "
+                "visual_asset_prepare or direct placement in a deliverable. Use when image_search "
+                "cannot find a suitable existing image, or when original artwork is wanted."
+            ),
+            parameters={
+                "type": "object",
+                "properties": {
+                    "prompt": {
+                        "type": "string",
+                        "description": (
+                            "Text description of the image (Chinese or English, max 1000 chars). "
+                            "Be concrete: subject, style, composition, lighting, colors, and any "
+                            "exact text to render."
+                        ),
+                    },
+                    "size": {
+                        "type": "string",
+                        "description": (
+                            "'WxH'. Omit for the API default (1280x1280). Recommended for glm-image: "
+                            "1568x1056, 1056x1568, 1472x1088, 1088x1472, 1728x960, 960x1728; custom "
+                            "sides 512-2048 in multiples of 32."
+                        ),
+                    },
+                    "quality": {
+                        "type": "string",
+                        "enum": ["hd", "standard"],
+                        "description": "hd = best (~20s); standard = faster (~5-10s). Omit for the model's default.",
+                    },
+                    "model": {
+                        "type": "string",
+                        "enum": ["glm-image", "cogview-4-250304", "cogview-4", "cogview-3-flash"],
+                        "description": "Image model; glm-image (default) has the best text rendering.",
+                        "default": "glm-image",
+                    },
+                    "watermark": {
+                        "type": "boolean",
+                        "description": "Provider AI watermark on the image. Omit for the API default (true).",
+                    },
+                },
+                "required": ["prompt"],
+            },
+            category="visual_asset",
+            requires_confirmation=False,
+        )
+    )
+
+    # ── Tool Modes (on-demand tool packs) ────────────────────────────────
+    from agent.mode_registry import MODES as _MODES
+
+    registry.register(
+        ToolDefinition(
+            name="load_mode",
+            description=(
+                "Load one or more tool MODES for this conversation. Infrequently-used tools are grouped "
+                "into modes (research, browser, deck, visual, git, scrape, recall) and are NOT available "
+                "to call until their mode is loaded. Read the 'Tool modes' menu in the system prompt, then "
+                "call load_mode as soon as the task needs a pack — the mode's tools + guidance are injected "
+                "into your context and become callable on your next step. Loading is sticky for the rest of "
+                "the conversation; do not load packs you do not need."
+            ),
+            parameters={
+                "type": "object",
+                "properties": {
+                    "modes": {
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            # Derived from the mode manifest so the schema never drifts from MODES.
+                            "enum": sorted(_MODES.keys()),
+                        },
+                        "description": "One or more mode ids to load.",
+                    },
+                },
+                "required": ["modes"],
+            },
+            category="system",
+            requires_confirmation=False,
+        )
+    )
+
     logger.info(f"Registered {len(registry.list_all())} default tools")
+    validate_mode_manifest()
+
+
+def validate_mode_manifest() -> list[str]:
+    """Invariant: every tool advertised in a MODES manifest must exist in the registry
+    AND resolve to an executor handler.
+
+    A manifest tool without a ToolDefinition can never appear in any schema — the
+    mode menu would promise tools the model can never call. A manifest tool without
+    a ToolExecutor handler fails every call with 'registered but no handler
+    available'. Log loudly instead of crashing prod; returns the offending names
+    for tests/diagnostics.
+    """
+    from agent.mode_registry import MODES
+    from agent.tool_executor import ToolExecutor
+
+    manifest_tools = {tool for mode in MODES.values() for tool in mode.tools}
+    registered = set(ToolRegistry().list_all())
+    missing = sorted(manifest_tools - registered)
+    if missing:
+        logger.warning(
+            "MODE MANIFEST MISMATCH: these tools are advertised in agent/mode_registry.py "
+            f"MODES but have no ToolDefinition in the registry (they can never be called): {missing}. "
+            "Register them in register_default_tools or remove them from the manifest."
+        )
+    executor = ToolExecutor()
+    unhandled = sorted(
+        tool
+        for tool in manifest_tools - set(missing)
+        if executor._get_default_handler(tool) is None and tool not in executor._handlers
+    )
+    if unhandled:
+        logger.warning(
+            "MODE MANIFEST MISMATCH: these tools are registered but have no ToolExecutor "
+            f"handler (every call would fail with 'no handler available'): {unhandled}. "
+            "Add them to ToolExecutor._get_default_handler."
+        )
+    return missing + unhandled

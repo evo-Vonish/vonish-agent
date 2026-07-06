@@ -120,6 +120,7 @@ const frFR: I18nDictionary = {
   "toolCategory.web_search": "Recherche Web",
   "toolCategory.web_ops": "Web",
   "toolCategory.research": "Recherche",
+  "toolCategory.visual_asset": "Image Assets",
   "toolCategory.shell_ops": "Shell",
   "toolCategory.system": "Système",
 

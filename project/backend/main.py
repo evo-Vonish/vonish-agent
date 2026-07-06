@@ -242,12 +242,16 @@ def _register_routers(app: FastAPI) -> None:
     from api.ai_settings import router as ai_settings_router
     from api.prompt import router as prompt_router
     from api.auth import router as auth_router
+    from api.account import router as account_router
     from api.browser_runtime import router as browser_runtime_router
     from api.reader import router as reader_router
+    from api.terminal import router as terminal_router
 
     app.include_router(auth_router)
+    app.include_router(account_router)
     app.include_router(browser_runtime_router)
     app.include_router(reader_router)
+    app.include_router(terminal_router)
     app.include_router(chat_router)
     app.include_router(conversations_router)
     app.include_router(workspace_router)
@@ -272,7 +276,7 @@ def _register_routers(app: FastAPI) -> None:
     #     logger.info(f"Frontend static files mounted from {FRONTEND_DIST}")
     # else:
     #     logger.warning(f"Frontend dist not found at {FRONTEND_DIST}")
-    logger.info("Frontend static files serving disabled — use Vite dev server on http://127.0.0.1:18473")
+    logger.info("Frontend static files serving disabled - use Vite dev server on http://127.0.0.1:18473")
 
     logger.info("All API routers registered.")
 

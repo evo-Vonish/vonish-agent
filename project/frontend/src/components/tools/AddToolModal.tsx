@@ -16,6 +16,7 @@ const CATEGORIES: { value: ToolCategoryType; label: string }[] = [
   { value: 'web_search', label: 'Web Search' },
   { value: 'web_ops', label: 'Web' },
   { value: 'research', label: 'Research' },
+  { value: 'visual_asset', label: 'Image Assets' },
   { value: 'browser', label: 'Browser Runtime' },
   { value: 'python_ops', label: 'Python' },
   { value: 'shell_ops', label: 'Shell' },
@@ -136,54 +137,54 @@ export function AddToolModal({ open, onClose }: AddToolModalProps) {
       />
 
       {/* Modal */}
-      <div className="relative w-full max-w-lg mx-4 bg-surface border border-border rounded-xl shadow-2xl flex flex-col max-h-[90vh]">
+      <div className="relative flex max-h-[90vh] w-full max-w-lg mx-4 flex-col rounded-[14px] border border-white/[0.09] bg-[var(--v-bg)] shadow-2xl">
         {/* Header */}
-        <div className="flex items-center justify-between px-5 py-4 border-b border-border">
-          <h2 className="text-base font-semibold text-foreground">Add New Tool</h2>
+        <div className="flex items-center justify-between border-b border-white/[0.07] px-5 py-4">
+          <h2 className="text-[15px] font-semibold text-foreground">添加新工具</h2>
           <button
             onClick={onClose}
-            className="p-1.5 rounded-md hover:bg-surface-hover text-foreground-muted hover:text-foreground transition-colors"
+            className="rounded-md p-1.5 text-foreground-muted transition-colors hover:bg-white/[0.06] hover:text-foreground"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Form */}
-        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-5 space-y-4">
+        <form onSubmit={handleSubmit} className="flex-1 space-y-4 overflow-y-auto p-5">
           {error && (
-            <div className="px-3 py-2 rounded-md bg-error/10 border border-error/30 text-error text-xs">
+            <div className="rounded-md border border-error/30 bg-error/10 px-3 py-2 text-[11.5px] text-error">
               {error}
             </div>
           )}
 
           {/* Name */}
           <div>
-            <label className="block text-xs font-medium text-foreground mb-1.5">Tool Name</label>
+            <label className="mb-1.5 block font-mono-code text-[9.5px] tracking-[1.5px] text-foreground-subtle">工具名称</label>
             <input
               ref={nameInputRef}
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="e.g. my_custom_tool"
-              className="w-full px-3 py-2 text-sm rounded-md bg-background border border-border text-foreground placeholder:text-foreground-subtle focus:outline-none focus:border-primary/50 transition-colors"
+              className="w-full rounded-[9px] border border-white/10 bg-white/[0.05] px-3 py-2 text-[12.5px] text-foreground outline-none transition-colors placeholder:text-foreground-subtle focus:border-primary/65"
             />
           </div>
 
           {/* Description */}
           <div>
-            <label className="block text-xs font-medium text-foreground mb-1.5">Description</label>
+            <label className="mb-1.5 block font-mono-code text-[9.5px] tracking-[1.5px] text-foreground-subtle">描述</label>
             <input
               type="text"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="What does this tool do?"
-              className="w-full px-3 py-2 text-sm rounded-md bg-background border border-border text-foreground placeholder:text-foreground-subtle focus:outline-none focus:border-primary/50 transition-colors"
+              className="w-full rounded-[9px] border border-white/10 bg-white/[0.05] px-3 py-2 text-[12.5px] text-foreground outline-none transition-colors placeholder:text-foreground-subtle focus:border-primary/65"
             />
           </div>
 
           {/* Category */}
           <div>
-            <label className="block text-xs font-medium text-foreground mb-1.5">Category</label>
+            <label className="mb-1.5 block font-mono-code text-[9.5px] tracking-[1.5px] text-foreground-subtle">分类</label>
             <div className="grid grid-cols-2 gap-2">
               {CATEGORIES.map((cat) => (
                 <button
@@ -191,10 +192,10 @@ export function AddToolModal({ open, onClose }: AddToolModalProps) {
                   type="button"
                   onClick={() => setCategory(cat.value)}
                   className={cn(
-                    'px-3 py-2 text-xs rounded-md border transition-colors text-left',
+                    'rounded-[9px] border px-3 py-2 text-left text-[11.5px] transition-colors',
                     category === cat.value
-                      ? 'border-primary bg-primary/10 text-primary'
-                      : 'border-border bg-background text-foreground-muted hover:border-border-hover hover:text-foreground'
+                      ? 'border-primary/40 bg-primary/[0.08] text-primary'
+                      : 'border-white/10 bg-transparent text-foreground-muted hover:border-primary/30 hover:text-foreground'
                   )}
                 >
                   {cat.label}
@@ -205,7 +206,7 @@ export function AddToolModal({ open, onClose }: AddToolModalProps) {
 
           {/* Approval Level */}
           <div>
-            <label className="block text-xs font-medium text-foreground mb-1.5">Approval Level</label>
+            <label className="mb-1.5 block font-mono-code text-[9.5px] tracking-[1.5px] text-foreground-subtle">审批级别</label>
             <div className="flex gap-2">
               {APPROVAL_LEVELS.map((level) => (
                 <button
@@ -213,14 +214,14 @@ export function AddToolModal({ open, onClose }: AddToolModalProps) {
                   type="button"
                   onClick={() => setApprovalLevel(level.value)}
                   className={cn(
-                    'flex-1 px-3 py-2 text-xs rounded-md border transition-colors',
+                    'flex-1 rounded-[9px] border px-3 py-2 text-[11.5px] transition-colors',
                     approvalLevel === level.value
                       ? level.value === 'auto'
-                        ? 'border-success bg-success/10 text-success'
+                        ? 'border-success/40 bg-success/10 text-success'
                         : level.value === 'suggest'
-                          ? 'border-warning bg-warning/10 text-warning'
-                          : 'border-error bg-error/10 text-error'
-                      : 'border-border bg-background text-foreground-muted hover:border-border-hover hover:text-foreground'
+                          ? 'border-warning/40 bg-warning/10 text-warning'
+                          : 'border-error/40 bg-error/10 text-error'
+                      : 'border-white/10 bg-transparent text-foreground-muted hover:border-primary/30 hover:text-foreground'
                   )}
                 >
                   {level.label}
@@ -231,7 +232,7 @@ export function AddToolModal({ open, onClose }: AddToolModalProps) {
 
           {/* Capabilities */}
           <div>
-            <label className="block text-xs font-medium text-foreground mb-1.5">Capabilities</label>
+            <label className="mb-1.5 block font-mono-code text-[9.5px] tracking-[1.5px] text-foreground-subtle">能力</label>
             <div className="flex flex-wrap gap-2">
               {CAPABILITIES.map((cap) => (
                 <button
@@ -239,10 +240,10 @@ export function AddToolModal({ open, onClose }: AddToolModalProps) {
                   type="button"
                   onClick={() => toggleCapability(cap.value)}
                   className={cn(
-                    'px-3 py-1.5 text-xs rounded-md border transition-colors',
+                    'rounded-[9px] border px-3 py-1.5 text-[11.5px] transition-colors',
                     capabilities.includes(cap.value)
-                      ? 'border-primary bg-primary/10 text-primary'
-                      : 'border-border bg-background text-foreground-muted hover:border-border-hover'
+                      ? 'border-primary/40 bg-primary/[0.08] text-primary'
+                      : 'border-white/10 bg-transparent text-foreground-muted hover:border-primary/30'
                   )}
                 >
                   {cap.label}
@@ -257,48 +258,48 @@ export function AddToolModal({ open, onClose }: AddToolModalProps) {
               type="button"
               onClick={() => setSupportsParallel(!supportsParallel)}
               className={cn(
-                'w-4 h-4 rounded border flex items-center justify-center transition-colors',
+                'flex h-4 w-4 items-center justify-center rounded border transition-colors',
                 supportsParallel
-                  ? 'bg-primary border-primary'
-                  : 'border-border bg-background'
+                  ? 'border-primary bg-primary'
+                  : 'border-white/20 bg-transparent'
               )}
             >
               {supportsParallel && (
-                <svg className="w-3 h-3 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
+                <svg className="h-3 w-3 text-[#241708]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
                   <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
                 </svg>
               )}
             </button>
-            <span className="text-xs text-foreground-muted">Supports parallel execution</span>
+            <span className="text-[11.5px] text-foreground-muted">支持并行执行</span>
           </div>
 
           {/* Schema */}
           <div>
-            <label className="block text-xs font-medium text-foreground mb-1.5">JSON Schema</label>
+            <label className="mb-1.5 block font-mono-code text-[9.5px] tracking-[1.5px] text-foreground-subtle">JSON Schema</label>
             <textarea
               value={schemaText}
               onChange={(e) => setSchemaText(e.target.value)}
               rows={6}
-              className="w-full px-3 py-2 text-xs rounded-md bg-[#0f0f0f] border border-border text-foreground-muted font-mono focus:outline-none focus:border-primary/50 transition-colors resize-none"
+              className="w-full resize-none rounded-[9px] border border-white/10 bg-[var(--v-panel)] px-3 py-2 font-mono-code text-[11px] text-foreground-muted outline-none transition-colors focus:border-primary/65"
             />
           </div>
         </form>
 
         {/* Footer */}
-        <div className="flex items-center justify-end gap-2 px-5 py-4 border-t border-border">
+        <div className="flex items-center justify-end gap-2 border-t border-white/[0.07] px-5 py-4">
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 text-xs font-medium rounded-md border border-border text-foreground-muted hover:text-foreground hover:bg-surface-hover transition-colors"
+            className="h-9 rounded-[9px] border border-white/[0.16] px-3.5 text-[12px] text-foreground-muted transition-colors hover:border-primary/40 hover:text-foreground"
           >
-            Cancel
+            取消
           </button>
           <button
             onClick={handleSubmit}
-            className="flex items-center gap-1.5 px-4 py-2 text-xs font-medium rounded-md bg-primary text-white hover:bg-primary-hover transition-colors"
+            className="flex h-9 items-center gap-1.5 rounded-[9px] bg-primary px-4 text-[12px] font-semibold text-[#241708] transition-colors hover:bg-primary-hover"
           >
             <Plus className="w-3.5 h-3.5" />
-            Add Tool
+            添加工具
           </button>
         </div>
       </div>

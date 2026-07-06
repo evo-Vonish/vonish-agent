@@ -1,13 +1,16 @@
-import { AlertTriangle, ChevronDown, ChevronRight, Copy, RotateCcw } from 'lucide-react';
+import { ChevronDown, ChevronRight, Copy, RotateCcw, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { WorkflowError } from '@/types';
 import { useChatStore } from '@/stores/chatStore';
+import { useScopedConversationId, useScopedIsStreaming } from '@/hooks/useConversationScope';
 import { ExecutionCollapse } from './ExecutionCollapse';
 import { useExecutionDisclosure } from './useExecutionDisclosure';
 
 interface WorkflowErrorCardProps {
   error: WorkflowError;
   retryPrompt?: string;
+  messageId?: string;
+  segmentId?: string;
   className?: string;
 }
 
@@ -16,14 +19,28 @@ const defaultContinuePrompt =
 
 function severityLabel(severity: WorkflowError['severity']) {
   if (severity === 'fatal') return '严重错误';
-  if (severity === 'warning') return '工作流警告';
+  if (severity === 'warning') return '警告';
   if (severity === 'info') return '系统提示';
-  return '工作流已中断';
+  return '中断';
 }
 
-export function WorkflowErrorCard({ error, retryPrompt, className }: WorkflowErrorCardProps) {
+function severityTone(severity: WorkflowError['severity']): 'crit' | 'warn' | 'info' {
+  if (severity === 'fatal') return 'crit';
+  if (severity === 'warning') return 'warn';
+  return 'info';
+}
+
+export function WorkflowErrorCard({ error, retryPrompt, messageId, segmentId, className }: WorkflowErrorCardProps) {
   const resumeWorkflow = useChatStore((state) => state.resumeWorkflow);
-  const isStreaming = useChatStore((state) => state.isStreaming);
+  const dismissWorkflowError = useChatStore((state) => state.dismissWorkflowError);
+  // Scoped: a card in a side conversation resumes/dismisses ITS conversation,
+  // not the center's. With no provider these resolve to the current conversation.
+  const scopedConversationId = useScopedConversationId();
+  const isStreaming = useScopedIsStreaming();
+  const canDismiss = Boolean(messageId && segmentId);
+  // A silent no-report guard can misfire; label its dismiss as 误报. A real error
+  // is just 忽略 (hide the stale card).
+  const dismissLabel = error.errorType === 'no_report_completion' ? '误报' : '忽略';
   const disclosure = useExecutionDisclosure({
     id: error.id,
     status: 'error',
@@ -40,7 +57,11 @@ export function WorkflowErrorCard({ error, retryPrompt, className }: WorkflowErr
 
   const continueTask = () => {
     if (isStreaming) return;
-    void resumeWorkflow(retryPrompt || defaultContinuePrompt);
+    void resumeWorkflow(retryPrompt || defaultContinuePrompt, scopedConversationId);
+  };
+
+  const dismiss = () => {
+    if (messageId && segmentId) dismissWorkflowError(messageId, segmentId, scopedConversationId);
   };
 
   const copyError = () => {
@@ -52,68 +73,107 @@ export function WorkflowErrorCard({ error, retryPrompt, className }: WorkflowErr
     void navigator.clipboard?.writeText(text).catch(() => {});
   };
 
+  const tone = severityTone(error.severity);
+
   return (
-    <div className={cn('relative space-y-1.5 pl-9 text-error', className)}>
-      {expanded && <span className="workflow-rail-line workflow-rail-line-short workflow-rail-line-error" />}
-      <span className="workflow-rail-icon workflow-rail-icon-error">
-        <AlertTriangle className="h-4 w-4 text-error" />
-      </span>
-      <button
-        type="button"
-        onClick={() => disclosure.toggle()}
-        className="flex max-w-full items-center gap-2 text-left text-[14px] font-medium text-error transition-colors hover:text-error"
-      >
-        <span className="execution-title min-w-0 truncate" data-motion={disclosure.titleMotion} data-tone="failed" data-kind="tool">
+    <div
+      className={cn(
+        'group/err relative overflow-hidden rounded-xl border',
+        tone === 'crit' && 'border-error/45 bg-error/[0.06]',
+        tone === 'warn' && 'border-primary/40 bg-primary/[0.05]',
+        tone === 'info' && 'border-border bg-surface/60',
+        className,
+      )}
+    >
+      <div className="flex items-center gap-2.5 border-b border-white/[0.06] px-3.5 py-2">
+        <span
+          className={cn(
+            'shrink-0 rounded-full border px-2 py-0.5 font-mono-code text-[9.5px] tracking-[1.5px]',
+            tone === 'crit' && 'border-error/40 bg-error/15 text-error',
+            tone === 'warn' && 'border-primary/40 bg-primary/15 text-primary',
+            tone === 'info' && 'border-border bg-white/[0.06] text-foreground-muted',
+          )}
+        >
           {severityLabel(error.severity)}
-          <span className="ml-1 text-foreground-subtle">{error.title}</span>
         </span>
-        {expanded ? (
-          <ChevronDown className="h-3.5 w-3.5 shrink-0 opacity-60" />
-        ) : (
-          <ChevronRight className="h-3.5 w-3.5 shrink-0 opacity-60" />
-        )}
-      </button>
-      <ExecutionCollapse open={expanded}>
-        <div className="codex-panel-reveal codex-detail-panel relative overflow-hidden rounded-[10px] bg-[#252525] text-[13px] shadow-sm">
-          <div className="border-b border-white/5 px-3 py-1.5 text-sm text-error/80">
-            Workflow Error
-          </div>
-          <div className="max-h-[320px] space-y-2.5 overflow-auto px-3 py-2.5 font-mono text-sm leading-6">
-            <pre className="whitespace-pre-wrap break-words text-error">{error.message}</pre>
+        <button
+          type="button"
+          onClick={() => disclosure.toggle()}
+          className="flex min-w-0 flex-1 items-center gap-2 text-left"
+        >
+          <span
+            className="execution-title min-w-0 truncate font-mono-code text-[11px] text-foreground-subtle"
+            data-motion={disclosure.titleMotion}
+            data-tone="failed"
+            data-kind="tool"
+          >
+            {error.title}
+          </span>
+          {expanded ? (
+            <ChevronDown className="h-3.5 w-3.5 shrink-0 text-foreground-subtle" />
+          ) : (
+            <ChevronRight className="h-3.5 w-3.5 shrink-0 text-foreground-subtle" />
+          )}
+        </button>
+      </div>
+      <div className="px-3.5 py-3">
+        <div className="text-[13px] leading-relaxed text-foreground">{error.message}</div>
+
+        <ExecutionCollapse open={expanded}>
+          <div className="codex-panel-reveal mt-2.5 overflow-x-auto rounded-lg border border-dashed border-white/10 bg-black/20 px-3 py-2.5 font-mono-code text-[10.5px] leading-[1.7] text-foreground-subtle">
+            <pre className="whitespace-pre-wrap break-words">{error.message}</pre>
             {detail.length > 0 && (
-              <pre className="whitespace-pre-wrap break-words text-error/75">{detail.join('\n')}</pre>
+              <pre className="mt-1 whitespace-pre-wrap break-words">{detail.join('\n')}</pre>
             )}
           </div>
-          <div className="flex flex-wrap justify-between gap-2 px-3 pb-2 text-sm text-error">
-            <div className="flex items-center gap-2">
-              <AlertTriangle className="h-3.5 w-3.5" />
-              <span>{severityLabel(error.severity)}</span>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={continueTask}
-                disabled={isStreaming}
-                className={cn(
-                  'inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium transition-colors',
-                  isStreaming ? 'cursor-not-allowed bg-white/5 text-foreground-subtle' : 'hover:bg-error/10',
-                )}
-              >
-                <RotateCcw className="h-3.5 w-3.5" />
-                继续任务
-              </button>
-              <button
-                type="button"
-                onClick={copyError}
-                className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-error/80 transition-colors hover:bg-error/10 hover:text-error"
-              >
-                <Copy className="h-3.5 w-3.5" />
-                复制错误
-              </button>
-            </div>
-          </div>
+        </ExecutionCollapse>
+
+        {/* Actions stay visible without expanding — the whole point of the card
+            is a one-click 继续任务 / 误报. The collapse above only hides raw detail. */}
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={continueTask}
+            disabled={isStreaming}
+            className={cn(
+              'inline-flex h-[33px] items-center gap-1.5 rounded-lg px-4 text-xs font-semibold transition-colors',
+              isStreaming
+                ? 'cursor-not-allowed bg-white/5 text-foreground-subtle'
+                : 'bg-primary text-[#241708] hover:bg-primary-hover',
+            )}
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            继续任务
+          </button>
+          {canDismiss && (
+            <button
+              type="button"
+              onClick={dismiss}
+              className="inline-flex h-[33px] items-center gap-1.5 rounded-lg border border-border px-3 text-[11.5px] text-foreground-subtle transition-colors hover:border-border-hover hover:text-foreground"
+            >
+              <X className="h-3.5 w-3.5" />
+              {dismissLabel}
+            </button>
+          )}
+          <span className="flex-1" />
+          <button
+            type="button"
+            onClick={copyError}
+            className="inline-flex items-center gap-1 font-mono-code text-[10px] text-foreground-subtle transition-colors hover:text-foreground-muted"
+          >
+            <Copy className="h-3 w-3" />
+            复制错误
+          </button>
+          <button
+            type="button"
+            onClick={() => disclosure.toggle()}
+            className="inline-flex items-center gap-1 font-mono-code text-[10px] text-foreground-subtle transition-colors hover:text-foreground-muted"
+          >
+            {expanded ? '收起详情' : '展开详情'}
+            {expanded ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
+          </button>
         </div>
-      </ExecutionCollapse>
+      </div>
     </div>
   );
 }

@@ -35,9 +35,13 @@ class ThemeRegistry:
         for t in self._themes.values():
             out.append({
                 "theme_id": t.theme_id, "name": t.name, "family": t.family,
-                "mode": t.mode, "description": t.description,
-                "primary": t.tokens.primary, "accent": t.tokens.accent,
-                "background": t.tokens.background,
+                "mode": t.mode,
+                "selection_note": (
+                    "Rendering base only. Do not treat this as a palette/font recommendation; "
+                    "design the deck's visual system with imagery, lines, shapes, hierarchy, and "
+                    "slide rhythm before choosing a theme_id."
+                ),
+                "card_radius": t.layout_rules.cardRadius, "shadow": t.layout_rules.shadowIntensity,
             })
         return out
 

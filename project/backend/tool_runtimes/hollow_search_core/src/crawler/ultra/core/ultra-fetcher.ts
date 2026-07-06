@@ -3,9 +3,10 @@
  * TCP fast-fail probe, stream truncation, and undici Agent.
  */
 
-import { request } from 'undici';
+import { request, ProxyAgent } from 'undici';
 import { Socket } from 'net';
 import { brotliDecompressSync, gunzipSync, inflateSync } from 'zlib';
+import { detectProxyUrl } from '../../../utils/http-client.js';
 import type { FetchResult } from '../types.js';
 
 const DEFAULT_UA =
@@ -18,6 +19,20 @@ export interface UltraFetchOptions {
   userAgent?: string;
   streamLimitBytes?: number;
   redirectCount?: number;
+}
+
+// ─── Proxy detection (lazy module-level singleton) ──────────────
+
+let proxyAgentResolved = false;
+let proxyAgent: ProxyAgent | undefined;
+
+function getProxyAgent(): ProxyAgent | undefined {
+  if (!proxyAgentResolved) {
+    proxyAgentResolved = true;
+    const proxyUrl = detectProxyUrl();
+    proxyAgent = proxyUrl ? new ProxyAgent(proxyUrl) : undefined;
+  }
+  return proxyAgent;
 }
 
 // ─── TCP Fast-Fail Probe ────────────────────────────────────────
@@ -77,22 +92,28 @@ export async function ultraFetch(opts: UltraFetchOptions): Promise<FetchResult> 
   const streamLimit = opts.streamLimitBytes ?? 200 * 1024;
   const userAgent = opts.userAgent || DEFAULT_UA;
 
-  // Step 1: TCP fast-fail probe
-  try {
-    const { hostname, protocol } = new URL(url);
-    const port = protocol === 'https:' ? 443 : 80;
-    const reachable = await probeConnection(hostname, port, connectTimeoutMs);
-    if (!reachable) {
-      return {
-        html: '',
-        finalUrl: url,
-        statusCode: 0,
-        contentType: '',
-        durationMs: Date.now() - start,
-      };
+  const dispatcher = getProxyAgent();
+
+  // Step 1: TCP fast-fail probe — skipped behind a proxy (direct TCP
+  // reachability is meaningless when traffic goes through the proxy)
+  if (!dispatcher) {
+    try {
+      const { hostname, protocol } = new URL(url);
+      const port = protocol === 'https:' ? 443 : 80;
+      const reachable = await probeConnection(hostname, port, connectTimeoutMs);
+      if (!reachable) {
+        return {
+          html: '',
+          finalUrl: url,
+          statusCode: 0,
+          contentType: '',
+          durationMs: Date.now() - start,
+          errorMessage: `TCP probe to host failed within ${connectTimeoutMs}ms`,
+        };
+      }
+    } catch {
+      // Probe failed — try direct fetch anyway
     }
-  } catch {
-    // Probe failed — try direct fetch anyway
   }
 
   // Step 2: undici request with true socket-level timeout
@@ -108,11 +129,21 @@ export async function ultraFetch(opts: UltraFetchOptions): Promise<FetchResult> 
       },
       bodyTimeout: timeoutMs,
       headersTimeout: Math.min(timeoutMs, 2000),
+      ...(dispatcher ? { dispatcher } : {}),
     });
+    const swallowBodyError = () => undefined;
+    body.on('error', swallowBodyError);
+    const destroyBody = () => {
+      try {
+        body.destroy();
+      } catch {
+        // Treat stream shutdown as fetch noise, not a runtime crash.
+      }
+    };
 
     // Non-2xx status
     if (statusCode < 200 || statusCode >= 300) {
-      body.destroy();
+      destroyBody();
       return {
         html: '',
         finalUrl: url,
@@ -131,7 +162,7 @@ export async function ultraFetch(opts: UltraFetchOptions): Promise<FetchResult> 
         totalLen += chunk.length;
         chunks.push(chunk);
         if (totalLen >= streamLimit) {
-          body.destroy();
+          destroyBody();
           break;
         }
       }
@@ -160,17 +191,7 @@ export async function ultraFetch(opts: UltraFetchOptions): Promise<FetchResult> 
     };
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);
-
-    // Classify error
-    if (msg.includes('timeout') || msg.includes('Timeout')) {
-      return {
-        html: '',
-        finalUrl: url,
-        statusCode: 0,
-        contentType: '',
-        durationMs: Date.now() - start,
-      };
-    }
+    const code = (err as NodeJS.ErrnoException | null)?.code;
 
     return {
       html: '',
@@ -178,6 +199,7 @@ export async function ultraFetch(opts: UltraFetchOptions): Promise<FetchResult> 
       statusCode: 0,
       contentType: '',
       durationMs: Date.now() - start,
+      errorMessage: code ? `${code}: ${msg}` : msg,
     };
   }
 }

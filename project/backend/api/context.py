@@ -99,7 +99,7 @@ class UsageResponse(BaseModel):
 @router.get("/context/{conversation_id}/preview")
 async def get_context_preview(
     conversation_id: str,
-    model_id: str = "deepseek-chat",
+    model_id: str = "deepseek-v4-pro",
     profile_name: str = "balanced",
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -111,7 +111,7 @@ async def get_context_preview(
 
     Args:
         conversation_id: Conversation ID.
-        model_id: Model identifier (e.g. 'deepseek-chat', 'kimi-k2-6').
+        model_id: Model identifier (e.g. 'deepseek-v4-pro', 'kimi-k2-7').
         profile_name: Context profile name (cheap, balanced, max).
     """
     await get_owned_conversation(db, user, conversation_id)
@@ -206,7 +206,7 @@ async def switch_context_profile(
 @router.post("/context/{conversation_id}/rebuild")
 async def rebuild_context(
     conversation_id: str,
-    model_id: str = "deepseek-chat",
+    model_id: str = "deepseek-v4-pro",
     profile_name: str = "balanced",
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -267,7 +267,7 @@ async def rebuild_context(
 async def compact_context(
     conversation_id: str,
     profile_name: str = "balanced",
-    model_id: str = "deepseek-chat",
+    model_id: str = "deepseek-v4-pro",
     level: str = Query(default="medium", pattern="^(none|light|medium|aggressive)$"),
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -398,7 +398,7 @@ async def compact_context(
 @router.get("/context/{conversation_id}/usage")
 async def get_context_usage(
     conversation_id: str,
-    model_id: str = "deepseek-chat",
+    model_id: str = "deepseek-v4-pro",
     profile_name: str = "balanced",
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),

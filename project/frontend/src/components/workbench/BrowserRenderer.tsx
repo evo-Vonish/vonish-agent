@@ -1,4 +1,4 @@
-import { CheckCircle2, ExternalLink, Globe2, MousePointerClick, RefreshCcw } from 'lucide-react';
+import { CheckCircle2, ChevronLeft, ChevronRight, ExternalLink, Globe2, MousePointerClick, RefreshCcw } from 'lucide-react';
 import type { WorkbenchTab } from '@/stores/workbenchStore';
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -41,96 +41,118 @@ export function BrowserRenderer({ tab }: { tab: WorkbenchTab }) {
   const elements = browserElements(tab.browserSnapshot);
   const viewport = tab.browserViewport || (asRecord(snapshot?.viewport) as { width?: number; height?: number } | null);
 
+  const hasScreenshot = Boolean(ref);
+  const pageChipLabel = tab.browserPageId || tab.browserSessionId || null;
+
   return (
-    <div className="flex h-full min-h-0 flex-col bg-[#11110f] text-[#e7e1d0]">
-      <div className="border-b border-white/[0.08] px-4 py-3">
-        <div className="flex items-start gap-3">
-          <div className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-md border border-[#8ff6d2]/30 bg-[#8ff6d2]/10 text-[#8ff6d2]">
-            <Globe2 className="h-4 w-4" />
-          </div>
-          <div className="min-w-0 flex-1">
-            <div className="truncate text-sm font-semibold">{title || 'Browser'}</div>
-            {url ? (
-              <a
-                href={url}
-                target="_blank"
-                rel="noreferrer"
-                className="mt-1 inline-flex max-w-full items-center gap-1 truncate text-[11px] text-[#a39b8f] hover:text-[#8ff6d2]"
-              >
-                <span className="truncate">{url}</span>
-                <ExternalLink className="h-3 w-3 shrink-0" />
-              </a>
-            ) : (
-              <div className="mt-1 text-[11px] text-[#6b6560]">等待浏览器页面信息</div>
-            )}
-          </div>
-          <div className="rounded border border-white/[0.08] px-2 py-1 font-mono text-[10px] text-[#a39b8f]">
-            headless
-          </div>
-        </div>
-        <div className="mt-3 flex flex-wrap gap-2 font-mono text-[10px] text-[#a39b8f]">
-          {tab.browserSessionId && <span className="rounded bg-white/[0.04] px-2 py-1">session {tab.browserSessionId}</span>}
-          {tab.browserPageId && <span className="rounded bg-white/[0.04] px-2 py-1">page {tab.browserPageId}</span>}
-          {viewport?.width && viewport?.height && (
-            <span className="rounded bg-white/[0.04] px-2 py-1">{viewport.width}x{viewport.height}</span>
+    <div className="flex h-full min-h-0 flex-col bg-surface text-foreground">
+      {/* URL bar */}
+      <div className="flex shrink-0 items-center gap-2 border-b border-border bg-white/[0.02] px-3 py-2">
+        <span className="grid h-7 w-7 shrink-0 place-items-center rounded-md border border-border text-foreground-subtle opacity-40">
+          <ChevronLeft className="h-3.5 w-3.5" />
+        </span>
+        <span className="grid h-7 w-7 shrink-0 place-items-center rounded-md border border-border text-foreground-subtle opacity-40">
+          <ChevronRight className="h-3.5 w-3.5" />
+        </span>
+        <div
+          className="flex h-[30px] flex-1 items-center gap-2 overflow-hidden rounded-md border border-border bg-white/[0.05] px-3 font-mono text-[11.5px]"
+          title={title || undefined}
+        >
+          <Globe2 className="h-3.5 w-3.5 shrink-0 text-foreground-subtle" />
+          {url ? (
+            <a
+              href={url}
+              target="_blank"
+              rel="noreferrer"
+              className="min-w-0 flex-1 truncate text-foreground-muted hover:text-primary"
+              title={url}
+            >
+              {url}
+            </a>
+          ) : (
+            <span className="min-w-0 flex-1 truncate text-foreground-subtle">about:blank</span>
           )}
-          {tab.browserUpdatedAt && <span className="rounded bg-white/[0.04] px-2 py-1">{new Date(tab.browserUpdatedAt).toLocaleTimeString()}</span>}
+          {url && <ExternalLink className="h-3 w-3 shrink-0 text-foreground-subtle" />}
         </div>
+        {viewport?.width && viewport?.height && (
+          <span className="hidden shrink-0 rounded-pill border border-border px-2.5 py-1 font-mono text-[9.5px] tracking-wide text-foreground-subtle sm:inline-flex">
+            {viewport.width}×{viewport.height}
+          </span>
+        )}
+        {pageChipLabel && (
+          <span className="flex shrink-0 items-center gap-1.5 rounded-pill border border-border px-2.5 py-1 font-mono text-[9.5px] tracking-wide text-foreground-subtle">
+            <span className="h-[5px] w-[5px] rounded-pill bg-success" />
+            {pageChipLabel}
+          </span>
+        )}
       </div>
 
-      <div className="min-h-0 flex-1 overflow-auto p-4">
-        {ref ? (
-          <div className="overflow-hidden rounded-md border border-white/[0.08] bg-black/30">
+      {/* Body: viewport + side panels */}
+      <div className="grid min-h-0 flex-1 grid-cols-1 overflow-hidden lg:grid-cols-[1.35fr_1fr]">
+        <div className="relative flex min-h-[220px] items-center justify-center overflow-hidden border-b border-border bg-background lg:border-b-0 lg:border-r">
+          {hasScreenshot ? (
             <img
               src={`/api/browser-runtime/screenshot/${encodeURIComponent(ref)}`}
               alt="Browser screenshot"
-              className="block w-full object-contain"
+              className="block h-full w-full object-contain"
             />
-          </div>
-        ) : (
-          <div className="rounded-md border border-dashed border-white/[0.12] p-6 text-center text-sm text-[#6b6560]">
-            等待 browser_snapshot 返回截图
-          </div>
-        )}
-
-        {action && (
-          <section className="mt-4 rounded-md border border-white/[0.08] bg-[#1a1916]">
-            <header className="flex items-center gap-2 border-b border-white/[0.06] px-3 py-2 text-xs font-semibold">
-              <MousePointerClick className="h-3.5 w-3.5 text-[#8ff6d2]" />
-              最近操作
-              {action.success === true && <CheckCircle2 className="ml-auto h-3.5 w-3.5 text-[#56f28c]" />}
-            </header>
-            <pre className="max-h-48 overflow-auto p-3 font-mono text-[11px] leading-relaxed text-[#a39b8f]">
-              {prettyJson(action)}
-            </pre>
-          </section>
-        )}
-
-        <section className="mt-4 rounded-md border border-white/[0.08] bg-[#1a1916]">
-          <header className="flex items-center gap-2 border-b border-white/[0.06] px-3 py-2 text-xs font-semibold">
-            <RefreshCcw className="h-3.5 w-3.5 text-[#8ff6d2]" />
-            页面元素
-            <span className="ml-auto font-mono text-[10px] text-[#6b6560]">{elements.length}</span>
-          </header>
-          {elements.length === 0 ? (
-            <div className="p-3 text-xs text-[#6b6560]">暂无可交互元素，等待下一次 snapshot。</div>
           ) : (
-            <div className="divide-y divide-white/[0.06]">
-              {elements.slice(0, 40).map((item, index) => {
-                const label = asString(item.name) || asString(item.text) || asString(item.label) || '(unnamed)';
-                return (
-                  <div key={`${asString(item.id) || index}`} className="grid grid-cols-[72px_1fr] gap-3 px-3 py-2 text-xs">
-                    <span className="font-mono text-[10px] text-[#6b6560]">{asString(item.id) || `#${index + 1}`}</span>
-                    <span className="min-w-0 truncate text-[#a39b8f]">
-                      <span className="mr-2 text-[#e7e1d0]">{asString(item.role) || 'element'}</span>
-                      {label}
-                    </span>
-                  </div>
-                );
-              })}
+            <div className="flex flex-col items-center gap-2.5 px-6 text-center">
+              <span className="grid h-[34px] w-[34px] place-items-center rounded-md border border-dashed border-border text-foreground-subtle">
+                ▢
+              </span>
+              <div className="font-mono text-[10.5px] tracking-wide text-foreground-subtle">尚未捕获画面</div>
+              <div className="font-mono text-[9.5px] text-foreground-subtle">
+                {tab.browserSessionId || tab.browserPageId ? '等待 browser_snapshot 返回截图' : '调用 browser_navigate 后将显示截图'}
+              </div>
             </div>
           )}
-        </section>
+        </div>
+
+        <div className="flex min-h-0 flex-col overflow-hidden">
+          <section className="flex min-h-0 flex-1 flex-col overflow-hidden border-b border-border">
+            <header className="flex shrink-0 items-center gap-2 border-b border-border bg-white/[0.02] px-3 py-1.5 font-mono text-[9px] tracking-[2px] text-foreground-subtle">
+              <MousePointerClick className="h-3 w-3 text-primary" />
+              动作结果
+              {action?.success === true && <CheckCircle2 className="ml-auto h-3.5 w-3.5 text-success" />}
+            </header>
+            <div className="min-h-0 flex-1 overflow-auto px-3 py-2">
+              {action ? (
+                <pre className="font-mono text-[10.5px] leading-relaxed text-foreground-muted">{prettyJson(action)}</pre>
+              ) : (
+                <div className="font-mono text-[10.5px] text-foreground-subtle">— 等待动作返回 —</div>
+              )}
+            </div>
+          </section>
+
+          <section className="flex min-h-0 flex-1 flex-col overflow-hidden">
+            <header className="flex shrink-0 items-center gap-2 border-b border-border bg-white/[0.02] px-3 py-1.5 font-mono text-[9px] tracking-[2px] text-foreground-subtle">
+              <RefreshCcw className="h-3 w-3 text-primary" />
+              无障碍元素
+              <span className="ml-auto font-mono text-[10px] text-foreground-subtle">{elements.length}</span>
+            </header>
+            <div className="min-h-0 flex-1 overflow-auto px-3 py-2">
+              {elements.length === 0 ? (
+                <div className="font-mono text-[10.5px] text-foreground-subtle">— 页面尚未就绪 —</div>
+              ) : (
+                <div className="flex flex-col">
+                  {elements.slice(0, 40).map((item, index) => {
+                    const label = asString(item.name) || asString(item.text) || asString(item.label) || '(unnamed)';
+                    return (
+                      <div
+                        key={`${asString(item.id) || index}`}
+                        className="flex items-center gap-2 py-1 font-mono text-[10.5px] text-foreground-muted"
+                      >
+                        <span className="shrink-0 text-primary">{asString(item.role) || 'element'}</span>
+                        <span className="min-w-0 truncate text-foreground-muted">{label}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </section>
+        </div>
       </div>
     </div>
   );

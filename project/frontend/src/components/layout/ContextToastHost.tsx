@@ -34,25 +34,25 @@ export function ContextToastHost() {
 
   return (
     <div className="pointer-events-none fixed bottom-24 right-5 z-[80] w-[min(460px,calc(100vw-2rem))]">
-      <div className="pointer-events-auto overflow-hidden rounded-xl border border-[#c66a38]/25 bg-[#151311]/92 shadow-[0_18px_70px_rgba(0,0,0,0.48),inset_0_1px_0_rgba(255,255,255,0.06)] backdrop-blur-2xl">
+      <div className="pointer-events-auto overflow-hidden rounded-xl border border-primary/25 bg-surface/95 shadow-[0_18px_70px_rgba(0,0,0,0.48),inset_0_1px_0_rgba(255,255,255,0.06)] backdrop-blur-2xl">
         <div className="flex items-start gap-3 px-4 py-3">
-          <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#c66a38]/25 bg-[#241912] text-[#e49a69]">
+          <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-primary/25 bg-primary/10 text-primary">
             <DatabaseZap size={18} />
           </div>
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
-              <span className="text-sm font-semibold text-[#f2eee9]">{phaseLabel(toast.phase)}</span>
-              <span className="rounded-full border border-emerald-400/20 bg-emerald-400/10 px-2 py-0.5 text-[11px] text-emerald-300">
+              <span className="text-sm font-semibold text-foreground">{phaseLabel(toast.phase)}</span>
+              <span className="rounded-full border border-[#4be6a0]/25 bg-[#4be6a0]/10 px-2 py-0.5 text-[11px] text-[#4be6a0]">
                 活跃
               </span>
               {compressedCount > 0 && (
-                <span className="rounded-full border border-[#c66a38]/25 bg-[#c66a38]/12 px-2 py-0.5 text-[11px] text-[#f0b083]">
+                <span className="rounded-full border border-primary/25 bg-primary/12 px-2 py-0.5 text-[11px] text-primary">
                   压缩 {compressedCount}
                 </span>
               )}
             </div>
-            <div className="mt-1 line-clamp-2 text-xs leading-5 text-[#c9c2ba]">{toast.summary}</div>
-            <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[#8f8982]">
+            <div className="mt-1 line-clamp-2 text-xs leading-5 text-foreground-muted">{toast.summary}</div>
+            <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[10.5px] text-foreground-subtle">
               <span>{formatTokens(toast.totalTokens)} / {formatTokens(toast.maxTokens)} tokens</span>
               <span>Memory Map {formatTokens(memoryTokens)}</span>
               <span>{toast.messageCount ?? 0} messages</span>
@@ -61,7 +61,7 @@ export function ContextToastHost() {
             </div>
             <div className="mt-2 h-1 overflow-hidden rounded-full bg-white/[0.08]">
               <div
-                className="h-full rounded-full bg-gradient-to-r from-emerald-400 via-[#c66a38] to-[#d98b5a] transition-[width] duration-500 ease-out"
+                className="h-full rounded-full bg-gradient-to-r from-[#4be6a0] via-primary to-primary transition-[width] duration-500 ease-out"
                 style={{ width: `${Math.max(4, ratio * 100)}%` }}
               />
             </div>
@@ -69,7 +69,7 @@ export function ContextToastHost() {
           <button
             type="button"
             onClick={toggleExpanded}
-            className="mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[#aaa39b] transition hover:bg-white/[0.08] hover:text-[#f2eee9]"
+            className="mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-foreground-subtle transition hover:bg-white/[0.08] hover:text-foreground"
             aria-label={expanded ? '收起上下文状态' : '展开上下文状态'}
           >
             <ChevronDown size={16} className={`transition-transform ${expanded ? 'rotate-180' : ''}`} />
@@ -77,7 +77,7 @@ export function ContextToastHost() {
           <button
             type="button"
             onClick={dismiss}
-            className="mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[#77716b] transition hover:bg-white/[0.08] hover:text-[#f2eee9]"
+            className="mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-foreground-subtle transition hover:bg-white/[0.08] hover:text-foreground"
             aria-label="关闭上下文状态"
           >
             <X size={15} />
@@ -86,24 +86,24 @@ export function ContextToastHost() {
 
         {expanded && (
           <div className="border-t border-white/[0.07] px-4 pb-4 pt-3">
-            <div className="mb-2 flex items-center gap-2 text-xs font-medium text-[#d9d2ca]">
-              <BrainCircuit size={14} className="text-[#e49a69]" />
+            <div className="mb-2 flex items-center gap-2 text-xs font-medium text-foreground-muted">
+              <BrainCircuit size={14} className="text-primary" />
               实时上下文明细
             </div>
             <div className="grid gap-2 sm:grid-cols-2">
               {componentEntries.map(([name, tokens]) => (
                 <div key={name} className="rounded-lg border border-white/[0.06] bg-white/[0.035] px-3 py-2">
-                  <div className="truncate text-[11px] text-[#8f8982]">{name}</div>
-                  <div className="mt-0.5 text-sm font-semibold text-[#f2eee9]">{formatTokens(tokens)}</div>
+                  <div className="truncate text-[11px] text-foreground-subtle">{name}</div>
+                  <div className="mt-0.5 text-sm font-semibold text-foreground">{formatTokens(tokens)}</div>
                 </div>
               ))}
             </div>
             {toast.contextMemory?.preview && (
-              <pre className="mt-3 max-h-36 overflow-auto rounded-lg border border-white/[0.06] bg-black/28 p-3 text-[11px] leading-5 text-[#bdb5ad]">
+              <pre className="mt-3 max-h-36 overflow-auto rounded-lg border border-white/[0.06] bg-black/28 p-3 text-[11px] leading-5 text-foreground-muted">
                 {toast.contextMemory.preview}
               </pre>
             )}
-            <div className="mt-3 text-[11px] leading-5 text-[#8f8982]">
+            <div className="mt-3 text-[11px] leading-5 text-foreground-subtle">
               策略：原文保留；常规上下文展示 tool result 的头部、关键段、尾部；需要完整内容时由 recall 工具注入主动回忆区。
             </div>
           </div>

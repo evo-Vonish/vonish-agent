@@ -1,4 +1,4 @@
-import { Code2, ArrowRight } from 'lucide-react';
+import { ArrowRight, Code2 } from 'lucide-react';
 import { useUIStore } from '@/stores/uiStore';
 
 /**
@@ -12,7 +12,7 @@ export function CodeModePlaceholder() {
   return (
     <div className="flex-1 overflow-y-auto px-4 py-10">
       <div className="mx-auto flex min-h-full w-full max-w-[860px] flex-col items-center justify-center text-center">
-        <div className="mb-6 grid h-16 w-16 place-items-center rounded-2xl border border-white/10 bg-white/[0.04] text-[#c9784b] shadow-[0_18px_44px_rgba(0,0,0,0.28)]">
+        <div className="anim-rise mb-6 grid h-16 w-16 place-items-center rounded-2xl border border-white/10 bg-white/[0.04] text-primary shadow-[0_18px_44px_rgba(0,0,0,0.28)]">
           <Code2 className="h-8 w-8" />
         </div>
         <div className="mb-3 font-mono-code text-[11px] uppercase tracking-[0.18em] text-foreground-subtle">
@@ -27,7 +27,7 @@ export function CodeModePlaceholder() {
         <button
           type="button"
           onClick={() => setActiveMode('work')}
-          className="mt-7 inline-flex h-10 items-center gap-2 rounded-lg bg-[#d8d4cf] px-4 text-[13px] font-semibold text-[#1f1f1d] transition-colors hover:bg-white"
+          className="mt-7 inline-flex h-10 items-center gap-2 rounded-lg bg-[#E3A455] px-4 text-[13px] font-semibold text-[#241708] transition-colors hover:bg-[#F0B96B]"
         >
           前往 Work
           <ArrowRight className="h-4 w-4" />

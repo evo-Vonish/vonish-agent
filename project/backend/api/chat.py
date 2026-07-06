@@ -7,7 +7,9 @@ Provides:
 
 from __future__ import annotations
 
-from typing import Any
+import asyncio
+import time
+from typing import Any, AsyncGenerator
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -16,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from agent.agent_loop import AgentLoop, AgentLoopConfig
 from core.auth import User, get_current_user
 from core.authz import get_owned_conversation, require_workspace_access
-from core.config import MODEL_CONFIGS
+from core.config import DEFAULT_HELPER_MODEL_ID, MODEL_CONFIGS
 from core.logging import get_logger
 from core.streaming import SSEStream, sse_event
 from db.session import get_db
@@ -36,6 +38,96 @@ def _track_bg_task(task) -> None:
     task.add_done_callback(_bg_tasks.discard)
 
 
+class LiveChatRun:
+    """A backend-owned chat run that survives frontend disconnects.
+
+    The AgentLoop continues in a background task. Browser tabs only subscribe to
+    this event feed, so refreshing/closing the frontend no longer cancels the
+    workflow or loses the final persisted assistant message.
+    """
+
+    def __init__(self, conversation_id: str, model: str) -> None:
+        self.conversation_id = conversation_id
+        self.model = model
+        self.status = "running"
+        self.started_at = time.time()
+        self.ended_at: float | None = None
+        self.error: str | None = None
+        self.history: list[str] = []
+        self.subscribers: set[asyncio.Queue[str | None]] = set()
+        self.task: asyncio.Task | None = None
+
+    @property
+    def running(self) -> bool:
+        return self.status == "running" and bool(self.task and not self.task.done())
+
+    async def publish(self, event_str: str) -> None:
+        self.history.append(event_str)
+        # Keep enough event history for a refreshed tab to reconstruct the current
+        # visible turn without retaining unbounded long-session output.
+        del self.history[:-2000]
+        for queue in list(self.subscribers):
+            await queue.put(event_str)
+
+    async def close(self, status: str = "completed", error: str | None = None) -> None:
+        self.status = status
+        self.error = error
+        self.ended_at = time.time()
+        for queue in list(self.subscribers):
+            await queue.put(None)
+
+    async def stream(self, after: int = 0) -> AsyncGenerator[str, None]:
+        queue: asyncio.Queue[str | None] = asyncio.Queue()
+        start = max(0, after)
+        for event in self.history[start:]:
+            yield event
+        if not self.running:
+            return
+        self.subscribers.add(queue)
+        try:
+            while True:
+                try:
+                    event = await asyncio.wait_for(queue.get(), timeout=15.0)
+                except asyncio.TimeoutError:
+                    yield ": keepalive\n\n"
+                    continue
+                if event is None:
+                    break
+                yield event
+        finally:
+            self.subscribers.discard(queue)
+
+    def summary(self) -> dict[str, Any]:
+        return {
+            "conversation_id": self.conversation_id,
+            "model": self.model,
+            "running": self.running,
+            "status": self.status,
+            "event_count": len(self.history),
+            "subscriber_count": len(self.subscribers),
+            "started_at": self.started_at,
+            "ended_at": self.ended_at,
+            "error": self.error,
+        }
+
+
+_chat_runs: dict[str, LiveChatRun] = {}
+
+
+def _running_chat_run(conversation_id: str) -> LiveChatRun | None:
+    run = _chat_runs.get(conversation_id)
+    if run and run.running:
+        return run
+    return None
+
+
+async def _cleanup_chat_run_later(conversation_id: str, delay_seconds: float = 300.0) -> None:
+    await asyncio.sleep(delay_seconds)
+    run = _chat_runs.get(conversation_id)
+    if run and not run.running:
+        _chat_runs.pop(conversation_id, None)
+
+
 # ---------------------------------------------------------------------------
 # Request/Response Models
 # ---------------------------------------------------------------------------
@@ -53,8 +145,8 @@ class ChatStreamRequest(BaseModel):
         description="Run a hidden recovery turn without storing a user message.",
     )
     workspace_id: str | None = Field(default=None, description="Selected workspace/project id")
-    permission_mode: str = Field(default="default", description="default / auto_review / full_access")
-    directory_access_mode: str = Field(default="locked_workspace", description="locked_workspace / request_external")
+    permission_mode: str = Field(default="full_access", description="default / auto_review / full_access")
+    directory_access_mode: str = Field(default="request_external", description="locked_workspace / request_external")
     chat_mode: str = Field(
         default="chat",
         description="UI surface the turn was sent from: 'chat' (result-first) / 'work' / 'code' (process-first)",
@@ -64,6 +156,9 @@ class ChatStreamRequest(BaseModel):
     )
     references: list[dict[str, Any]] = Field(
         default_factory=list, description="User-selected workbench references"
+    )
+    modes: list[str] = Field(
+        default_factory=list, description="Tool modes activated from the composer mode drawer (e.g. research, deck)"
     )
 
 
@@ -78,6 +173,22 @@ class ThinkingSummaryRequest(BaseModel):
 
     content: str = Field(..., description="Thinking content to summarize", min_length=1)
     model: str = Field(default="deepseek-v4-pro", description="Model to use")
+
+
+def _format_modes(modes: list[str]) -> str:
+    """Render user-activated tool modes into a forcing directive for the model."""
+    from agent.mode_registry import MODES
+
+    valid = [m for m in modes if m in MODES]
+    if not valid:
+        return ""
+    names = "、".join(MODES[m].title for m in valid)
+    return (
+        f"[用户已启用工具板块 / Activated tool modes: {names}]\n"
+        "The user explicitly activated these modes for this task. You MUST use their tools and follow "
+        "their injected workflow rules (the relevant tools + guidance are already loaded into your "
+        "context). Treat this as a directive, not an option — read and apply the mode's guidance before answering."
+    )
 
 
 def _format_references(refs: list[dict[str, Any]]) -> str:
@@ -162,11 +273,24 @@ async def chat_stream(
         await get_owned_conversation(db, user, conversation_id)
     if request.workspace_id:
         await require_workspace_access(db, user, request.workspace_id)
+    existing_run = _running_chat_run(conversation_id)
+    if existing_run:
+        return StreamingResponse(
+            existing_run.stream(),
+            media_type="text/event-stream",
+            headers={
+                "Cache-Control": "no-cache",
+                "Connection": "keep-alive",
+                "X-Accel-Buffering": "no",
+            },
+        )
     api_config = (
         await resolve_model_config(db, user.id, provider)
-        if provider in ("deepseek", "kimi")
+        if provider in ("deepseek", "kimi", "glm")
         else None
     )
+    api_key_value = api_config.api_key if api_config else None
+    api_base_value = api_config.api_base if api_config else None
 
     # Store user message to DB
     import asyncio as _asyncio
@@ -194,6 +318,19 @@ async def chat_stream(
         effective_message = (
             f"{request.message}\n\n{references_text}" if request.message.strip() else references_text
         )
+
+    # Composer mode drawer: activate the chosen tool modes for this conversation (so
+    # their tools + rules inject into the system prompt) and add a forcing directive.
+    from agent.mode_registry import MODES as _MODES, load_modes as _load_modes
+
+    active_modes = [m for m in (request.modes or []) if m in _MODES]
+    if active_modes:
+        _load_modes(conversation_id, active_modes)
+        modes_text = _format_modes(active_modes)
+        if modes_text:
+            effective_message = (
+                f"{effective_message}\n\n{modes_text}" if effective_message.strip() else modes_text
+            )
 
     user_content: list[dict[str, Any]] = [{"type": "text", "text": request.message}]
     if resource_refs:
@@ -233,6 +370,31 @@ async def chat_stream(
             _track_bg_task(_asyncio.create_task(_bg_turn_start()))
         except Exception as exc:
             logger.warning(f"Turn start checkpoint not scheduled: {exc}")
+    else:
+        # Continue turn (auto-resume OR the manual 继续任务 button — both send
+        # internal_continue=true, so the marker wording stays neutral): no user
+        # message is stored, which would leave an assistant->assistant gap in the
+        # DB timeline. Persist a marker row so exports can show the resume.
+        # Role "system_event" is deliberately NOT
+        # "system": context_builder only replays system/user/assistant rows, so
+        # this row is provably never sent to the LLM, and the GET messages
+        # endpoint filters non-user/assistant roles so it never renders in chat.
+        try:
+            resume_marker = MessageModel(
+                conversation_id=conv_uuid,
+                role="system_event",
+                content=[
+                    {
+                        "type": "text",
+                        "text": "[继续执行] 上一回合中断，继续执行任务",
+                    }
+                ],
+                model=request.model,
+            )
+            db.add(resume_marker)
+            await db.commit()
+        except Exception as exc:  # noqa: BLE001
+            logger.warning(f"Auto-resume marker not persisted: {exc}")
 
     # Collect assistant response from SSE events
     assistant_parts: list[str] = []
@@ -620,160 +782,117 @@ async def chat_stream(
             }
         )
 
-    async def event_generator():
-        """Generate SSE events from the agent loop and collect response."""
-        nonlocal assistant_parts, thinking_parts, turn_final_status
-        queue: _asyncio.Queue[str | None] = _asyncio.Queue()
+    run_state = LiveChatRun(conversation_id, request.model)
+    _chat_runs[conversation_id] = run_state
 
-        async def _produce_events() -> None:
+    async def _handle_produced_event(event_str: str) -> str:
+        """Update persisted-turn buffers and return the frontend event string."""
+        nonlocal turn_final_status
+        event_name, event_data = _parse_sse_event(event_str)
+        if "text_delta" in event_str or "markdown_delta" in event_str:
             try:
-                async for produced in agent_loop.run(
-                    conversation_id=conversation_id,
-                    user_input=effective_message or "Please review the referenced content.",
-                    model_id=request.model,
-                    enable_thinking=True,
-                    api_key=api_config.api_key if api_config else None,
-                    api_base=api_config.api_base if api_config else None,
-                    context_profile=request.context_profile,
-                    resources=resource_refs,
-                    workspace_id=request.workspace_id,
-                    permission_mode=request.permission_mode,
-                    directory_access_mode=request.directory_access_mode,
-                    chat_mode=request.chat_mode,
-                ):
-                    await queue.put(produced)
-            except Exception as exc:
-                logger.error(f"Chat stream producer failed: {exc}")
-                await queue.put(
-                    sse_event("error", {"detail": str(exc), "code": "STREAM_PRODUCER_ERROR"})
-                )
-            finally:
-                await queue.put(None)
-
-        producer = _asyncio.create_task(_produce_events())
-        try:
-            while True:
-                try:
-                    event_str = await _asyncio.wait_for(queue.get(), timeout=15.0)
-                except _asyncio.TimeoutError:
-                    # Keep the browser fetch stream alive while the model is
-                    # thinking or a long-running tool is executing.
-                    yield ": keepalive\n\n"
-                    continue
-
-                if event_str is None:
-                    break
-
-                event_name, event_data = _parse_sse_event(event_str)
-                if "text_delta" in event_str or "markdown_delta" in event_str:
-                    try:
-                        _lines = event_str.strip().split("\n")
-                        filtered_lines: list[str] = []
-                        for _line in _lines:
-                            if _line.startswith("data:"):
-                                _data = _json.loads(_line[5:].strip())
-                                _content = _data.get("content", "")
-                                if _content:
-                                    filtered = _filter_text_chunk(str(_content))
-                                    if filtered:
-                                        assistant_parts.append(filtered)
-                                        _append_text_delta(filtered)
-                                    if filtered or not _content:
-                                        new_data = _json.dumps({"content": filtered}, ensure_ascii=False)
-                                        filtered_lines.append(f"data: {new_data}")
-                                    else:
-                                    # Suppressed entirely — skip this line
-                                        filtered_lines.append(f"data: {_json.dumps({'content': ''})}")
-                                else:
-                                    filtered_lines.append(_line)
-                            else:
-                                filtered_lines.append(_line)
-                        yield "\n".join(filtered_lines) + "\n\n"
-                    except Exception:
-                        yield event_str
-                    continue
-                if event_name == "segment_start":
-                    _start_execution_segment(event_data)
-                elif event_name == "segment_update":
-                    _update_execution_segment(event_data)
-                elif event_name == "segment_end":
-                    _end_execution_segment(event_data)
-                elif event_name == "step_start":
-                    _start_execution_step(event_data)
-                elif event_name == "step_delta":
-                    _append_execution_step_delta(event_data)
-                elif event_name == "step_end":
-                    _end_execution_step(event_data)
-                elif event_name == "workflow_error":
-                    turn_final_status = "failed"
-                    _append_workflow_error(event_data)
-                elif event_name == "artifact_open":
-                    _append_artifact_segment(event_data)
-                elif event_name == "thinking_start":
-                    if active_execution_segment_id is None:
-                        _append_thinking_delta("")
-                elif event_name == "thinking_delta":
-                    try:
-                        _content = event_data.get("content", "")
+                _lines = event_str.strip().split("\n")
+                filtered_lines: list[str] = []
+                for _line in _lines:
+                    if _line.startswith("data:"):
+                        _data = _json.loads(_line[5:].strip())
+                        _content = _data.get("content", "")
                         if _content:
-                            delta = str(_content)
-                            thinking_parts.append(delta)
-                            if active_execution_segment_id is None:
-                                _append_thinking_delta(delta)
-                    except Exception:
-                        pass
-                elif event_name == "thinking_end":
+                            filtered = _filter_text_chunk(str(_content))
+                            if filtered:
+                                assistant_parts.append(filtered)
+                                _append_text_delta(filtered)
+                            filtered_lines.append(
+                                "data: "
+                                + _json.dumps({"content": filtered}, ensure_ascii=False)
+                            )
+                        else:
+                            filtered_lines.append(_line)
+                    else:
+                        filtered_lines.append(_line)
+                return "\n".join(filtered_lines) + "\n\n"
+            except Exception:
+                return event_str
+        if event_name == "segment_start":
+            _start_execution_segment(event_data)
+        elif event_name == "segment_update":
+            _update_execution_segment(event_data)
+        elif event_name == "segment_end":
+            _end_execution_segment(event_data)
+        elif event_name == "step_start":
+            _start_execution_step(event_data)
+        elif event_name == "step_delta":
+            _append_execution_step_delta(event_data)
+        elif event_name == "step_end":
+            _end_execution_step(event_data)
+        elif event_name == "workflow_error":
+            turn_final_status = "failed"
+            _append_workflow_error(event_data)
+        elif event_name == "artifact_open":
+            _append_artifact_segment(event_data)
+        elif event_name == "thinking_start":
+            if active_execution_segment_id is None:
+                _append_thinking_delta("")
+        elif event_name == "thinking_delta":
+            try:
+                _content = event_data.get("content", "")
+                if _content:
+                    delta = str(_content)
+                    thinking_parts.append(delta)
                     if active_execution_segment_id is None:
-                        _finish_thinking()
-                elif event_name == "tool_call_start":
-                    if active_execution_segment_id is None:
-                        _start_tool_call(event_data)
-                elif event_name == "tool_result":
-                    if active_execution_segment_id is None:
-                        _finish_tool_call(event_data)
-                elif event_name == "error":
-                    turn_final_status = "failed"
-                    _finish_thinking()
-                    _append_workflow_error_segment(
-                        event_data,
-                        str(event_data.get("detail") or "工作流异常中断。"),
-                    )
-                elif event_name == "aborted":
-                    turn_final_status = "cancelled"
-                    _finish_thinking()
-                    _append_workflow_error_segment(
-                        {
-                            **event_data,
-                            "title": "工作流已停止",
-                            "severity": "warning",
-                            "errorType": "aborted",
-                            "message": f"生成已停止：{event_data.get('reason') or 'unknown'}",
-                        }
-                    )
-                elif event_name == "message_end":
-                    _finish_thinking()
-                yield event_str
-        finally:
-            if not producer.done():
-                producer.cancel()
-                try:
-                    await producer
-                except _asyncio.CancelledError:
-                    pass
+                        _append_thinking_delta(delta)
+            except Exception:
+                pass
+        elif event_name == "thinking_end":
+            if active_execution_segment_id is None:
+                _finish_thinking()
+        elif event_name == "tool_call_start":
+            if active_execution_segment_id is None:
+                _start_tool_call(event_data)
+        elif event_name == "tool_result":
+            if active_execution_segment_id is None:
+                _finish_tool_call(event_data)
+        elif event_name == "error":
+            turn_final_status = "failed"
+            _finish_thinking()
+            _append_workflow_error_segment(
+                event_data,
+                str(event_data.get("detail") or "工作流异常中断。"),
+            )
+        elif event_name == "aborted":
+            turn_final_status = "cancelled"
+            _finish_thinking()
+            _append_workflow_error_segment(
+                {
+                    **event_data,
+                    "title": "工作流已停止",
+                    "severity": "warning",
+                    "errorType": "aborted",
+                    "message": f"生成已停止：{event_data.get('reason') or 'unknown'}",
+                }
+            )
+        elif event_name == "message_end":
+            _finish_thinking()
+        return event_str
 
-        # After streaming ends, store assistant response to DB
+    async def _persist_assistant_turn() -> None:
+        from db.session import get_session_maker
+
         _finish_thinking()
         full_content = "".join(assistant_parts)
-        if full_content or assistant_segments or thinking_parts:
-            content_blocks: list[dict[str, Any]] = []
-            if full_content:
-                content_blocks.append({"type": "text", "text": full_content})
-            if assistant_segments:
-                content_blocks.append({"type": "segments", "segments": assistant_segments})
-            if tool_calls_by_id:
-                content_blocks.append(
-                    {"type": "tool_calls", "tool_calls": list(tool_calls_by_id.values())}
-                )
+        if not (full_content or assistant_segments or thinking_parts):
+            return
+        content_blocks: list[dict[str, Any]] = []
+        if full_content:
+            content_blocks.append({"type": "text", "text": full_content})
+        if assistant_segments:
+            content_blocks.append({"type": "segments", "segments": assistant_segments})
+        if tool_calls_by_id:
+            content_blocks.append(
+                {"type": "tool_calls", "tool_calls": list(tool_calls_by_id.values())}
+            )
+        session_maker = get_session_maker()
+        async with session_maker() as persist_db:
             assistant_msg = MessageModel(
                 conversation_id=conv_uuid,
                 role="assistant",
@@ -781,28 +900,124 @@ async def chat_stream(
                 thinking_content="".join(thinking_parts) if thinking_parts else None,
                 model=request.model,
             )
-            db.add(assistant_msg)
-            await db.commit()
-        if user_turn_id:
+            persist_db.add(assistant_msg)
+            await persist_db.commit()
+
+    async def _record_turn_end_async() -> None:
+        if not user_turn_id:
+            return
+        try:
+            from services.git_timeline_service import record_turn_end
+
+            await record_turn_end(
+                conversation_id,
+                selected_workspace_id,
+                user_turn_id,
+                status=turn_final_status,
+            )
+        except Exception as exc:  # noqa: BLE001
+            logger.warning(f"Turn end checkpoint failed: {exc}")
+
+    async def _produce_events_background() -> None:
+        run_error: str | None = None
+        try:
+            async for produced in agent_loop.run(
+                conversation_id=conversation_id,
+                user_input=effective_message or "Please review the referenced content.",
+                model_id=request.model,
+                enable_thinking=True,
+                api_key=api_key_value,
+                api_base=api_base_value,
+                context_profile=request.context_profile,
+                resources=resource_refs,
+                workspace_id=request.workspace_id,
+                permission_mode=request.permission_mode,
+                directory_access_mode=request.directory_access_mode,
+                chat_mode=request.chat_mode,
+            ):
+                await run_state.publish(await _handle_produced_event(produced))
+        except Exception as exc:
+            run_error = str(exc)
+            logger.error(f"Chat background producer failed: {exc}")
+            error_event = sse_event(
+                "error", {"detail": run_error, "code": "STREAM_PRODUCER_ERROR"}
+            )
+            await run_state.publish(await _handle_produced_event(error_event))
+        finally:
             try:
-                from services.git_timeline_service import record_turn_end
+                await _persist_assistant_turn()
+            except Exception as exc:  # noqa: BLE001
+                run_error = run_error or str(exc)
+                logger.error(f"Assistant turn persistence failed: {exc}")
+            _track_bg_task(asyncio.create_task(_record_turn_end_async()))
+            await run_state.close(turn_final_status, run_error)
+            _track_bg_task(asyncio.create_task(_cleanup_chat_run_later(conversation_id)))
 
-                # Background, best-effort: a stalled end-checkpoint must not keep the SSE
-                # stream open (frontend would stay "streaming") or delay completion.
-                _ws_id2, _turn2, _status2 = selected_workspace_id, user_turn_id, turn_final_status
-
-                async def _bg_turn_end() -> None:
-                    try:
-                        await record_turn_end(conversation_id, _ws_id2, _turn2, status=_status2)
-                    except Exception as exc:  # noqa: BLE001
-                        logger.warning(f"Turn end checkpoint failed: {exc}")
-
-                _track_bg_task(_asyncio.create_task(_bg_turn_end()))
-            except Exception as exc:
-                logger.warning(f"Turn end checkpoint not scheduled: {exc}")
+    run_state.task = asyncio.create_task(_produce_events_background())
+    _track_bg_task(run_state.task)
 
     return StreamingResponse(
-        event_generator(),
+        run_state.stream(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
+
+
+@router.get("/chat/{conversation_id}/status")
+async def chat_run_status(
+    conversation_id: str,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Return the backend-owned runtime status for a conversation."""
+    if conversation_id != "test":
+        await get_owned_conversation(db, user, conversation_id)
+    run = _chat_runs.get(conversation_id)
+    if not run:
+        return {
+            "conversation_id": conversation_id,
+            "running": False,
+            "status": "idle",
+            "event_count": 0,
+            "subscriber_count": 0,
+            "started_at": None,
+            "ended_at": None,
+            "error": None,
+        }
+    return run.summary()
+
+
+@router.get("/chat/{conversation_id}/events")
+async def chat_run_events(
+    conversation_id: str,
+    after: int = 0,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Subscribe to an already-running backend chat run."""
+    from fastapi.responses import StreamingResponse
+
+    if conversation_id != "test":
+        await get_owned_conversation(db, user, conversation_id)
+    run = _chat_runs.get(conversation_id)
+
+    async def _idle() -> AsyncGenerator[str, None]:
+        yield sse_event(
+            "runtime_status",
+            {
+                "conversation_id": conversation_id,
+                "running": False,
+                "status": "idle",
+                "event_count": 0,
+            },
+        )
+
+    return StreamingResponse(
+        (run.stream(after=after) if run else _idle()),
         media_type="text/event-stream",
         headers={
             "Cache-Control": "no-cache",
@@ -824,7 +1039,7 @@ async def thinking_summary(
     summary = await summarize_thinking_phrase(
         db=db,
         user_id=user.id,
-        model=request.model,
+        model=DEFAULT_HELPER_MODEL_ID,
         thinking=request.content,
     )
     return {"summary": summary}
@@ -904,6 +1119,7 @@ class PolishRequest(BaseModel):
     model: str = Field(default="deepseek-v4-pro")
 
 
+@router.post("/chat/polish")
 @router.post("/polish")
 async def polish_text(
     request: PolishRequest,
@@ -914,20 +1130,23 @@ async def polish_text(
     try:
         import httpx
 
-        provider = MODEL_CONFIGS.get(request.model).provider if request.model in MODEL_CONFIGS else ""
-        if provider not in ("deepseek", "kimi"):
-            raise ValueError(f"Unsupported polish model: {request.model}")
+        helper_model = DEFAULT_HELPER_MODEL_ID
+        provider = MODEL_CONFIGS.get(helper_model).provider if helper_model in MODEL_CONFIGS else ""
+        if provider not in ("deepseek", "kimi", "glm"):
+            raise ValueError(f"Unsupported polish model: {helper_model}")
 
         config = await resolve_model_config(db, user.id, provider)
         if not config or not config.api_key:
             raise ValueError(f"No API configuration found for provider: {provider}")
 
+        # Wire id per provider (kimi's internal id maps to the -code variant).
+        wire_model = {
+            "deepseek-v4-pro": "deepseek-v4-pro",
+            "kimi-k2-7": "kimi-k2.7-code",
+            "glm-5.2": "glm-5.2",
+        }.get(helper_model, helper_model)
         body: dict[str, Any] = {
-            "model": {
-                "kimi-k2-7": "kimi-k2.7",
-                "kimi-k2-6": "kimi-k2.6",
-                "kimi-k2-5": "kimi-k2.5",
-            }.get(request.model, request.model),
+            "model": wire_model,
             "messages": [
                 {
                     "role": "user",
@@ -941,13 +1160,23 @@ async def polish_text(
                 }
             ],
             "max_tokens": 500,
-            "temperature": 0.3,
             "stream": False,
         }
+        # Per-provider thinking + sampling. temperature is only sent where it is
+        # accepted: kimi-k2.7-code LOCKS temperature/top_p (sending them 400s), so
+        # it is omitted there. reasoning_effort is GLM/DeepSeek-only (Kimi has none).
         if provider == "deepseek":
             body["thinking"] = {"type": "enabled", "reasoning_effort": "max"}
+            body["temperature"] = 0.3
+        elif provider == "glm":
+            body["thinking"] = {"type": "enabled", "clear_thinking": False}
+            body["reasoning_effort"] = "max"
+            body["temperature"] = 0.3
         elif provider == "kimi":
-            body["thinking"] = {"type": "enabled"}
+            body["thinking"] = {"type": "enabled", "keep": "all"}
+            # Thinking shares the output budget on kimi-k2.7-code; give it room or
+            # the polished text can come back truncated/empty.
+            body["max_tokens"] = 16000
 
         async with httpx.AsyncClient(timeout=60.0, trust_env=False) as client:
             response = await client.post(

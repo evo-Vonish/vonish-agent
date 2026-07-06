@@ -367,18 +367,31 @@ class HollowSearchCoreClient:
                     "error_code": self._fetch_error_code(page.get("error"), page.get("status")),
                     "char_count": page.get("charCount", 0),
                 })
+        guidance = ""
+        if ok < len(clean_urls):
+            # 全军覆没且失败码一致（且可重试类）→ 系统性网络/反爬问题，不是“正常网络噪声”
+            failed_codes = {p["error_code"] for p in out_pages if "error_code" in p}
+            if ok == 0 and len(failed_codes) == 1 and failed_codes <= self._RETRYABLE_FETCH_CODES:
+                code = next(iter(failed_codes))
+                guidance = (
+                    f"ALL fetches failed with {code} — this looks like a systemic network or anti-bot "
+                    "failure at the fetcher tier, not per-page noise. Try web_scrape with a render/stealth "
+                    "tier for these URLs, or search for different sources instead of retrying here."
+                )
+            else:
+                guidance = (
+                    "Use the succeeded pages (summary/content_ref). Per-page failures are normal web "
+                    "noise — switch source rather than retrying the same URL."
+                )
         return {
             "success": ok > 0,
             "requested": len(clean_urls),
             "succeeded": ok,
             "failed": len(out_pages) - ok,
             "pages": out_pages,
-            "stats": data.get("stats", {}),
-            "guidance": (
-                "Use the succeeded pages (summary/content_ref). Per-page failures are normal web "
-                "noise — switch source rather than retrying the same URL."
-                if ok < len(clean_urls) else ""
-            ),
+            # runtime_stats = Node 服务原始计数，与上面按可用性重算的 succeeded/failed 口径不同
+            "runtime_stats": data.get("stats", {}),
+            "guidance": guidance,
         }
 
     @staticmethod
@@ -395,10 +408,14 @@ class HollowSearchCoreClient:
             return f"FETCH_{str(status).upper()}"
         return "FETCH_EXTRACT_FAILED"
 
+    _RETRYABLE_FETCH_CODES = frozenset(
+        {"FETCH_HTTP_0", "FETCH_TIMEOUT", "EXTRACT_EMPTY_TEXT", "FETCH_EXTRACT_FAILED"}
+    )
+
     @staticmethod
     def _fetch_retryable(error: Any, status: Any) -> bool:
         code = HollowSearchCoreClient._fetch_error_code(error, status)
-        return code in {"FETCH_HTTP_0", "FETCH_TIMEOUT", "EXTRACT_EMPTY_TEXT", "FETCH_EXTRACT_FAILED"}
+        return code in HollowSearchCoreClient._RETRYABLE_FETCH_CODES
 
     @staticmethod
     def _normalize_fetch_error(error: Any, status: Any, url: str) -> str:

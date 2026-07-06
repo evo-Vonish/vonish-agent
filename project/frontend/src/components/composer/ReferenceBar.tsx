@@ -30,31 +30,31 @@ export function ReferenceBar({ className }: { className?: string }) {
 
   return (
     <div className={cn('mb-2 flex flex-wrap items-center gap-1.5', className)}>
-      {references.map((ref) => {
+      {references.map((ref, index) => {
         const Icon = refIcon(ref.sourceType);
         return (
           <div
             key={ref.id}
-            className="group flex max-w-[280px] items-center gap-1.5 rounded-md border border-white/10 bg-white/[0.045] py-1 pl-2 pr-1 text-[11.5px]"
+            className="group flex max-w-[280px] flex-shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-primary/30 bg-primary/[0.08] py-1 pl-2.5 pr-1 text-[10.5px] text-primary"
           >
-            <Icon className="h-3.5 w-3.5 shrink-0 text-[#c66a38]" />
+            <Icon className="h-3.5 w-3.5 shrink-0" />
             <button
               type="button"
               onClick={() => focusSource(ref.id)}
               title={ref.instruction ? `${ref.instruction}\n\n${ref.preview}` : ref.preview}
-              className="min-w-0 flex-1 truncate text-left text-[#e8e6e3] transition-colors hover:text-white"
+              className="min-w-0 flex-1 truncate text-left transition-colors hover:text-white"
             >
-              {ref.title}
+              [{index + 1}] {ref.title}
             </button>
             {ref.instruction && (
-              <span title={ref.instruction} className="shrink-0 rounded bg-[#c66a38]/20 px-1 py-px text-[9px] font-medium text-[#e0a072]">
+              <span title={ref.instruction} className="shrink-0 rounded-full bg-primary/20 px-1.5 py-px text-[9px] font-medium text-primary-hover">
                 指令
               </span>
             )}
             <button
               type="button"
               onClick={() => removeReference(ref.id)}
-              className="shrink-0 rounded p-0.5 text-[#5c5855] transition-colors hover:bg-white/10 hover:text-[#e8e6e3]"
+              className="shrink-0 rounded-full p-0.5 opacity-70 transition-opacity hover:bg-white/10 hover:opacity-100"
               title="移除引用"
             >
               <X className="h-3 w-3" />
@@ -66,9 +66,9 @@ export function ReferenceBar({ className }: { className?: string }) {
         <button
           type="button"
           onClick={clearReferences}
-          className="rounded-md px-2 py-1 text-[11px] text-[#5c5855] transition-colors hover:bg-white/[0.06] hover:text-[#9a9590]"
+          className="flex-shrink-0 whitespace-nowrap rounded-md px-2 py-1 font-mono text-[10px] text-foreground-subtle transition-colors hover:bg-white/[0.06] hover:text-foreground-muted"
         >
-          清除全部
+          全部 ▾
         </button>
       )}
     </div>

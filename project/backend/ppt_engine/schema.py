@@ -434,6 +434,7 @@ class SlideContent(BaseModel):
     right: Optional[ColumnContent] = None
     items: list[StepContent] = Field(default_factory=list)
     chart: Optional[ChartContent] = None
+    image: Optional[ImageContent] = None
     code: Optional[CodeContent] = None
     quote: Optional[QuoteContent] = None
     diagram: Optional[DiagramContent] = None

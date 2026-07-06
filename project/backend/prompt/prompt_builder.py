@@ -6,8 +6,15 @@ from prompt.prompt_blocks import (
     BuiltPrompt,
     FIXED_HEADER,
     BEHAVIOR_RULES,
+    SAFETY_RULES,
+    COMPREHENSION_DISCIPLINE,
     RESEARCH_WORKFLOW_RULES,
+    DECK_RULES,
+    DOC_RULES,
+    SHEET_RULES,
     WORKSPACE_RULES,
+    CHAT_MODE_RULES,
+    WORK_MODE_RULES,
     TOOL_INTRO,
     FIXED_FOOTER,
 )
@@ -28,23 +35,49 @@ class PromptBuilder:
         self,
         enabled_tools: list[str],
         model_id: str = "",
+        loaded_modes: set[str] | list[str] | None = None,
+        chat_mode: str = "chat",
     ) -> BuiltPrompt:
         """Assemble the final system prompt.
 
         Args:
             enabled_tools: List of tool names currently enabled.
             model_id: Optional model hint (reserved for future use).
+            loaded_modes: On-demand tool packs currently loaded (research/deck/…).
+            chat_mode: Conversation surface — 'chat' injects the result-first
+                conversational block; 'work'/'code' inject the agentic-execution
+                block. Exactly one surface block is included.
 
         Returns:
             BuiltPrompt with assembled content, blocks, and metadata.
         """
-        # Collect blocks
+        from agent.mode_registry import render_mode_menu
+
+        # Surface-specific behaviour: Chat (conversational) vs Work/Code (agentic).
+        surface_block = (
+            CHAT_MODE_RULES
+            if str(chat_mode or "chat").strip().lower() == "chat"
+            else WORK_MODE_RULES
+        )
+
+        # Collect blocks. SAFETY_RULES is an always-on floor that sits directly
+        # after the general behaviour rules and is never gated by surface/mode.
         blocks: list[PromptBlock] = [
             FIXED_HEADER,
             BEHAVIOR_RULES,
-            RESEARCH_WORKFLOW_RULES,
+            SAFETY_RULES,
+            COMPREHENSION_DISCIPLINE,
             WORKSPACE_RULES,
+            surface_block,
         ]
+        # Always-resident mode menu — the model reads this to decide what to load_mode.
+        blocks.append(
+            PromptBlock(
+                id="mode_menu",
+                type="tool_intro",
+                content=render_mode_menu(loaded_modes or set()),
+            )
+        )
 
         # Tool blocks (only for enabled tools)
         if enabled_tools:
@@ -53,6 +86,14 @@ class PromptBuilder:
             # Sort: by priority, then by id
             tool_blocks.sort(key=lambda b: (b.priority, b.id))
             blocks.extend(tool_blocks)
+
+        # Mode-specific rule blocks — injected only when that mode is loaded.
+        mode_rules = {"research": RESEARCH_WORKFLOW_RULES, "deck": DECK_RULES,
+                      "doc": DOC_RULES, "sheet": SHEET_RULES}
+        for mid in sorted(loaded_modes or []):
+            rule_block = mode_rules.get(mid)
+            if rule_block is not None:
+                blocks.append(rule_block)
 
         blocks.append(FIXED_FOOTER)
 
@@ -75,6 +116,9 @@ class PromptBuilder:
         self,
         enabled_tools: list[str],
         model_id: str = "",
+        chat_mode: str = "chat",
     ) -> BuiltPrompt:
         """Same as build() but with verbose metadata for the preview API."""
-        return self.build(enabled_tools=enabled_tools, model_id=model_id)
+        return self.build(
+            enabled_tools=enabled_tools, model_id=model_id, chat_mode=chat_mode
+        )

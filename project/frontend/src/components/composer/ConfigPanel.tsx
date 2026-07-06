@@ -1,24 +1,22 @@
 import { useState, useRef, useEffect } from 'react';
-import { Settings2, Cpu, Gauge, ListTodo, Shield, ChevronRight, Check, Lock, Unlock, RefreshCw } from 'lucide-react';
+import { Settings2, Cpu, Gauge, ListTodo, ChevronRight, Check, RefreshCw } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useI18n } from '@/i18n';
 import { useChatStore } from '@/stores/chatStore';
-import { useSessionDraftStore } from '@/stores/sessionDraftStore';
-import type { PermissionDraftMode, DirectoryAccessDraftMode } from '@/types';
 import { latestTodoFromMessages } from '@/lib/todo';
 
-// ── Codex dark panel tokens ──
-const BG = '#252423';
-const BORDER = '1px solid rgba(255,255,255,0.07)';
-const SHADOW = '0 12px 40px rgba(0,0,0,0.50)';
-const T1 = '#e2e0dd';
-const T2 = '#a6a4a1';
-const TM = '#6f6d6b';
-const HOVER = 'rgba(255,255,255,0.05)';
-const ACTIVE = 'rgba(255,255,255,0.04)';
-const DIV = 'rgba(255,255,255,0.06)';
-const IC = '#9d9b98';
-const BLUE = '#4a90d9';
+// ── Vonish dark-amber panel tokens (mirrors the g5 menuPop atom) ──
+const BG = '#101113';
+const BORDER = '1px solid rgba(235,230,220,0.14)';
+const SHADOW = '0 22px 50px rgba(0,0,0,0.6)';
+const T1 = '#EAE5DA';
+const T2 = '#B9B3A6';
+const TM = '#6E6960';
+const HOVER = 'rgba(227,164,85,0.08)';
+const ACTIVE = 'rgba(227,164,85,0.08)';
+const DIV = 'rgba(235,230,220,0.1)';
+const IC = '#8B8578';
+const BLUE = '#E3A455';
 
 // ═══════════════════════════════════════════
 //  Shared primitives
@@ -234,65 +232,10 @@ function TaskSub({ onClose }: { onClose: () => void }) {
   );
 }
 
-/** Permission sub-panel — audit mode + directory access */
-const PERMS: { mode: PermissionDraftMode; key: string }[] = [
-  { mode: 'default', key: 'session.permission.default' },
-  { mode: 'auto_review', key: 'session.permission.autoReview' },
-  { mode: 'full_access', key: 'session.permission.full' },
-];
-const DIRS: { mode: DirectoryAccessDraftMode; key: string }[] = [
-  { mode: 'locked_workspace', key: 'session.directoryAccess.locked' },
-  { mode: 'request_external', key: 'session.directoryAccess.external' },
-];
-
-function PermissionSub({ onClose }: { onClose: () => void }) {
-  const { t } = useI18n();
-  const { permissionMode, setPermissionMode, directoryAccessMode, setDirectoryAccessMode } = useSessionDraftStore();
-
-  return (
-    <div className="w-52" style={{ background: BG, border: BORDER, borderRadius: 14, boxShadow: SHADOW, padding: 6 }}>
-      <SectionLabel>{t('session.permission.audit')}</SectionLabel>
-      {PERMS.map(({ mode, key }) => {
-        const active = mode === permissionMode;
-        return (
-          <button key={mode} style={itemStyle(active)}
-            onClick={() => { setPermissionMode(mode); onClose(); }}
-            onMouseEnter={(e) => { e.currentTarget.style.background = HOVER; e.currentTarget.style.color = T1; }}
-            onMouseLeave={(e) => { e.currentTarget.style.background = active ? ACTIVE : 'transparent'; e.currentTarget.style.color = active ? T1 : T2; }}
-          >
-            <Shield className="w-4 h-4 flex-shrink-0" style={{ color: IC }} />
-            <span className="flex-1">{t(key)}</span>
-            {active && <Check className="w-3.5 h-3.5 flex-shrink-0" style={{ color: BLUE }} />}
-          </button>
-        );
-      })}
-
-      <div className="mx-3 my-1 border-t" style={{ borderColor: DIV }} />
-
-      <SectionLabel>{t('session.directoryAccess')}</SectionLabel>
-      {DIRS.map(({ mode, key }) => {
-        const active = mode === directoryAccessMode;
-        const Icon = mode === 'locked_workspace' ? Lock : Unlock;
-        return (
-          <button key={mode} style={itemStyle(active)}
-            onClick={() => { setDirectoryAccessMode(mode); onClose(); }}
-            onMouseEnter={(e) => { e.currentTarget.style.background = HOVER; e.currentTarget.style.color = T1; }}
-            onMouseLeave={(e) => { e.currentTarget.style.background = active ? ACTIVE : 'transparent'; e.currentTarget.style.color = active ? T1 : T2; }}
-          >
-            <Icon className="w-4 h-4 flex-shrink-0" style={{ color: IC }} />
-            <span className="flex-1">{t(key)}</span>
-            {active && <Check className="w-3.5 h-3.5 flex-shrink-0" style={{ color: BLUE }} />}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
 // ═══════════════════════════════════════════
 //  ConfigPanel — main button + popover + sub-panels
 // ═══════════════════════════════════════════
-type SubPanelKey = 'model' | 'context' | 'task' | 'permission' | null;
+type SubPanelKey = 'model' | 'context' | 'task' | null;
 
 export function ConfigPanel({ className }: { className?: string }) {
   const { t } = useI18n();
@@ -305,8 +248,6 @@ export function ConfigPanel({ className }: { className?: string }) {
 
   const model = useChatStore((s) => s.models.find((m) => m.id === s.selectedModelId));
   const usage = useChatStore((s) => s.contextUsage);
-  const { permissionMode } = useSessionDraftStore();
-  const permLabel = t(`session.permission.${permissionMode === 'full_access' ? 'full' : permissionMode === 'auto_review' ? 'autoReview' : 'default'}`);
 
   const closeAll = () => { setOpen(false); setSub(null); };
 
@@ -315,7 +256,6 @@ export function ConfigPanel({ className }: { className?: string }) {
     { key: 'model', icon: Cpu, label: t('model.selector'), right: model?.name ?? t('model.default') },
     { key: 'context', icon: Gauge, label: t('context.title'), right: usage ? `${(usage.totalTokens / 1000).toFixed(1)}K / ${(usage.maxTokens / 1000).toFixed(0)}K` : '—' },
     { key: 'task', icon: ListTodo, label: t('todo.title'), right: '—' },
-    { key: 'permission', icon: Shield, label: t('session.permission.audit'), right: permLabel },
   ];
 
   return (
@@ -325,11 +265,11 @@ export function ConfigPanel({ className }: { className?: string }) {
         ref={btnRef}
         onClick={() => setOpen((v) => !v)}
         className={cn(
-          'flex items-center gap-1 px-2 py-1 rounded-md text-[11px] transition-colors',
-          open ? 'text-foreground bg-surface-hover' : 'text-foreground-muted hover:text-foreground hover:bg-surface-hover',
+          'flex h-[30px] w-[30px] flex-shrink-0 items-center justify-center rounded-lg border transition-colors',
+          open ? 'border-primary/40 text-primary' : 'border-border text-foreground-muted hover:border-primary/40 hover:text-primary',
         )}
       >
-        <Settings2 className="w-3.5 h-3.5" />
+        <Settings2 className="w-4 h-4" />
       </button>
 
       {open && (
@@ -364,7 +304,6 @@ export function ConfigPanel({ className }: { className?: string }) {
               {sub === 'model' && <ModelSub onClose={closeAll} />}
               {sub === 'context' && <ContextSub onClose={closeAll} />}
               {sub === 'task' && <TaskSub onClose={closeAll} />}
-              {sub === 'permission' && <PermissionSub onClose={closeAll} />}
             </div>
           )}
         </div>

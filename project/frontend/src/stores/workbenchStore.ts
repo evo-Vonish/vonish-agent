@@ -1,10 +1,11 @@
 import { create } from 'zustand';
 import { baseName, detectFileType, type FileKind } from '@/lib/fileTypes';
-import { previewWorkspaceFile, readWorkspaceFile, saveWorkspaceFile } from '@/services/api';
+import { openInBrowserRuntime, previewWorkspaceFile, readWorkspaceFile, saveWorkspaceFile } from '@/services/api';
 import { useUIStore } from '@/stores/uiStore';
 import { useWorkspaceStore } from '@/stores/workspaceStore';
+import { useChatStore } from '@/stores/chatStore';
 
-export type WorkbenchTabType = 'file' | 'settings' | 'workspace' | 'browser' | 'reader';
+export type WorkbenchTabType = 'file' | 'settings' | 'workspace' | 'browser' | 'reader' | 'terminal' | 'chat';
 
 export interface WorkbenchTab {
   id: string;
@@ -39,6 +40,11 @@ export interface WorkbenchTab {
   browserUpdatedAt?: string;
   /** Reader (crawler) panel: the URL being scraped/read. */
   readerUrl?: string;
+  /** Terminal panel: the conversation id whose PTY this terminal is attached to. */
+  terminalConversationId?: string;
+  /** Chat panel: the conversation id of the independent parallel conversation this
+   *  side-chat tab hosts (rendered scoped, streams in the background). */
+  sideConversationId?: string;
 }
 
 export interface BrowserWorkbenchPayload {
@@ -69,6 +75,14 @@ export interface RevealRequest extends RevealTarget {
   tabId: string;
   /** Bumped on each request so renderers re-run even for the same target. */
   token: number;
+}
+
+export type WorkbenchFileActivityStatus = 'thinking' | 'modifying';
+
+export interface WorkbenchFileActivity {
+  status: WorkbenchFileActivityStatus;
+  prompt: string;
+  startedAt: number;
 }
 
 const WORKSPACE_TAB: WorkbenchTab = { id: 'workspace', type: 'workspace', title: 'Workspace' };
@@ -111,6 +125,7 @@ interface WorkbenchState {
   activeTabId: string | null;
   panelWidth: number;
   reveal: RevealRequest | null;
+  fileActivities: Record<string, WorkbenchFileActivity>;
   /** Per-(workspace:path) counter bumped when an artifact is regenerated, so
    *  an already-open renderer (e.g. a deck after agent patch/revert) re-fetches. */
   artifactRefresh: Record<string, number>;
@@ -119,6 +134,15 @@ interface WorkbenchState {
   setActiveTab: (id: string) => void;
   openSpecialTab: (type: 'settings' | 'workspace') => void;
   openBrowserTab: (payload: BrowserWorkbenchPayload) => void;
+  /** Launch the in-app browser runtime at a URL and open/focus a Browser tab for it. */
+  openBrowserUrl: (url: string) => Promise<void>;
+  openTerminalTab: (conversationId: string | null | undefined) => void;
+  /** Open (or focus) a side-chat tab hosting an independent parallel conversation.
+   *  With no id, background-creates a fresh conversation (center stays put).
+   *  Resolves to the side conversation's id (null if creation failed). */
+  openSideChatTab: (conversationId?: string) => Promise<string | null>;
+  /** Repoint an existing side-chat tab to a different conversation (in place). */
+  setSideChatConversation: (tabId: string, conversationId: string) => void;
   openReaderTab: (url: string, opts?: { title?: string }) => void;
   signalArtifactRefresh: (workspaceId: string | null | undefined, path: string) => void;
   openFile: (
@@ -130,13 +154,16 @@ interface WorkbenchState {
   updateContent: (id: string, content: string) => void;
   saveTab: (id: string) => Promise<void>;
   requestReveal: (tabId: string, target?: RevealTarget) => void;
+  setFileActivity: (tabId: string, activity: WorkbenchFileActivity | null) => void;
+  clearFileActivities: () => void;
 }
 
 export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
-  tabs: [WORKSPACE_TAB],
-  activeTabId: 'workspace',
+  tabs: [],
+  activeTabId: null,
   panelWidth: 460,
   reveal: null,
+  fileActivities: {},
   artifactRefresh: {},
 
   signalArtifactRefresh: (workspaceId, path) => {
@@ -157,7 +184,8 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
     useUIStore.getState().setRightPanelOpen(true);
     set((state) => {
       if (state.tabs.some((tab) => tab.id === type)) return { activeTabId: type };
-      const tab: WorkbenchTab = { id: type, type, title: type === 'settings' ? 'Settings' : 'Workspace' };
+      const tab: WorkbenchTab =
+        type === 'workspace' ? WORKSPACE_TAB : { id: type, type, title: 'Settings' };
       return { tabs: [...state.tabs, tab], activeTabId: type };
     });
   },
@@ -205,6 +233,136 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
         panelWidth: editorWidthFloor(state.panelWidth),
       };
     });
+  },
+
+  openBrowserUrl: async (url) => {
+    const clean = String(url ?? '').trim();
+    if (!clean) return;
+    // Open the panel + a placeholder Browser tab immediately so the launch is visible.
+    useUIStore.getState().setRightPanelOpen(true);
+    get().openBrowserTab({ url: clean, title: clean });
+    const placeholderId = browserTabId({ url: clean });
+    try {
+      const result = await openInBrowserRuntime(clean);
+      if (result.success) {
+        const realId = browserTabId({ sessionId: result.session_id, pageId: result.page_id });
+        // Drop the placeholder before opening the session-scoped tab (unless the
+        // runtime returned no session ids, in which case the placeholder id is reused).
+        if (realId !== placeholderId) get().closeTab(placeholderId);
+        get().openBrowserTab({
+          sessionId: result.session_id,
+          pageId: result.page_id,
+          url: result.url || clean,
+          title: result.title ?? clean,
+          snapshot: result.snapshot,
+          sourceTool: 'launcher',
+        });
+      } else {
+        set((state) => ({
+          tabs: state.tabs.map((tab) =>
+            tab.id === placeholderId
+              ? { ...tab, loading: false, error: typeof result.error === 'string' ? result.error : '无法打开该网址。' }
+              : tab,
+          ),
+        }));
+      }
+    } catch (err) {
+      set((state) => ({
+        tabs: state.tabs.map((tab) =>
+          tab.id === placeholderId
+            ? { ...tab, loading: false, error: err instanceof Error ? err.message : '无法打开该网址。' }
+            : tab,
+        ),
+      }));
+    }
+  },
+
+  openTerminalTab: (conversationId) => {
+    const convId = String(conversationId ?? '').trim();
+    const id = convId ? `terminal:${convId}` : 'terminal';
+    useUIStore.getState().setRightPanelOpen(true);
+    set((state) => {
+      const existing = state.tabs.find((tab) => tab.id === id);
+      if (existing) {
+        return { activeTabId: id, panelWidth: editorWidthFloor(state.panelWidth) };
+      }
+      const tab: WorkbenchTab = {
+        id,
+        type: 'terminal',
+        title: '终端',
+        terminalConversationId: convId || undefined,
+        readonly: true,
+        editable: false,
+      };
+      return {
+        tabs: [...state.tabs, tab],
+        activeTabId: id,
+        panelWidth: editorWidthFloor(state.panelWidth),
+      };
+    });
+  },
+
+  openSideChatTab: async (conversationId) => {
+    const chat = useChatStore.getState();
+    // Reuse an existing side-chat tab for the same conversation if present.
+    if (conversationId) {
+      const existing = get().tabs.find(
+        (tab) => tab.type === 'chat' && tab.sideConversationId === conversationId,
+      );
+      if (existing) {
+        useUIStore.getState().setRightPanelOpen(true);
+        set((state) => ({ activeTabId: existing.id, panelWidth: editorWidthFloor(state.panelWidth) }));
+        return conversationId;
+      }
+    }
+    // Background-create a fresh conversation when none is supplied — the center
+    // panel's current conversation is left untouched.
+    let convId = conversationId;
+    if (!convId) {
+      try {
+        convId = await chat.createConversationBackground('侧边会话');
+      } catch {
+        return null;
+      }
+    }
+    if (!convId) return null;
+    const id = `chat:${convId}`;
+    const title =
+      useChatStore.getState().conversations.find((c) => c.id === convId)?.title || '侧边会话';
+    useUIStore.getState().setRightPanelOpen(true);
+    set((state) => {
+      const existing = state.tabs.find((tab) => tab.id === id);
+      if (existing) {
+        return { activeTabId: id, panelWidth: editorWidthFloor(state.panelWidth) };
+      }
+      const tab: WorkbenchTab = {
+        id,
+        type: 'chat',
+        title,
+        sideConversationId: convId,
+        readonly: true,
+        editable: false,
+      };
+      return {
+        tabs: [...state.tabs, tab],
+        activeTabId: id,
+        panelWidth: editorWidthFloor(state.panelWidth),
+      };
+    });
+    return convId;
+  },
+
+  setSideChatConversation: (tabId, conversationId) => {
+    if (!conversationId) return;
+    const title =
+      useChatStore.getState().conversations.find((c) => c.id === conversationId)?.title || '侧边会话';
+    set((state) => ({
+      tabs: state.tabs.map((tab) =>
+        tab.id === tabId && tab.type === 'chat'
+          ? { ...tab, sideConversationId: conversationId, title }
+          : tab,
+      ),
+    }));
   },
 
   openReaderTab: (url, opts) => {
@@ -346,6 +504,17 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
     revealToken += 1;
     set({ reveal: { tabId, token: revealToken, ...(target ?? {}) } });
   },
+
+  setFileActivity: (tabId, activity) => {
+    set((state) => {
+      const next = { ...state.fileActivities };
+      if (activity) next[tabId] = activity;
+      else delete next[tabId];
+      return { fileActivities: next };
+    });
+  },
+
+  clearFileActivities: () => set({ fileActivities: {} }),
 }));
 
 /** A file tab is dirty when its editable content differs from what was saved. */

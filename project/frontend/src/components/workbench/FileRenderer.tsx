@@ -1,4 +1,4 @@
-import { Suspense, lazy } from 'react';
+import { Suspense, lazy, memo } from 'react';
 import { AlertTriangle, Loader2 } from 'lucide-react';
 import type { WorkbenchTab } from '@/stores/workbenchStore';
 import { TextEditorRenderer } from './TextEditorRenderer';
@@ -15,8 +15,8 @@ const PptxRenderer = lazy(() => import('./PptxRenderer').then((m) => ({ default:
 
 function Loading() {
   return (
-    <div className="flex h-full items-center justify-center gap-2 text-[12px] text-[#9a9590]">
-      <Loader2 className="h-4 w-4 animate-spin" />
+    <div className="flex h-full items-center justify-center gap-2 bg-surface text-[12px] text-foreground-muted">
+      <Loader2 className="h-4 w-4 animate-spin text-primary" />
       加载渲染器…
     </div>
   );
@@ -27,18 +27,18 @@ function Loading() {
  * Office files, by extension). Code/markdown/html/image render eagerly; the
  * heavier artifact renderers are lazy. pdf/office fall back to a real preview.
  */
-export function FileRenderer({ tab }: { tab: WorkbenchTab }) {
+export const FileRenderer = memo(function FileRenderer({ tab }: { tab: WorkbenchTab }) {
   if (tab.loading) {
     return (
-      <div className="flex h-full items-center justify-center gap-2 text-[12px] text-[#9a9590]">
-        <Loader2 className="h-4 w-4 animate-spin" />
+      <div className="flex h-full items-center justify-center gap-2 bg-surface text-[12px] text-foreground-muted">
+        <Loader2 className="h-4 w-4 animate-spin text-primary" />
         加载文件…
       </div>
     );
   }
   if (tab.error) {
     return (
-      <div className="flex h-full flex-col items-center justify-center gap-2 p-6 text-center text-[12px] text-[#c97a76]">
+      <div className="flex h-full flex-col items-center justify-center gap-2 bg-surface p-6 text-center text-[12px] text-error">
         <AlertTriangle className="h-6 w-6" />
         {tab.error}
       </div>
@@ -65,4 +65,4 @@ export function FileRenderer({ tab }: { tab: WorkbenchTab }) {
     default:
       return <TextEditorRenderer tab={tab} />;
   }
-}
+});

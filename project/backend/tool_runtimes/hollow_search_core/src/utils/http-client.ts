@@ -195,7 +195,7 @@ function decodeBody(body: Buffer, contentEncoding: unknown): Buffer {
   return body;
 }
 
-function detectProxyUrl(): string | undefined {
+export function detectProxyUrl(): string | undefined {
   const envProxy =
     process.env.HTTPS_PROXY ||
     process.env.https_proxy ||

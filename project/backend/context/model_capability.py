@@ -33,7 +33,7 @@ class ModelCapability(BaseModel):
 
     Attributes:
         provider: API provider name (e.g. 'deepseek', 'openai', 'kimi').
-        model_id: Canonical model identifier (e.g. 'deepseek-chat').
+        model_id: Canonical model identifier (e.g. 'deepseek-v4-pro').
         context_window: Total context-window size in tokens.
         max_output_tokens: Max tokens the model can emit in one response.
         supports_tool_call: Whether the model supports function/tool calling.
@@ -222,7 +222,7 @@ class ModelCapabilityRegistry:
 
             models:
               - provider: deepseek
-                model_id: deepseek-chat
+                model_id: deepseek-v4-pro
                 context_window: 65536
                 max_output_tokens: 8192
                 supports_tool_call: true
@@ -353,32 +353,8 @@ def _register_builtins(reg: ModelCapabilityRegistry) -> None:
     ``register()`` calls after initialisation.
     """
     builtins = [
+        # The three standardized models (going forward these are the only ones).
         # DeepSeek
-        ModelCapability(
-            provider="deepseek",
-            model_id="deepseek-chat",
-            context_window=65536,
-            max_output_tokens=8192,
-            supports_tool_call=True,
-            supports_vision=False,
-            supports_json_mode=True,
-            supports_thinking=False,
-            supports_prefix_cache=True,
-            supports_context_cache=False,
-        ),
-        ModelCapability(
-            provider="deepseek",
-            model_id="deepseek-reasoner",
-            context_window=65536,
-            max_output_tokens=8192,
-            supports_tool_call=True,
-            supports_vision=False,
-            supports_json_mode=True,
-            supports_thinking=True,
-            supports_prefix_cache=True,
-            supports_context_cache=False,
-        ),
-        # DeepSeek V4 (project-specific naming)
         ModelCapability(
             provider="deepseek",
             model_id="deepseek-v4-pro",
@@ -391,19 +367,7 @@ def _register_builtins(reg: ModelCapabilityRegistry) -> None:
             supports_prefix_cache=True,
             supports_context_cache=True,
         ),
-        ModelCapability(
-            provider="deepseek",
-            model_id="deepseek-v4-flash",
-            context_window=256_000,
-            max_output_tokens=8192,
-            supports_tool_call=True,
-            supports_vision=False,
-            supports_json_mode=True,
-            supports_thinking=True,
-            supports_prefix_cache=True,
-            supports_context_cache=True,
-        ),
-        # Kimi / Moonshot
+        # Kimi / Moonshot (wire id kimi-k2.7-code)
         ModelCapability(
             provider="kimi",
             model_id="kimi-k2-7",
@@ -416,68 +380,18 @@ def _register_builtins(reg: ModelCapabilityRegistry) -> None:
             supports_prefix_cache=True,
             supports_context_cache=True,
         ),
+        # GLM / Zhipu AI
         ModelCapability(
-            provider="kimi",
-            model_id="kimi-k2-6",
-            context_window=256_000,
-            max_output_tokens=8192,
-            supports_tool_call=True,
-            supports_vision=True,
-            supports_json_mode=True,
-            supports_thinking=True,
-            supports_prefix_cache=True,
-            supports_context_cache=True,
-        ),
-        ModelCapability(
-            provider="kimi",
-            model_id="kimi-k2-5",
-            context_window=256_000,
-            max_output_tokens=8192,
-            supports_tool_call=True,
-            supports_vision=True,
-            supports_json_mode=True,
-            supports_thinking=True,
-            supports_prefix_cache=True,
-            supports_context_cache=True,
-        ),
-        # OpenAI
-        ModelCapability(
-            provider="openai",
-            model_id="gpt-4o",
-            context_window=128_000,
-            max_output_tokens=4096,
-            supports_tool_call=True,
-            supports_vision=True,
-            supports_json_mode=True,
-            supports_thinking=False,
-            supports_prefix_cache=False,
-            supports_context_cache=True,
-        ),
-        # Anthropic
-        ModelCapability(
-            provider="anthropic",
-            model_id="claude-sonnet-4",
-            context_window=200_000,
-            max_output_tokens=8192,
-            supports_tool_call=True,
-            supports_vision=True,
-            supports_json_mode=True,
-            supports_thinking=True,
-            supports_prefix_cache=True,
-            supports_context_cache=True,
-        ),
-        # Google
-        ModelCapability(
-            provider="google",
-            model_id="gemini-2.5-pro",
+            provider="glm",
+            model_id="glm-5.2",
             context_window=1_000_000,
-            max_output_tokens=8192,
+            max_output_tokens=128_000,
             supports_tool_call=True,
             supports_vision=True,
             supports_json_mode=True,
             supports_thinking=True,
-            supports_prefix_cache=False,
-            supports_context_cache=False,
+            supports_prefix_cache=True,
+            supports_context_cache=True,
         ),
     ]
     reg.register_many(builtins)

@@ -15,6 +15,7 @@ import uuid
 from datetime import timedelta
 from typing import Any
 
+import httpx
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -108,6 +109,31 @@ def official_status_mock(user_id: Any) -> dict:
         "daily_cost_used_cents": 0,
         "limits_mocked": True,
     }
+
+
+async def fetch_official_status(user_id: Any) -> dict:
+    """Real usage/limits from the gateway if reachable, else the mock.
+
+    Proxies GET {official_gateway_base}/status with a freshly-minted per-user
+    gateway token, so the settings page shows real numbers once the gateway is up.
+    On any failure (gateway down/misconfigured) it degrades to official_status_mock.
+    """
+    base = settings.official_gateway_base.rstrip("/")
+    token = _issue_gateway_token(str(user_id))
+    try:
+        async with httpx.AsyncClient(timeout=5.0, trust_env=False) as client:
+            resp = await client.get(
+                f"{base}/status", headers={"Authorization": f"Bearer {token}"}
+            )
+            if resp.status_code == 200:
+                data = resp.json()
+                data.setdefault("source", "gateway")
+                return data
+    except Exception:
+        pass
+    data = official_status_mock(user_id)
+    data["source"] = "mock"
+    return data
 
 
 async def resolve_model_config(

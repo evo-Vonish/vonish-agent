@@ -1,7 +1,8 @@
 // Engine adapters registry
 // Exports all engine implementations and a factory function
 
-import { EngineAdapter, EngineResponse } from './engine.js';
+import { EngineAdapter } from './engine.js';
+import type { EngineResponse } from './engine.js';
 import { BraveEngine } from './brave.js';
 import { BingEngine } from './bing.js';
 import { DuckDuckGoEngine } from './duckduckgo.js';
@@ -9,7 +10,8 @@ import { WikipediaEngine } from './wikipedia.js';
 import { GoogleEngine } from './google.js';
 import { loadEngineConfigMap } from '../config.js';
 
-export { EngineAdapter, EngineResponse };
+export { EngineAdapter };
+export type { EngineResponse };
 export { BraveEngine };
 export { BingEngine };
 export { DuckDuckGoEngine };

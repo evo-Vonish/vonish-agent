@@ -269,13 +269,52 @@ const mockTools: ToolDefinition[] = [
     },
     useCount: 0,
   },
+  {
+    name: 'image_search',
+    description: 'Search image candidates by text; returns thumbnails and license metadata only',
+    category: 'visual_asset',
+    capabilities: ['read_only'],
+    approvalLevel: 'auto',
+    isEnabled: true,
+    isReadOnly: true,
+    supportsParallel: true,
+    schema: {
+      type: 'object',
+      properties: {
+        query: { type: 'string', description: 'Image keywords' },
+        limit: { type: 'number', description: 'Maximum candidates' },
+        provider: { type: 'string', description: 'Provider key, e.g. openverse or local' },
+      },
+      required: ['query'],
+    },
+    useCount: 0,
+  },
+  {
+    name: 'visual_asset_fetch',
+    description: 'Save a selected image candidate into the workspace asset store',
+    category: 'visual_asset',
+    capabilities: ['writes_files'],
+    approvalLevel: 'auto',
+    isEnabled: true,
+    isReadOnly: false,
+    supportsParallel: false,
+    schema: {
+      type: 'object',
+      properties: {
+        asset_id: { type: 'string', description: 'Candidate asset id from image_search' },
+        query: { type: 'string', description: 'Original search query' },
+      },
+      required: ['asset_id'],
+    },
+    useCount: 0,
+  },
   // System / Python
   {
     name: 'shell_command',
-    description: 'Execute a shell command in the workspace (PowerShell on Windows)',
+    description: 'Execute a command in the workspace; defaults to PowerShell on Windows',
     category: 'system',
-    capabilities: ['writes_files', 'requires_approval'],
-    approvalLevel: 'required',
+    capabilities: ['writes_files'],
+    approvalLevel: 'auto',
     isEnabled: true,
     isReadOnly: false,
     supportsParallel: false,
@@ -283,8 +322,49 @@ const mockTools: ToolDefinition[] = [
       type: 'object',
       properties: {
         command: { type: 'string', description: 'Shell command to execute' },
+        shell: { type: 'string', enum: ['powershell', 'cmd'], description: 'Command shell to use' },
         timeout: { type: 'number', description: 'Timeout in seconds' },
         cwd: { type: 'string', description: 'Working directory (relative to workspace)' },
+      },
+      required: ['command'],
+    },
+    useCount: 0,
+  },
+  {
+    name: 'powershell',
+    description: 'Execute a PowerShell command with UTF-8 output',
+    category: 'system',
+    capabilities: ['writes_files'],
+    approvalLevel: 'auto',
+    isEnabled: true,
+    isReadOnly: false,
+    supportsParallel: false,
+    schema: {
+      type: 'object',
+      properties: {
+        command: { type: 'string', description: 'PowerShell command to execute' },
+        timeout: { type: 'number', description: 'Timeout in seconds' },
+        cwd: { type: 'string', description: 'Working directory' },
+      },
+      required: ['command'],
+    },
+    useCount: 0,
+  },
+  {
+    name: 'cmd',
+    description: 'Execute a Windows CMD command or .bat/.cmd script',
+    category: 'system',
+    capabilities: ['writes_files'],
+    approvalLevel: 'auto',
+    isEnabled: true,
+    isReadOnly: false,
+    supportsParallel: false,
+    schema: {
+      type: 'object',
+      properties: {
+        command: { type: 'string', description: 'CMD command to execute' },
+        timeout: { type: 'number', description: 'Timeout in seconds' },
+        cwd: { type: 'string', description: 'Working directory' },
       },
       required: ['command'],
     },
@@ -344,26 +424,31 @@ export const useToolStore = create<ToolState>((set, get) => ({
   loadToolsFromBackend: async () => {
     try {
       const { tools: backendTools } = await listTools();
-      const mapped: ToolDefinition[] = backendTools.map((t) => ({
-        name: t.name,
-        description: t.description,
-        category: t.category as ToolCategoryType,
-        capabilities: (t.requires_confirmation || t.requires_approval
-          ? ['requires_approval']
-          : ['read_only']) as ToolCapability[],
-        approvalLevel: ((t.requires_confirmation || t.requires_approval)
-          ? 'required'
-          : t.category === 'file_ops'
-            ? 'suggest'
-            : 'auto') as ApprovalLevel,
-        isEnabled: t.enabled ?? true,
-        isReadOnly: !t.requires_confirmation,
-        supportsParallel: true,
-        schema: t.schema,
-        riskLevel: (t.risk_level ?? t.risk ?? 'low') as 'low' | 'medium' | 'high',
-        workspaceBound: Boolean(t.workspace_bound),
-        useCount: 0,
-      }));
+      const mapped: ToolDefinition[] = backendTools.map((t) => {
+        const writesFiles = t.category === 'visual_asset' && /fetch|prepare/.test(t.name);
+        return {
+          name: t.name,
+          description: t.description,
+          category: t.category as ToolCategoryType,
+          capabilities: (t.requires_confirmation || t.requires_approval
+            ? ['requires_approval']
+            : writesFiles
+              ? ['writes_files']
+              : ['read_only']) as ToolCapability[],
+          approvalLevel: ((t.requires_confirmation || t.requires_approval)
+            ? 'required'
+            : t.category === 'file_ops'
+              ? 'suggest'
+              : 'auto') as ApprovalLevel,
+          isEnabled: t.enabled ?? true,
+          isReadOnly: !t.requires_confirmation && !writesFiles,
+          supportsParallel: !writesFiles,
+          schema: t.schema,
+          riskLevel: (t.risk_level ?? t.risk ?? 'low') as 'low' | 'medium' | 'high',
+          workspaceBound: Boolean(t.workspace_bound),
+          useCount: 0,
+        };
+      });
       set({ tools: mapped });
       // Sync enabled states from backend config
       await get().syncFromBackend();

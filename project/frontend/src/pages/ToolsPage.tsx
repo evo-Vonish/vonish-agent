@@ -7,7 +7,7 @@ import { ToolCategorySection } from '@/components/tools/ToolCategorySection';
 import { AddToolModal } from '@/components/tools/AddToolModal';
 import type { ToolCategoryType } from '@/types/tools';
 
-const CATEGORY_ORDER: ToolCategoryType[] = ['file_ops', 'workspace', 'python_ops', 'research', 'web_ops', 'browser', 'shell_ops', 'system'];
+const CATEGORY_ORDER: ToolCategoryType[] = ['file_ops', 'workspace', 'python_ops', 'research', 'visual_asset', 'web_ops', 'browser', 'shell_ops', 'system'];
 
 export default function ToolsPage() {
   const [showAddModal, setShowAddModal] = useState(false);
@@ -41,15 +41,15 @@ export default function ToolsPage() {
   return (
     <div className="h-full flex flex-col bg-background overflow-hidden">
       {/* Header */}
-      <div className="flex-shrink-0 border-b border-border bg-surface">
+      <div className="flex-shrink-0 border-b border-white/[0.08] bg-[var(--v-bg)]">
         <div className="flex items-center justify-between px-5 py-4">
           <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center">
-              <Wrench className="w-4 h-4 text-primary" />
+            <div className="flex h-8 w-8 items-center justify-center rounded-[9px] border border-primary/30 bg-primary/[0.1]">
+              <Wrench className="h-4 w-4 text-primary" />
             </div>
             <div>
-              <h1 className="text-base font-semibold text-foreground">{t('tool.title')}</h1>
-              <p className="text-[11px] text-foreground-muted">
+              <h1 className="text-[15px] font-semibold text-foreground">{t('tool.title')}</h1>
+              <p className="font-mono-code text-[10.5px] tracking-[.5px] text-foreground-subtle">
                 {t('tool.enabled', { enabled: String(enabledCount), total: String(totalCount) })}
               </p>
             </div>
@@ -58,13 +58,13 @@ export default function ToolsPage() {
           <div className="flex items-center gap-3">
             {/* Search */}
             <div className="relative hidden sm:block">
-              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-foreground-subtle" />
+              <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-foreground-subtle" />
               <input
                 type="text"
-                placeholder="Search tools..."
+                placeholder="搜索工具…"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-56 pl-8 pr-3 py-1.5 text-xs rounded-lg bg-background border border-border text-foreground placeholder:text-foreground-subtle focus:outline-none focus:border-primary/50 transition-colors"
+                className="h-8 w-56 rounded-[9px] border border-white/10 bg-white/[0.05] pl-8 pr-3 text-[11.5px] text-foreground outline-none transition-colors placeholder:text-foreground-subtle focus:border-primary/65"
               />
             </div>
 
@@ -72,12 +72,12 @@ export default function ToolsPage() {
             <button
               onClick={() => setShowAddModal(true)}
               className={cn(
-                'flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium transition-colors',
-                'bg-primary text-white hover:bg-primary-hover'
+                'flex h-9 items-center gap-1.5 rounded-[9px] px-3.5 text-[12px] font-semibold transition-colors',
+                'bg-primary text-[#241708] hover:bg-primary-hover'
               )}
             >
               <Plus className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Add Tool</span>
+              <span className="hidden sm:inline">添加工具</span>
             </button>
           </div>
         </div>
@@ -85,24 +85,24 @@ export default function ToolsPage() {
         {/* Stats bar */}
         <div className="flex items-center gap-6 px-5 pb-3">
           <div className="flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-success" />
+            <span className="h-2 w-2 rounded-[2px]" style={{ background: '#4be6a0' }} />
             <span className="text-[11px] text-foreground-muted">
-              {tools.filter((t) => t.approvalLevel === 'auto').length} Auto
+              {tools.filter((t) => t.approvalLevel === 'auto').length} 自动执行
             </span>
           </div>
           <div className="flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-warning" />
+            <span className="h-2 w-2 rounded-[2px] bg-primary" />
             <span className="text-[11px] text-foreground-muted">
-              {tools.filter((t) => t.approvalLevel === 'suggest').length} Suggest
+              {tools.filter((t) => t.approvalLevel === 'suggest').length} 需确认
             </span>
           </div>
           <div className="flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-error" />
+            <span className="h-2 w-2 rounded-[2px] bg-error" />
             <span className="text-[11px] text-foreground-muted">
-              {tools.filter((t) => t.approvalLevel === 'required').length} Required
+              {tools.filter((t) => t.approvalLevel === 'required').length} 高风险
             </span>
           </div>
-          <div className="ml-auto hidden items-center gap-1 rounded-lg border border-border bg-background/60 p-1 sm:flex">
+          <div className="ml-auto hidden items-center gap-1 rounded-[9px] border border-white/10 bg-white/[0.02] p-1 sm:flex">
             <SlidersHorizontal className="mx-1 h-3.5 w-3.5 text-foreground-subtle" />
             {[
               ['all', `All ${totalCount}`],
@@ -129,13 +129,13 @@ export default function ToolsPage() {
         {/* Mobile search */}
         <div className="sm:hidden px-5 pb-3">
           <div className="relative">
-            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-foreground-subtle" />
+            <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-foreground-subtle" />
             <input
               type="text"
-              placeholder="Search tools..."
+              placeholder="搜索工具…"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg bg-background border border-border text-foreground placeholder:text-foreground-subtle focus:outline-none focus:border-primary/50 transition-colors"
+              className="h-8 w-full rounded-[9px] border border-white/10 bg-white/[0.05] pl-8 pr-3 text-[11.5px] text-foreground outline-none transition-colors placeholder:text-foreground-subtle focus:border-primary/65"
             />
           </div>
         </div>
@@ -144,9 +144,10 @@ export default function ToolsPage() {
       {/* Content */}
       <div className="flex-1 overflow-y-auto px-5 py-5 space-y-8">
         {visibleCategories.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-16 text-foreground-subtle">
-            <Search className="w-8 h-8 mb-3 opacity-40" />
-            <p className="text-sm">No tools match your search</p>
+          <div className="flex flex-col items-center justify-center gap-2.5 py-16 text-center">
+            <span className="h-[13px] w-[13px] rotate-45 rounded-[2px] bg-primary/50" />
+            <p className="text-[12.5px] font-medium text-foreground-muted">没有匹配的工具</p>
+            <p className="max-w-[220px] text-[11px] leading-[1.6] text-foreground-subtle">检查拼写，或换个关键词再试试。</p>
           </div>
         ) : (
           visibleCategories.map((category) => (

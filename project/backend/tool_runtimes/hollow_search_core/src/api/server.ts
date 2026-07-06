@@ -12,9 +12,11 @@ import { createDefaultEngines } from "../engines/index.js";
 import {
   inferSearchMode,
   getIntentConfig,
+  type IntentConfig,
 } from "../search/intent-router.js";
 import {
   rankResults,
+  relevanceScore,
 } from "../search/result-ranker.js";
 import {
   runSupplementSearch,
@@ -47,6 +49,7 @@ import type {
   SearchResponse,
   SearchMode,
   RawSearchResult,
+  SearchResult,
   CrawlRequest,
   CrawlResponse,
   CrawledPage,
@@ -100,6 +103,201 @@ const app = Fastify({
 
 await app.register(cors, { origin: true });
 
+const FALLBACK_STOPWORDS = new Set([
+  "a", "an", "the", "and", "or", "of", "to", "for", "in", "on", "with", "by", "from",
+  "what", "how", "why", "are", "is", "be", "can", "best", "practical", "techniques",
+  "apps", "app", "long", "more", "using", "use", "about", "into", "over",
+]);
+
+const GENERIC_SIGNAL_TERMS = new Set([
+  "chat", "message", "messages", "list", "lists", "performance", "best", "practice",
+  "practices", "official", "documentation", "documents", "docs", "latest", "recent",
+  "guide", "tutorial", "overview", "comparison",
+]);
+
+function simplifySearchQuery(query: string): string {
+  const ascii = (query.match(/[a-z0-9][a-z0-9+#._-]*/gi) || [])
+    .map((word) => word.toLowerCase())
+    .filter((word) => word.length >= 2 && !FALLBACK_STOPWORDS.has(word));
+  const cjk = query.match(/[\u3400-\u9fff]{2,}/g) || [];
+  const terms = [...new Set([...ascii, ...cjk])];
+  if (terms.length <= 2) return query.trim();
+  return terms.slice(0, 8).join(" ");
+}
+
+function querySignalTerms(query: string): string[] {
+  return simplifySearchQuery(query)
+    .split(/\s+/)
+    .map((term) => term.trim().toLowerCase())
+    .filter(Boolean);
+}
+
+function queryCoreTerms(query: string): string[] {
+  return querySignalTerms(query)
+    .map(normalizeCoreTerm)
+    .filter((term) => term.length >= 4 && !GENERIC_SIGNAL_TERMS.has(term));
+}
+
+function normalizeCoreTerm(term: string): string {
+  if (term.startsWith("virtual")) return "virtual";
+  if (term.startsWith("document")) return "doc";
+  if (term === "docs") return "doc";
+  if (term === "taskgroup") return "task group";
+  return term;
+}
+
+function termAppears(haystack: string, term: string): boolean {
+  if (term === "task group") {
+    return haystack.includes("taskgroup") || haystack.includes("task group");
+  }
+  return haystack.includes(term);
+}
+
+function countQueryHits(result: RawSearchResult, query: string): {
+  termCount: number;
+  titleHits: number;
+  totalHits: number;
+} {
+  const terms = querySignalTerms(query);
+  const title = (result.title || "").toLowerCase();
+  const haystack = `${result.title || ""} ${result.content || ""}`.toLowerCase();
+  let titleHits = 0;
+  let totalHits = 0;
+  for (const term of terms) {
+    if (title.includes(term)) titleHits += 1;
+    if (haystack.includes(term)) totalHits += 1;
+  }
+  return { termCount: terms.length, titleHits, totalHits };
+}
+
+function coreHitCount(result: RawSearchResult, query: string): number {
+  return coreHitCountInText(`${result.title || ""} ${result.content || ""}`, query);
+}
+
+function coreHitCountInText(text: string, query: string): number {
+  const terms = queryCoreTerms(query);
+  if (terms.length === 0) return 0;
+  const haystack = text.toLowerCase();
+  let hits = 0;
+  for (const term of new Set(terms)) {
+    if (termAppears(haystack, term)) hits += 1;
+  }
+  return hits;
+}
+
+function hasCoreOverlap(result: RawSearchResult, query: string): boolean {
+  const terms = [...new Set(queryCoreTerms(query))];
+  if (terms.length < 2) return true;
+  return coreHitCount(result, query) >= Math.min(2, terms.length);
+}
+
+function filterRelevantSupplements(query: string, results: RawSearchResult[]): RawSearchResult[] {
+  const hasCjk = /[\u3400-\u9fff]/.test(query);
+  const minScore = hasCjk ? 0.08 : 0.34;
+  return results.filter((result) => {
+    const rel = relevanceScore(result, query);
+    const titleRel = relevanceScore({ ...result, content: "" }, query);
+    const { termCount, titleHits, totalHits } = countQueryHits(result, query);
+    const coreTerms = [...new Set(queryCoreTerms(query))];
+    const titleCoreHits = coreHitCountInText(result.title || "", query);
+    if (!hasCoreOverlap(result, query)) return false;
+    if ((result.engine === "wikipedia" || result.engine === "wikipedia-api") && coreTerms.length >= 2 && titleCoreHits < 2) {
+      return false;
+    }
+    if (termCount >= 4 && totalHits < 2) return false;
+    if (result.engine === "github" && termCount >= 2 && titleHits === 0) return false;
+    return rel >= minScore || titleRel >= minScore || (termCount > 0 && totalHits >= Math.min(3, termCount));
+  });
+}
+
+function filterWeakRankedResults(query: string, results: SearchResult[]): SearchResult[] {
+  const termCount = querySignalTerms(query).length;
+  if (termCount < 4) return results;
+  return results.filter((result) => {
+    const { titleHits, totalHits } = countQueryHits(result, query);
+    const coreTerms = [...new Set(queryCoreTerms(query))];
+    const titleCoreHits = coreHitCountInText(result.title || "", query);
+    if (!hasCoreOverlap(result, query)) return false;
+    if ((result.engine === "wikipedia" || result.engine === "wikipedia-api") && coreTerms.length >= 2 && titleCoreHits < 2) {
+      return false;
+    }
+    if (totalHits >= 2) return true;
+    if (titleHits >= 1 && result.domainAuthority >= 0.5 && termCount <= 4) return true;
+    return false;
+  });
+}
+
+function shouldUseSupplements(query: string, supplement: boolean, intent: IntentConfig, rankedBaseCount: number): boolean {
+  if (!supplement || !intent.supplement) return false;
+  const termCount = querySignalTerms(query).length;
+  return rankedBaseCount > 0 || termCount <= 3;
+}
+
+async function runRankedSearchPipeline(options: {
+  query: string;
+  intent: IntentConfig;
+  limit: number;
+  language: string;
+  supplement: boolean;
+}): Promise<{
+  results: SearchResult[];
+  engineResultsCount: number;
+  rankedBase: SearchResult[];
+}> {
+  const { query, intent, limit, language, supplement } = options;
+  const engineResults = await orchestrator.execute({
+    query,
+    engines: intent.engines,
+    timeout: intent.timeoutMs,
+    language,
+    limit,
+  });
+  const merged = merger.merge(engineResults);
+  const rawForRank: RawSearchResult[] = merged.map((r) => ({
+    title: r.title,
+    url: r.url,
+    content: r.content || "",
+    engine: r.engine,
+    score: r.score,
+    publishedDate: r.publishedDate,
+    thumbnail: r.thumbnail,
+  }));
+  const rankedBase = filterWeakRankedResults(query, rankResults(rawForRank, {
+    preferFresh: intent.freshOnly,
+    queryLanguage: language,
+    preferAcademic: intent.preferAcademic,
+    preferOfficial: intent.preferOfficial,
+    preferRepos: intent.preferRepos,
+    query,
+  }));
+
+  let results = rankedBase;
+  if (shouldUseSupplements(query, supplement, intent, rankedBase.length)) {
+    const supplements = await runSupplementSearch({
+      query,
+      language,
+      includeWikipedia: rankedBase.length > 0 || querySignalTerms(query).length <= 3,
+      includeGitHub: rankedBase.length > 0 && intent.preferRepos && isDevQuery(query),
+      includeArXiv: intent.preferAcademic,
+      limit: 5,
+    });
+    const relevantSupplements = filterRelevantSupplements(query, supplements);
+    const suppRanked = filterWeakRankedResults(query, rankResults(relevantSupplements, {
+      preferAcademic: intent.preferAcademic,
+      preferRepos: intent.preferRepos,
+      query,
+    }));
+    results = dedupeByCleanUrl([...rankedBase, ...suppRanked])
+      .sort((a, b) => (b.score || 0) - (a.score || 0));
+  }
+
+  return {
+    results,
+    engineResultsCount: engineResults.reduce((sum, group) => sum + group.results.length, 0),
+    rankedBase,
+  };
+}
+
 // ─── 健康检查 ───
 
 app.get("/health", async (_req, reply) => {
@@ -129,66 +327,40 @@ app.post<{ Body: SearchRequest }>("/api/search", async (req, reply) => {
     // Step 1: 推断搜索意图
     const intent = inferSearchMode(query, explicitMode);
 
-    // Step 2: 多引擎并行搜索
-    const engineResults = await orchestrator.execute({
+    // Step 2-5: 搜索、合并、排序、补充源过滤
+    let activeRun = await runRankedSearchPipeline({
       query,
-      engines: intent.engines,
-      timeout: intent.timeoutMs,
-      language: language || "auto",
+      intent,
       limit,
+      language: language || "auto",
+      supplement: intent.supplement,
     });
-
-    // Step 3: 合并去重
-    const merged = merger.merge(engineResults);
-
-    // 转换 merger 输出为 RawSearchResult 格式供 rankResults 使用
-    const rawForRank: RawSearchResult[] = merged.map((r) => ({
-      title: r.title,
-      url: r.url,
-      content: r.content || "",
-      engine: r.engine,
-      score: r.score,
-      publishedDate: r.publishedDate,
-      thumbnail: r.thumbnail,
-    }));
-
-    // Step 4: HOLLOW 搜索质量增强
-    const ranked = rankResults(rawForRank, {
-      preferFresh: intent.freshOnly,
-      queryLanguage: language,
-      preferAcademic: intent.preferAcademic,
-      preferOfficial: intent.preferOfficial,
-      preferRepos: intent.preferRepos,
-      query,
-    });
-
-    // Step 5: 补充搜索
-    let supplementResults = ranked;
-    if (intent.supplement) {
-      const supplements = await runSupplementSearch({
-        query,
-        language: language || "auto",
-        includeWikipedia: true,
-        // GitHub 仓库补充只在查询确实像代码/开发时才搜，避免时政/通用查询被仓库污染
-        includeGitHub: intent.preferRepos && isDevQuery(query),
-        includeArXiv: intent.preferAcademic,
-        limit: 5,
-      });
-      supplementResults = [...ranked, ...rankResults(supplements, {
-        preferAcademic: intent.preferAcademic,
-        preferRepos: intent.preferRepos,
-        query,
-      })];
-      // 重新排序 + 去重
-      setCleanUrls(supplementResults);
+    let fallbackQuery = "";
+    if (activeRun.rankedBase.length === 0 || activeRun.results.length === 0) {
+      const simplified = simplifySearchQuery(query);
+      if (simplified && simplified !== query.trim()) {
+        const fallbackRun = await runRankedSearchPipeline({
+          query: simplified,
+          intent,
+          limit,
+          language: language || "auto",
+          supplement: intent.supplement,
+        });
+        if (
+          fallbackRun.rankedBase.length > activeRun.rankedBase.length ||
+          fallbackRun.results.length > activeRun.results.length
+        ) {
+          activeRun = fallbackRun;
+          fallbackQuery = simplified;
+        }
+      }
     }
 
-    // 截断
-    const final = supplementResults.slice(0, intent.limit);
+    const final = activeRun.results.slice(0, intent.limit);
 
     // 统计
-    const adsFiltered = ranked.filter((r) => r.isAd).length;
-    const seoFiltered = ranked.filter((r) => r.isSeoSpam).length;
+    const adsFiltered = activeRun.rankedBase.filter((r) => r.isAd).length;
+    const seoFiltered = activeRun.rankedBase.filter((r) => r.isSeoSpam).length;
     const engineBreakdown: Record<string, number> = {};
     for (const r of final) {
       engineBreakdown[r.engine] = (engineBreakdown[r.engine] || 0) + 1;
@@ -203,10 +375,13 @@ app.post<{ Body: SearchRequest }>("/api/search", async (req, reply) => {
         engineBreakdown,
         adsFiltered,
         seoFiltered,
-        duplicatesRemoved: engineResults.reduce((s, e) => s + e.results.length, 0) - ranked.length,
+        duplicatesRemoved: activeRun.engineResultsCount - activeRun.rankedBase.length,
       },
       tookMs: Date.now() - t0,
     };
+    if (fallbackQuery) {
+      (response as any).fallbackQuery = fallbackQuery;
+    }
 
     return reply.send(response);
   } catch (err: any) {
@@ -273,13 +448,17 @@ app.post<{ Body: CrawlRequest }>("/api/fetch", async (req, reply) => {
 
     const totalCharsVal = pages.reduce((s, p) => s + p.charCount, 0);
 
+    // stats 必须与上面构建的 pages 状态一致（crawl-manager 桶的 failed 不含 timeout，会自相矛盾）
+    const succeededPages = pages.filter((p) => p.status === "success").length;
+    const failedPages = pages.filter((p) => p.status === "failed").length;
+
     const response: CrawlResponse = {
       pages,
       stats: {
         total: crawlResult.stats.totalUrls,
-        succeeded: crawlResult.stats.success,
-        failed: crawlResult.stats.failed,
-        partial: crawlResult.stats.timeout + crawlResult.stats.skipped,
+        succeeded: succeededPages,
+        failed: failedPages,
+        partial: pages.length - succeededPages - failedPages,
         totalBytes: 0,
         totalChars: totalCharsVal,
         totalMs: Date.now() - t0,
@@ -316,47 +495,34 @@ app.post<{ Body: ResearchRequest }>("/api/research", async (req, reply) => {
     // Stage 1: 搜索
     const s0 = Date.now();
     const intent = inferSearchMode(query, explicitMode);
-    const engineResults = await orchestrator.execute({
+    let searchRun = await runRankedSearchPipeline({
       query,
-      engines: intent.engines,
-      timeout: intent.timeoutMs,
+      intent,
       limit: searchLimit,
       language: "auto",
+      supplement: supplement && intent.supplement,
     });
-    const merged = merger.merge(engineResults);
-    const rawForRank2: RawSearchResult[] = merged.map((r) => ({
-      title: r.title,
-      url: r.url,
-      content: r.content || "",
-      engine: r.engine,
-      score: r.score,
-      publishedDate: r.publishedDate,
-      thumbnail: r.thumbnail,
-    }));
-    const ranked = rankResults(rawForRank2, {
-      preferFresh: intent.freshOnly,
-      preferAcademic: intent.preferAcademic,
-      preferOfficial: intent.preferOfficial,
-      preferRepos: intent.preferRepos,
-      query,
-    });
-
-    // 补充搜索
-    let allSearchResults = ranked;
-    if (supplement && intent.supplement) {
-      const supps = await runSupplementSearch({
-        query,
-        includeWikipedia: true,
-        includeGitHub: intent.preferRepos && isDevQuery(query),
-        includeArXiv: intent.preferAcademic,
-        limit: 5,
-      });
-      const suppRanked = rankResults(supps, {
-        preferAcademic: intent.preferAcademic,
-        query,
-      });
-      allSearchResults = [...ranked, ...suppRanked];
-      setCleanUrls(allSearchResults);
+    let allSearchResults = searchRun.results;
+    let fallbackQuery = "";
+    if (searchRun.rankedBase.length === 0 || allSearchResults.length === 0) {
+      const simplified = simplifySearchQuery(query);
+      if (simplified && simplified !== query.trim()) {
+        const fallbackRun = await runRankedSearchPipeline({
+          query: simplified,
+          intent,
+          limit: searchLimit,
+          language: "auto",
+          supplement: supplement && intent.supplement,
+        });
+        if (
+          fallbackRun.rankedBase.length > searchRun.rankedBase.length ||
+          fallbackRun.results.length > allSearchResults.length
+        ) {
+          searchRun = fallbackRun;
+          allSearchResults = fallbackRun.results;
+          fallbackQuery = simplified;
+        }
+      }
     }
     const searchMs = Date.now() - s0;
 
@@ -475,6 +641,9 @@ app.post<{ Body: ResearchRequest }>("/api/research", async (req, reply) => {
       totalMs,
       totalBytes,
     };
+    if (fallbackQuery) {
+      (response.search as any).fallbackQuery = fallbackQuery;
+    }
 
     app.log.info({
       query,
@@ -563,6 +732,20 @@ function setCleanUrls(results: any[]) {
       r.cleanUrl = cleanUrl(r.url);
     }
   }
+}
+
+function dedupeByCleanUrl<T extends { url?: string; cleanUrl?: string; score?: number }>(results: T[]): T[] {
+  setCleanUrls(results);
+  const byUrl = new Map<string, T>();
+  for (const result of results) {
+    const key = result.cleanUrl || result.url || "";
+    if (!key) continue;
+    const existing = byUrl.get(key);
+    if (!existing || (result.score || 0) > (existing.score || 0)) {
+      byUrl.set(key, result);
+    }
+  }
+  return [...byUrl.values()];
 }
 
 // ─── 启动 ───

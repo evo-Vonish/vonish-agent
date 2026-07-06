@@ -56,7 +56,9 @@ async function crawlOne(
       charCount: 0,
       durationMs: fetchResult.durationMs,
       fetchedAt: new Date().toISOString(),
-      error: `HTTP ${fetchResult.statusCode || 0}`,
+      error: fetchResult.errorMessage
+        ? `HTTP ${fetchResult.statusCode || 0} (${fetchResult.errorMessage})`
+        : `HTTP ${fetchResult.statusCode || 0}`,
     };
   }
 

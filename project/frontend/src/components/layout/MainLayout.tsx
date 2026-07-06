@@ -60,14 +60,14 @@ export function MainLayout({ children, className }: MainLayoutProps) {
   return (
     <div
       className={cn(
-        'relative h-screen w-screen overflow-hidden bg-[#0a0a0b] text-[#e8e6e3]',
+        'relative h-screen w-screen overflow-hidden bg-background text-foreground',
         className
       )}
     >
       <DissonanceField />
       <div className="relative z-10 flex h-full overflow-hidden">
         <Sidebar />
-        <div className="flex min-w-0 flex-1 flex-col border-l border-white/[0.055] bg-[#0e0e0f]/70 backdrop-blur-xl">
+        <div className="flex min-w-0 flex-1 flex-col border-l border-white/[0.06] bg-surface/70 backdrop-blur-xl">
           <TopBar />
           <main className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
             {children}
@@ -83,7 +83,7 @@ export function MainLayout({ children, className }: MainLayoutProps) {
             </div>
             <div
               ref={panelRef}
-              className="hidden flex-shrink-0 overflow-y-auto border-l border-white/[0.06] bg-[#0e0e0f]/75 backdrop-blur-xl md:block"
+              className="hidden flex-shrink-0 overflow-y-auto border-l border-white/[0.06] bg-surface/75 backdrop-blur-xl md:block"
               style={{ width: panelWidth }}
             >
               <WorkbenchRightPanel />

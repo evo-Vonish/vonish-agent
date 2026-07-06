@@ -182,6 +182,8 @@ export interface FetchResult {
   statusCode: number;
   contentType: string;
   durationMs: number;
+  /** Underlying network error (code + message) when statusCode is 0 */
+  errorMessage?: string;
 }
 
 // ─── Extract Result ─────────────────────────────────────────────

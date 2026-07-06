@@ -3,8 +3,12 @@ import { Copy, MessageSquareQuote, Sparkles } from 'lucide-react';
 import { useSelectionStore } from '@/stores/selectionStore';
 import { useReferenceStore } from '@/stores/referenceStore';
 import { useInlinePromptStore } from '@/stores/inlinePromptStore';
+import { useWorkbenchStore, type WorkbenchTab } from '@/stores/workbenchStore';
 import { getActiveSelection, popoverPosition, truncatePreview } from '@/lib/selectionRef';
+import { SELECTION_LABELS } from './selectionActions';
 import type { ReferenceSourceType } from '@/types';
+import type { NewReference } from '@/stores/referenceStore';
+import { useReferenceTargetsActiveWorkbenchFile } from './fileComposerState';
 
 /**
  * Global selection toolbar. Watches DOM text selections inside
@@ -17,6 +21,7 @@ export function SelectionToolbar() {
   const setSelection = useSelectionStore((s) => s.setSelection);
   const addReference = useReferenceStore((s) => s.addReference);
   const openPrompt = useInlinePromptStore((s) => s.openPrompt);
+  const targetsActiveFileComposer = useReferenceTargetsActiveWorkbenchFile(current?.draft);
 
   useEffect(() => {
     const onMouseUp = (event: MouseEvent) => {
@@ -69,9 +74,15 @@ export function SelectionToolbar() {
         const cur = useSelectionStore.getState().current;
         if (cur) {
           event.preventDefault();
+          if (selectionTargetsActiveWorkbenchFile(cur.draft)) {
+            window.dispatchEvent(new CustomEvent('vonish:focus-workbench-file-composer'));
+            return;
+          }
           openPrompt(cur.draft, popoverPosition(cur.rect, 340, 150));
           setSelection(null);
         }
+      } else if (event.key === 'Escape') {
+        if (useSelectionStore.getState().current) setSelection(null);
       }
     };
     window.addEventListener('keydown', onKey);
@@ -83,28 +94,34 @@ export function SelectionToolbar() {
 
   return (
     <div
-      className="fixed z-[70] flex items-center gap-1 rounded-lg border border-white/[0.12] bg-[#1d1d1d] p-1 shadow-[0_10px_30px_rgba(0,0,0,0.45)]"
+      className="fixed z-[70] flex items-center gap-1 rounded-lg border border-border bg-surface p-1 shadow-[0_10px_30px_rgba(0,0,0,0.45)]"
       style={{ left: pos.left, top: pos.top }}
       onMouseDown={(event) => event.preventDefault()}
+      onMouseEnter={() => useSelectionStore.getState().cancelClear()}
+      onMouseLeave={() => useSelectionStore.getState().scheduleClear(current.origin)}
     >
+      <button
+        onClick={() => {
+          if (targetsActiveFileComposer) {
+            window.dispatchEvent(new CustomEvent('vonish:focus-workbench-file-composer'));
+            return;
+          }
+          openPrompt(current.draft, popoverPosition(current.rect, 340, 150));
+          setSelection(null);
+        }}
+        className="flex items-center gap-1 rounded-md bg-primary/15 px-2 py-1 text-[11.5px] text-primary-hover transition-colors hover:bg-primary/25"
+      >
+        <Sparkles className="h-3.5 w-3.5" /> {SELECTION_LABELS.reply}
+      </button>
       <button
         onClick={() => {
           addReference(current.draft);
           setSelection(null);
           window.getSelection()?.removeAllRanges();
         }}
-        className="flex items-center gap-1 rounded-md px-2 py-1 text-[11.5px] text-[#e8e6e3] transition-colors hover:bg-white/[0.08]"
+        className="flex items-center gap-1 rounded-md border border-border px-2 py-1 text-[11.5px] text-foreground transition-colors hover:bg-white/[0.08]"
       >
-        <MessageSquareQuote className="h-3.5 w-3.5" /> 引用
-      </button>
-      <button
-        onClick={() => {
-          openPrompt(current.draft, popoverPosition(current.rect, 340, 150));
-          setSelection(null);
-        }}
-        className="flex items-center gap-1 rounded-md px-2 py-1 text-[11.5px] text-[#e8e6e3] transition-colors hover:bg-white/[0.08]"
-      >
-        <Sparkles className="h-3.5 w-3.5 text-[#c66a38]" /> 问 AI
+        <MessageSquareQuote className="h-3.5 w-3.5" /> {SELECTION_LABELS.quote}
       </button>
       <button
         onClick={() => {
@@ -112,10 +129,21 @@ export function SelectionToolbar() {
           setSelection(null);
           window.getSelection()?.removeAllRanges();
         }}
-        className="flex items-center gap-1 rounded-md px-2 py-1 text-[11.5px] text-[#e8e6e3] transition-colors hover:bg-white/[0.08]"
+        className="flex items-center gap-1 rounded-md px-2 py-1 text-[11.5px] text-foreground-muted transition-colors hover:bg-white/[0.06] hover:text-foreground"
       >
-        <Copy className="h-3.5 w-3.5" /> 复制
+        <Copy className="h-3.5 w-3.5" /> {SELECTION_LABELS.copy}
       </button>
     </div>
   );
+}
+
+function selectionTargetsActiveWorkbenchFile(ref: NewReference | null | undefined): boolean {
+  const state = useWorkbenchStore.getState();
+  const filePath = ref?.location?.filePath;
+  const workspaceId = ref?.location?.workspaceId;
+  if (!filePath) return false;
+  const activeTab: WorkbenchTab | undefined = state.tabs.find((tab: WorkbenchTab) => tab.id === state.activeTabId);
+  if (activeTab?.type !== 'file' || !activeTab.path) return false;
+  if (activeTab.path !== filePath) return false;
+  return !(activeTab.workspaceId && workspaceId && activeTab.workspaceId !== workspaceId);
 }

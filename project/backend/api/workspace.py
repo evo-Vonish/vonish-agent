@@ -18,7 +18,8 @@ from pathlib import Path
 from typing import Any
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Body, Depends, HTTPException, UploadFile, File
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, UploadFile, File
+from fastapi.responses import FileResponse as StarletteFileResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -466,6 +467,39 @@ async def open_workspace(
         return {"opened": False, "path": str(root), "error": str(exc)}
 
 
+@router.post("/workspaces/{conversation_id}/open-file")
+async def open_workspace_file(
+    conversation_id: str,
+    path: str = Query(..., description="Workspace-relative file path"),
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Open a single workspace file with the OS default app (Office / PDF viewer / etc.)."""
+    await require_workspace_access(db, user, conversation_id)
+    root = workspace_root(conversation_id).resolve()
+    target = (root / path).resolve()
+    try:
+        target.relative_to(root)
+    except ValueError:
+        return {"opened": False, "path": path, "error": "Path escapes the workspace."}
+    if not target.is_file():
+        return {"opened": False, "path": str(target), "error": "File not found."}
+    try:
+        import sys as _sys
+
+        if os.name == "nt":
+            os.startfile(str(target))  # type: ignore[attr-defined]
+        elif _sys.platform == "darwin":
+            process = await __import__("asyncio").create_subprocess_exec("open", str(target))
+            await process.wait()
+        else:
+            process = await __import__("asyncio").create_subprocess_exec("xdg-open", str(target))
+            await process.wait()
+        return {"opened": True, "path": str(target)}
+    except Exception as exc:
+        return {"opened": False, "path": str(target), "error": str(exc)}
+
+
 @router.post("/workspaces/{conversation_id}/refresh")
 async def refresh_workspace(
     conversation_id: str,
@@ -672,6 +706,36 @@ async def read_workspace_file(
 
     except FileNotFoundError:
         raise HTTPException(status_code=404, detail=f"File not found: {path}")
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.get("/workspaces/{conversation_id}/download/{path:path}")
+async def download_workspace_file(
+    conversation_id: str,
+    path: str,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Stream a workspace file as a browser download (Content-Disposition:
+    attachment). Unlike the /files reader this never base64-inflates, so it
+    works for large binaries and for cloud deployments where the OS-open
+    route is useless."""
+    await require_workspace_access(db, user, conversation_id)
+    try:
+        target = _safe_workspace_child(conversation_id, path)
+        if not target.is_file():
+            raise FileNotFoundError(path)
+        media_type = mimetypes.guess_type(target.name)[0] or "application/octet-stream"
+        return StarletteFileResponse(
+            str(target),
+            media_type=media_type,
+            filename=target.name,
+        )
+    except FileNotFoundError:
+        raise HTTPException(status_code=404, detail=f"File not found: {path}")
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 

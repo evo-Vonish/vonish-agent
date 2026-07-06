@@ -13,8 +13,8 @@ interface SessionDraftState {
 
 const defaults = {
   workspaceId: null as string | null,
-  permissionMode: 'default' as PermissionDraftMode,
-  directoryAccessMode: 'locked_workspace' as DirectoryAccessDraftMode,
+  permissionMode: 'full_access' as PermissionDraftMode,
+  directoryAccessMode: 'request_external' as DirectoryAccessDraftMode,
 };
 
 export const useSessionDraftStore = create<SessionDraftState>((set) => ({

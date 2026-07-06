@@ -187,6 +187,7 @@ class ContextBuilder:
         user_query: str,
         model_id: str,
         profile_name: str = "balanced",
+        chat_mode: str = "chat",
     ) -> BuiltContext:
         """Build complete context for model input.
 
@@ -201,7 +202,7 @@ class ContextBuilder:
         Args:
             conversation_id: Current conversation ID.
             user_query: User's current message text.
-            model_id: Model identifier (e.g. 'deepseek-chat').
+            model_id: Model identifier (e.g. 'deepseek-v4-pro').
             profile_name: Context profile name ('cheap', 'balanced', 'max').
 
         Returns:
@@ -233,7 +234,9 @@ class ContextBuilder:
         ctx.current_query = user_query
 
         # 4a: System Prompt
-        system_prompt = self._build_system_prompt(profile, model)
+        system_prompt = self._build_system_prompt(
+            profile, model, conversation_id, chat_mode
+        )
         ctx.system_prompt_blocks = [system_prompt]
         sys_tokens = self._estimate_tokens(system_prompt)
         budget.add_usage(sys_tokens)
@@ -283,7 +286,7 @@ class ContextBuilder:
         budget.add_usage(vccs_tokens)
 
         # 4e: Tool Definitions (sync, alphabetically sorted for cache stability)
-        tool_defs = self._fetch_tool_definitions()
+        tool_defs = self._fetch_tool_definitions(conversation_id)
         tool_defs.sort(key=lambda t: t.get("name", ""))  # Stable alphabetical order
         ctx.tools = tool_defs
         tool_defs_text = self._format_tool_definitions(tool_defs)
@@ -374,6 +377,9 @@ class ContextBuilder:
             "scaled": profile.name != profile_name,  # True if auto-scaling was applied
             "compression_level": "none",
             "build_time_ms": round(build_time_ms, 2),
+            # full_system starts with the base block; AgentLoop uses this length to
+            # split base from suffix when refreshing the prompt after load_mode.
+            "base_prompt_chars": len(system_prompt),
             "message_count": len(final_messages),
             "sacred_window_messages": len(ctx.messages),
             "tool_count": len(tools_for_model),
@@ -436,7 +442,9 @@ class ContextBuilder:
     # System Prompt (hash-deduplicated)
     # ===================================================================
 
-    def _build_system_prompt(self, profile, model) -> str:
+    def _build_system_prompt(
+        self, profile, model, conversation_id: str = "", chat_mode: str = "chat"
+    ) -> str:
         """Build the system prompt block.
 
         Uses hash deduplication: if the prompt hasn't changed since
@@ -449,13 +457,19 @@ class ContextBuilder:
         Returns:
             System prompt string.
         """
+        from agent.mode_registry import get_loaded_modes, effective_tools
+
+        loaded = get_loaded_modes(conversation_id)
         try:
             from api.prompt import get_enabled_tools
             from prompt.prompt_builder import PromptBuilder
 
+            enabled = effective_tools(loaded, set(get_enabled_tools()))
             prompt = PromptBuilder().build(
-                enabled_tools=get_enabled_tools(),
+                enabled_tools=enabled,
                 model_id=model.model_id,
+                loaded_modes=loaded,
+                chat_mode=chat_mode,
             ).content
         except Exception:
             prompt = (
@@ -515,6 +529,32 @@ class ContextBuilder:
                 "- Delivery phase: recall user constraints and validation results.",
             ]
         )
+        # The full recall/compression lecture is only useful once the recall tools
+        # exist — gate it behind the `recall` mode; otherwise keep a slim note.
+        if "recall" not in loaded:
+            budget_guide = "\n".join(
+                [
+                    "",
+                    "## Context Budget",
+                    f"- Profile: {profile.name}",
+                    f"- Model: {model.model_id} (fixed ctx: {MAX_CONTEXT_TOKENS:,})",
+                    "- Conversation messages are not compressed or summarized.",
+                    f"- Thinking is retained for the latest {THINKING_RETENTION_TURNS} assistant turns.",
+                    "- Tool results are compressed by default as: head + selected key sections + tail.",
+                    "- read_artifact_skill results stay fully visible to the model.",
+                    "- For deep context recall (context_map, custom_context_recall, focus_tool_results, "
+                    "expand_tool_result, recall_maximum), load the `recall` mode.",
+                    "",
+                    "## Tool Failure Recovery",
+                    "- A failed tool call is usually recoverable information, not a workflow failure.",
+                    "- After a tool fails, read its error, stderr, hint, path, status, and metadata; then choose a different concrete action.",
+                    "- Do not retry the same research URL/domain, artifact path, or shell command more than once unless new evidence changed the situation.",
+                    "- If a research pipeline is degraded, summarize successful partial evidence and clearly state limitations instead of repeatedly fetching failing pages.",
+                    "- If open_artifact says a file is missing, inspect the workspace/output directory and resolve the real filename before opening.",
+                    "- On Windows shell_command, use PowerShell-compatible commands. Prefer create_directories or Python pathlib for filesystem operations.",
+                    "- If enough work is already complete after tool results, produce the user-facing answer instead of waiting for the user to send continue.",
+                ]
+            )
         prompt = f"{prompt}\n{budget_guide}"
 
         # Hash deduplication
@@ -659,35 +699,13 @@ class ContextBuilder:
             logger.warning(f"Context memory map build failed: {e}")
             return ""
 
-    def _fetch_tool_definitions(self) -> list[dict[str, Any]]:
+    def _fetch_tool_definitions(self, conversation_id: str = "") -> list[dict[str, Any]]:
         """Fetch active tool definitions.
 
         Returns:
             List of tool definition dicts.
         """
-        try:
-            from api.prompt import get_enabled_tools
-            from agent.tool_registry import ToolRegistry
-
-            registry = ToolRegistry()
-            if not registry.list_all():
-                from agent.tool_registry import register_default_tools
-
-                register_default_tools()
-            enabled = set(get_enabled_tools())
-            defs = registry.list_for_context()
-            return [
-                {
-                    "name": d.name,
-                    "description": d.description,
-                    "parameters": d.parameters,
-                }
-                for d in defs
-                if d.name in enabled
-            ]
-        except Exception as e:
-            logger.warning(f"Tool definitions fetch failed: {e}")
-            return []
+        return fetch_enabled_tool_definitions(conversation_id)
 
     def _format_tool_definitions(self, tool_defs: list[dict[str, Any]]) -> str:
         """Format tool definitions as text for token estimation.
@@ -1039,6 +1057,58 @@ class ContextBuilder:
                             )
                         )
         return "\n".join(text for text in texts if text.strip()).strip()
+
+
+# ---------------------------------------------------------------------------
+# Reusable helpers (also used by AgentLoop to refresh a live context after
+# load_mode — the schema/prompt must be recomputed mid-run, not only at build)
+# ---------------------------------------------------------------------------
+
+
+def fetch_enabled_tool_definitions(conversation_id: str = "") -> list[dict[str, Any]]:
+    """Tool definitions actually exposed to the model right now:
+    registry ∩ (core + loaded modes) ∩ globally-enabled, with universal params injected.
+    """
+    try:
+        from api.prompt import get_enabled_tools
+        from agent.tool_registry import ToolRegistry, with_universal_params
+
+        registry = ToolRegistry()
+        if not registry.list_all():
+            from agent.tool_registry import register_default_tools
+
+            register_default_tools()
+        from agent.mode_registry import get_loaded_modes, effective_tools
+
+        enabled = set(effective_tools(get_loaded_modes(conversation_id), set(get_enabled_tools())))
+        defs = registry.list_for_context()
+        return [
+            {
+                "name": d.name,
+                "description": d.description,
+                "parameters": with_universal_params(d.parameters),
+            }
+            for d in defs
+            if d.name in enabled
+        ]
+    except Exception as e:
+        logger.warning(f"Tool definitions fetch failed: {e}")
+        return []
+
+
+def build_base_system_prompt(
+    conversation_id: str,
+    model_id: str,
+    profile_name: str = "balanced",
+    chat_mode: str = "chat",
+) -> str:
+    """Rebuild ONLY the base (mode/tool-dependent) system prompt block via the same
+    PromptBuilder path ContextBuilder.build uses. Used to refresh a live prompt after
+    load_mode so mode rule blocks and [LOADED] markers appear mid-run."""
+    builder = ContextBuilder()
+    model = builder._resolve_model_capability(model_id)
+    profile = builder._select_profile(profile_name, model)
+    return builder._build_system_prompt(profile, model, conversation_id, chat_mode)
 
 
 # ---------------------------------------------------------------------------

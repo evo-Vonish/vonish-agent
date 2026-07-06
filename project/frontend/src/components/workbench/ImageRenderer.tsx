@@ -18,7 +18,7 @@ export function ImageRenderer({ tab }: { tab: WorkbenchTab }) {
 
   if (!tab.content) {
     return (
-      <div className="flex h-full items-center justify-center p-6 text-center text-[12px] text-[#9a9590]">
+      <div className="flex h-full items-center justify-center p-6 text-center text-[12px] text-foreground-muted">
         无法预览：图片为空或超过预览大小限制{tab.size ? `（${formatBytes(tab.size)}）` : ''}。
       </div>
     );
@@ -27,24 +27,32 @@ export function ImageRenderer({ tab }: { tab: WorkbenchTab }) {
   const src = `data:${tab.mimeType ?? 'image/png'};base64,${tab.content}`;
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <div className="flex shrink-0 items-center gap-1 border-b border-white/[0.06] px-3 py-1.5">
-        <button onClick={() => setScale((s) => Math.max(0.1, +(s - 0.25).toFixed(2)))} className="rounded-md p-1 text-[#9a9590] transition-colors hover:bg-white/[0.06] hover:text-[#e8e6e3]" title="缩小">
+    <div className="flex h-full min-h-0 flex-col bg-surface">
+      <div className="flex h-[42px] shrink-0 items-center gap-2.5 border-b border-border px-3.5">
+        <span className="truncate text-[12px] font-medium text-foreground">{tab.title}</span>
+        <div className="h-4 w-px shrink-0 bg-border" />
+        <span className="shrink-0 font-mono-code text-[9.5px] tracking-wide text-foreground-subtle">
+          {tab.mimeType ?? 'image'}{tab.size !== undefined ? ` · ${formatBytes(tab.size)}` : ''}
+        </span>
+        <div className="ml-auto" />
+        <button onClick={() => setScale((s) => Math.max(0.1, +(s - 0.25).toFixed(2)))} className="flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-md text-foreground-muted transition-colors hover:bg-white/[0.06] hover:text-foreground" title="缩小">
           <ZoomOut className="h-4 w-4" />
         </button>
-        <span className="w-12 text-center font-mono-code text-[11px] text-[#9a9590]">{Math.round(scale * 100)}%</span>
-        <button onClick={() => setScale((s) => Math.min(8, +(s + 0.25).toFixed(2)))} className="rounded-md p-1 text-[#9a9590] transition-colors hover:bg-white/[0.06] hover:text-[#e8e6e3]" title="放大">
+        <span className="w-12 shrink-0 text-center font-mono-code text-[10.5px] text-foreground-muted">{Math.round(scale * 100)}%</span>
+        <button onClick={() => setScale((s) => Math.min(8, +(s + 0.25).toFixed(2)))} className="flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-md text-foreground-muted transition-colors hover:bg-white/[0.06] hover:text-foreground" title="放大">
           <ZoomIn className="h-4 w-4" />
         </button>
-        <button onClick={() => setScale(1)} className="rounded-md p-1 text-[#9a9590] transition-colors hover:bg-white/[0.06] hover:text-[#e8e6e3]" title="重置">
+        <button onClick={() => setScale(1)} className="flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-md text-foreground-muted transition-colors hover:bg-white/[0.06] hover:text-foreground" title="适应窗口">
           <Maximize2 className="h-4 w-4" />
         </button>
-        <button onClick={quote} className="ml-auto flex items-center gap-1 rounded-md px-2 py-1 text-[11px] text-[#9a9590] transition-colors hover:bg-white/[0.06] hover:text-[#e8e6e3]" title="引用图片">
-          <Quote className="h-3.5 w-3.5" /> 引用
-        </button>
-        {tab.size !== undefined && <span className="font-mono-code text-[10.5px] text-[#5c5855]">{formatBytes(tab.size)}</span>}
       </div>
-      <div className="min-h-0 flex-1 overflow-auto bg-[#0a0a0b] p-4">
+      <div
+        className="min-h-0 flex-1 overflow-auto p-4"
+        style={{
+          background:
+            'repeating-conic-gradient(#161719 0% 25%, #131417 0% 50%) 0 0 / 22px 22px',
+        }}
+      >
         <img
           src={src}
           alt={tab.title}
@@ -52,6 +60,17 @@ export function ImageRenderer({ tab }: { tab: WorkbenchTab }) {
           style={{ transform: `scale(${scale})`, transformOrigin: 'top left' }}
           className="max-w-none select-none"
         />
+      </div>
+      <div className="flex h-[30px] shrink-0 items-center gap-2.5 border-t border-border bg-surface px-3.5 font-mono-code text-[9.5px] tracking-wide text-foreground-subtle">
+        <span>拖动缩放 · 引用整张图片</span>
+        <div className="ml-auto" />
+        <button
+          onClick={quote}
+          className="flex h-[22px] shrink-0 items-center gap-1.5 rounded-full border border-primary/35 bg-primary/[0.08] px-2.5 font-sans text-[10.5px] tracking-normal text-primary transition-colors hover:bg-primary/[0.14]"
+          title="引用图片"
+        >
+          <Quote className="h-3 w-3" /> 引用
+        </button>
       </div>
     </div>
   );

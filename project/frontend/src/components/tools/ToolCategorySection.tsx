@@ -2,6 +2,7 @@ import { useState } from 'react';
 import {
   FolderOpen,
   Globe,
+  Image,
   Terminal,
   Code2,
   ChevronDown,
@@ -24,6 +25,7 @@ const CATEGORY_ICON_MAP: Record<ToolCategoryType, React.ComponentType<{ classNam
   web_search: Globe,
   web_ops: Globe,
   research: Globe,
+  visual_asset: Image,
   browser: MousePointerClick,
   shell_ops: Terminal,
   system: Terminal,
@@ -101,14 +103,14 @@ export function ToolCategorySection({ category, searchQuery = '', filterMode = '
       <div className="flex items-center justify-between">
         <button
           onClick={() => setCollapsed(!collapsed)}
-          className="flex items-center gap-2 group"
+          className="group flex items-center gap-2"
         >
-          <IconComponent className="w-4 h-4 text-foreground-muted group-hover:text-foreground transition-colors" />
-          <h3 className="text-sm font-semibold text-foreground">{label}</h3>
-          <span className="text-xs text-foreground-subtle">
+          <IconComponent className="h-4 w-4 text-foreground-subtle transition-colors group-hover:text-foreground" />
+          <h3 className="font-mono-code text-[11px] tracking-[1px] text-foreground-muted transition-colors group-hover:text-foreground">{label}</h3>
+          <span className="text-[11px] text-foreground-subtle">
             ({enabledCount}/{totalCount})
           </span>
-          <span className="text-foreground-subtle group-hover:text-foreground transition-colors">
+          <span className="text-foreground-subtle transition-colors group-hover:text-foreground">
             {collapsed ? (
               <ChevronDown className="w-3.5 h-3.5" />
             ) : (
@@ -122,7 +124,7 @@ export function ToolCategorySection({ category, searchQuery = '', filterMode = '
           {allDisabled ? (
             <span className="text-[10px] text-foreground-subtle">— {t('tool.allDisabled')}</span>
           ) : allEnabled ? (
-            <span className="text-[10px] text-success">— {t('tool.allEnabled')}</span>
+            <span className="text-[10px] text-primary">— {t('tool.allEnabled')}</span>
           ) : (
             <span className="text-[10px] text-warning">— {t('tool.partial')}</span>
           )}
@@ -131,10 +133,10 @@ export function ToolCategorySection({ category, searchQuery = '', filterMode = '
           <button
             onClick={handleToggleAll}
             className={cn(
-              'flex items-center gap-1 px-2 py-1 rounded-md text-[10px] font-medium transition-colors',
+              'flex items-center gap-1 rounded-md border px-2 py-1 text-[10px] font-medium transition-colors',
               allEnabled
-                ? 'bg-error/10 text-error hover:bg-error/20'
-                : 'bg-success/10 text-success hover:bg-success/20'
+                ? 'border-error/35 text-error hover:bg-error/[0.08]'
+                : 'border-primary/35 text-primary hover:bg-primary/[0.08]'
             )}
           >
             {allEnabled ? (

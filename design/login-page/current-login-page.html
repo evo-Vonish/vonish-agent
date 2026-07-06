@@ -1,0 +1,577 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>VONISH · 账号</title>
+<style>
+  :root{
+    color-scheme: dark;
+    --void:#05070D; --deep:#0B1020; --ink:#0D1424;
+    --panel:rgba(14,20,36,.72); --panel-line:rgba(120,150,220,.14);
+    --cyan:#39D5FF; --mint:#3EF5A3; --mint-soft:#8FF6D2;
+    --blue:#246BFE; --violet:#7C3AED;
+    --ember-a:#e6a563; --ember-b:#bf7136; --ember-line:#8a4a26;
+    --txt:#dfe6f5; --txt-dim:#9aa6c4; --txt-faint:#5f6c8c;
+    --field:#0a0f1c; --field-line:rgba(120,150,220,.20);
+    --err:#ff6b7d; --ok:#4be6a0;
+    --wm-a:#b7c4ff; --wm-b:#39D5FF; --wm-c:#8ff0e0;
+    --sans: system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,"PingFang SC","Microsoft YaHei",sans-serif;
+    --mono: ui-monospace,"JetBrains Mono","SFMono-Regular",Consolas,"Liberation Mono",monospace;
+  }
+  *{box-sizing:border-box;}
+  html,body{height:100%;}
+  body{
+    margin:0; font-family:var(--sans); color:var(--txt);
+    background:
+      radial-gradient(1100px 700px at 18% -8%, rgba(36,107,254,.10), transparent 60%),
+      radial-gradient(900px 620px at 82% 108%, rgba(124,58,237,.10), transparent 62%),
+      linear-gradient(160deg,#05070D 0%,#0B1020 100%);
+    min-height:100dvh; display:flex; overflow-x:hidden;
+    -webkit-font-smoothing:antialiased; text-rendering:optimizeLegibility;
+  }
+  .stage{
+    display:grid; grid-template-columns:1.05fr .95fr;
+    width:100%; min-height:100dvh;
+  }
+
+  /* ── LEFT · code-space diorama ─────────────────────────────── */
+  .diorama{
+    position:relative; overflow:hidden;
+    border-right:1px solid var(--panel-line);
+    display:flex; flex-direction:column; justify-content:space-between;
+    padding:clamp(28px,3.4vw,54px);
+  }
+  .diorama::before{ /* fine grid */
+    content:""; position:absolute; inset:0; pointer-events:none;
+    background-image:
+      linear-gradient(rgba(120,150,220,.05) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(120,150,220,.05) 1px, transparent 1px);
+    background-size:44px 44px; mask-image:radial-gradient(120% 100% at 50% 40%, #000 55%, transparent 100%);
+  }
+  .scan{ position:absolute; border-radius:50%; filter:blur(60px); pointer-events:none; opacity:.5; }
+  .scan.a{ width:52%; aspect-ratio:1; left:-10%; top:8%; background:radial-gradient(circle,var(--blue),transparent 66%);
+    animation:drift1 13s ease-in-out infinite; }
+  .scan.b{ width:46%; aspect-ratio:1; right:-8%; bottom:2%; background:radial-gradient(circle,var(--violet),transparent 66%);
+    animation:drift2 16s ease-in-out infinite; }
+  @keyframes drift1{ 0%,100%{transform:translate(0,0)} 50%{transform:translate(30px,26px)} }
+  @keyframes drift2{ 0%,100%{transform:translate(0,0)} 50%{transform:translate(-28px,-22px)} }
+
+  .brandmark{ position:relative; z-index:3; display:flex; align-items:center; gap:12px; }
+  .brandmark .glyph{
+    width:34px; height:34px; border-radius:9px; display:grid; place-items:center;
+    background:linear-gradient(150deg,rgba(57,213,255,.16),rgba(124,58,237,.14));
+    border:1px solid rgba(120,150,220,.28); box-shadow:0 0 22px rgba(57,213,255,.14) inset;
+    font-family:var(--mono); font-weight:800; color:var(--cyan); font-size:15px; letter-spacing:-1px;
+  }
+  .brandmark .wm{ font-weight:800; letter-spacing:.34em; font-size:14px;
+    background:linear-gradient(90deg,var(--wm-a),var(--wm-b) 55%,var(--wm-c));
+    -webkit-background-clip:text; background-clip:text; color:transparent; }
+
+  /* the diorama scene */
+  .scene{ position:relative; z-index:2; flex:1; display:grid; place-items:center; }
+
+  .caption{ position:relative; z-index:3; }
+  .caption .k{ font-family:var(--mono); font-size:11px; letter-spacing:.06em; color:var(--cyan); opacity:.85; }
+  .caption .t{ margin:.5rem 0 0; font-size:clamp(19px,1.9vw,25px); font-weight:700; line-height:1.28;
+    letter-spacing:-.01em; text-wrap:balance; max-width:22ch; }
+  .caption .t b{ background:linear-gradient(90deg,var(--wm-b),var(--wm-c)); -webkit-background-clip:text;
+    background-clip:text; color:transparent; }
+  .caption .d{ margin:.55rem 0 0; color:var(--txt-dim); font-size:13.5px; line-height:1.6; max-width:40ch; }
+
+  /* ── RIGHT · form panel ────────────────────────────────────── */
+  .panelwrap{ display:grid; place-items:center; padding:clamp(24px,3vw,44px); }
+  .panel{
+    width:100%; max-width:400px; position:relative;
+    background:var(--panel); border:1px solid var(--panel-line); border-radius:20px;
+    padding:clamp(26px,2.4vw,36px); backdrop-filter:blur(18px) saturate(120%);
+    box-shadow:0 30px 80px -30px rgba(0,0,0,.7), 0 0 0 1px rgba(255,255,255,.02) inset;
+  }
+  .panel::before{ content:""; position:absolute; inset:0; border-radius:20px; pointer-events:none;
+    background:linear-gradient(150deg,rgba(57,213,255,.10),transparent 34%); mix-blend-mode:screen; }
+  .head h1{ margin:0; font-size:21px; font-weight:750; letter-spacing:-.01em; }
+  .head .sub{ margin:6px 0 0; color:var(--txt-dim); font-size:13px; }
+
+  .tabs{ position:relative; display:grid; grid-template-columns:1fr 1fr; gap:4px;
+    margin:22px 0 4px; padding:4px; border-radius:12px;
+    background:rgba(6,10,22,.7); border:1px solid var(--panel-line); }
+  .tabs .ink{ position:absolute; top:4px; left:4px; width:calc(50% - 4px); height:calc(100% - 8px);
+    border-radius:9px; background:linear-gradient(150deg,rgba(57,213,255,.20),rgba(62,245,163,.12));
+    border:1px solid rgba(57,213,255,.30); box-shadow:0 6px 18px -8px rgba(57,213,255,.5);
+    transition:transform .32s cubic-bezier(.4,.9,.3,1); }
+  .tabs[data-tab="reg"] .ink{ transform:translateX(calc(100% + 4px)); }
+  .tabs button{ position:relative; z-index:1; appearance:none; border:0; background:transparent; cursor:pointer;
+    font-family:var(--sans); font-size:13.5px; font-weight:650; letter-spacing:.02em; color:var(--txt-dim);
+    padding:9px 0; border-radius:9px; transition:color .25s; }
+  .tabs button[aria-selected="true"]{ color:#eaf6ff; }
+
+  form{ display:flex; flex-direction:column; gap:13px; margin-top:20px; }
+  .field{ display:flex; flex-direction:column; gap:6px; }
+  .field label{ font-size:11.5px; letter-spacing:.05em; text-transform:uppercase; color:var(--txt-faint);
+    font-weight:600; }
+  .field input{
+    width:100%; padding:11px 13px; font-family:var(--sans); font-size:14px; color:var(--txt);
+    background:var(--field); border:1px solid var(--field-line); border-radius:11px; outline:none;
+    transition:border-color .2s, box-shadow .2s, background .2s;
+  }
+  .field input::placeholder{ color:#48557a; }
+  .field input:focus{ border-color:rgba(57,213,255,.6); background:#0b1120;
+    box-shadow:0 0 0 3px rgba(57,213,255,.14); }
+  .field input:focus-visible{ outline:2px solid transparent; }
+  .hint{ font-size:11px; color:var(--txt-faint); }
+
+  .cta{
+    margin-top:6px; width:100%; padding:12px; border:0; border-radius:12px; cursor:pointer;
+    font-family:var(--sans); font-weight:750; font-size:14.5px; letter-spacing:.02em; color:#022018;
+    background:linear-gradient(135deg,var(--mint) 0%,var(--cyan) 100%);
+    box-shadow:0 12px 30px -12px rgba(57,213,255,.6), 0 0 0 1px rgba(255,255,255,.15) inset;
+    transition:transform .12s ease, box-shadow .2s, filter .2s;
+  }
+  .cta:hover{ filter:brightness(1.06); box-shadow:0 16px 36px -12px rgba(57,213,255,.75); }
+  .cta:active{ transform:translateY(1px); }
+  .cta:disabled{ filter:grayscale(.4) brightness(.8); cursor:progress; }
+  .cta:focus-visible{ outline:2px solid var(--cyan); outline-offset:3px; }
+
+  .msg{ min-height:18px; font-size:12.5px; margin-top:2px; line-height:1.4; }
+  .msg.err{ color:var(--err); } .msg.ok{ color:var(--ok); }
+  .foot{ margin-top:18px; padding-top:16px; border-top:1px solid var(--panel-line);
+    display:flex; align-items:center; justify-content:space-between; gap:10px; }
+  .foot .dot{ display:inline-block; width:6px; height:6px; border-radius:50%; background:var(--mint);
+    box-shadow:0 0 8px var(--mint); margin-right:7px; vertical-align:middle;
+    animation:pulse 2.6s ease-in-out infinite; }
+  .foot .status{ font-family:var(--mono); font-size:11px; color:var(--txt-faint); letter-spacing:.02em; }
+  .foot .status b{ color:var(--txt-dim); font-weight:600; }
+  @keyframes pulse{ 0%,100%{opacity:.5} 50%{opacity:1} }
+  .foot .safe{ font-size:11px; color:var(--txt-faint); display:flex; align-items:center; gap:6px; }
+  .foot .safe svg{ width:13px; height:13px; }
+
+  /* hidden-field state toggling */
+  [hidden]{ display:none !important; }
+
+  /* ── mascot / scene animation — vonish agent replay (single 15s seamless loop) ── */
+  .replay{ width:min(540px,100%); font-family:var(--mono); }
+  .replay .console{
+    background:linear-gradient(180deg, rgba(13,20,36,.94), rgba(8,13,25,.97));
+    border:1px solid var(--panel-line);
+    border-radius:14px;
+    box-shadow:0 20px 50px rgba(3,6,14,.55), inset 0 1px 0 rgba(183,196,255,.05);
+    overflow:hidden;
+  }
+  .replay .cbar{
+    display:flex; align-items:center; gap:7px;
+    padding:10px 14px;
+    border-bottom:1px solid var(--panel-line);
+  }
+  .replay .cdot{ width:8px; height:8px; border-radius:50%; background:rgba(154,166,196,.2); flex:none; }
+  .replay .ctitle{ margin-left:6px; font-size:11px; letter-spacing:.08em; color:var(--txt-faint); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .replay .clive{ margin-left:auto; display:flex; align-items:center; gap:5px; font-size:9.5px; letter-spacing:.16em; text-transform:uppercase; color:var(--txt-faint); flex:none; }
+  .replay .clive i{ width:6px; height:6px; border-radius:50%; background:var(--ok); box-shadow:0 0 8px rgba(75,230,160,.65); animation:rp-live 3s ease-in-out infinite; }
+
+  .replay .cstream{
+    padding:14px 16px 12px; display:flex; flex-direction:column; gap:7px;
+    animation:rp-stream 15s ease-in-out infinite;
+  }
+  .replay .ln{ display:flex; align-items:baseline; gap:8px; min-width:0; font-size:12.5px; line-height:1.6; color:var(--txt-dim); }
+  .replay .gly{ flex:none; width:14px; text-align:center; color:var(--txt-faint); }
+  .replay .gly.u{ color:var(--cyan); }
+  .replay .gly.v2{ color:var(--mint); }
+  .replay .gly.d{ color:var(--ember-a); text-shadow:0 0 10px rgba(230,165,99,.35); }
+  .replay .who{ flex:none; font-weight:600; }
+  .replay .who.u{ color:var(--cyan); }
+  .replay .who.v{ color:var(--mint-soft); }
+  .replay .msg{ min-width:0; color:var(--txt); }
+  .replay .dm{ color:var(--ember-a); letter-spacing:.03em; }
+
+  .replay .tname{ flex:none; color:var(--wm-a); }
+  .replay .t5 .tname{ color:var(--mint); }
+  .replay .targ{ flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--txt-faint); }
+  .replay .st{ margin-left:auto; align-self:center; flex:none; display:inline-grid; place-items:center; width:14px; height:14px; }
+  .replay .st.lead{ margin-left:0; }
+  .replay .st > i{ grid-area:1/1; font-style:normal; }
+  .replay .sp{
+    width:11px; height:11px; border-radius:50%;
+    border:1.5px solid rgba(57,213,255,.16); border-top-color:var(--cyan);
+    opacity:0;
+  }
+  .replay .ok{ font-size:11px; font-weight:700; line-height:1; color:var(--ok); }
+  .replay .done{ font-size:11px; line-height:1; color:var(--mint-soft); }
+  .replay .swap{ display:inline-grid; min-width:0; }
+  .replay .swap > span{ grid-area:1/1; white-space:nowrap; }
+  .replay .sa{ opacity:0; color:var(--txt-dim); }
+  .replay .sb{ color:var(--txt-dim); }
+
+  .replay .ship{
+    margin-top:4px; display:flex; align-items:center; gap:12px;
+    padding:11px 12px;
+    border:1px solid rgba(120,150,220,.2); border-radius:11px;
+    background:linear-gradient(135deg, rgba(36,107,254,.10), rgba(124,58,237,.08) 55%, rgba(230,165,99,.07));
+    box-shadow:0 10px 28px rgba(5,7,13,.38), 0 0 0 1px rgba(75,230,160,.05);
+  }
+  .replay .thumb{
+    flex:none; width:86px; aspect-ratio:16/10; position:relative;
+    padding:9px 9px 7px; display:flex; align-items:flex-end; gap:5px;
+    border:1px solid rgba(183,196,255,.16); border-radius:6px;
+    background:linear-gradient(160deg, #111b32, #0a1120);
+  }
+  .replay .tt{ position:absolute; top:8px; left:9px; width:58%; height:4px; border-radius:2px; transform-origin:left center; background:linear-gradient(90deg, var(--ember-a), var(--ember-b)); }
+  .replay .bar{ flex:1; border-radius:2px 2px 1px 1px; transform-origin:bottom; }
+  .replay .b1{ height:34%; background:rgba(57,213,255,.75); }
+  .replay .b2{ height:52%; background:rgba(62,245,163,.68); }
+  .replay .b3{ height:72%; background:rgba(183,196,255,.6); }
+  .replay .meta{ flex:1; min-width:0; display:flex; flex-direction:column; gap:4px; }
+  .replay .mt{ font-size:12.5px; font-weight:600; letter-spacing:.02em; color:var(--txt); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .replay .ms{ font-size:10.5px; color:var(--txt-faint); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .replay .mrow{ display:flex; align-items:center; gap:10px; margin-top:2px; min-width:0; }
+  .replay .badge{ flex:none; font-size:10px; letter-spacing:.04em; padding:3px 8px; border-radius:999px; color:var(--ok); background:rgba(75,230,160,.1); border:1px solid rgba(75,230,160,.28); }
+  .replay .open{ flex:none; font-size:10.5px; letter-spacing:.06em; color:var(--cyan); opacity:.85; }
+
+  .replay .caret{ align-self:center; width:7px; height:13px; border-radius:1px; background:var(--cyan); box-shadow:0 0 8px rgba(57,213,255,.4); animation:rp-blink 1s linear infinite; }
+
+  /* per-element gates — every element's 100% state == its 0% state */
+  .replay .u-line{ animation:rp-user 15s cubic-bezier(.33,.72,.3,1) infinite; }
+  .replay .k-line{ animation:rp-think 15s cubic-bezier(.33,.72,.3,1) infinite; }
+  .replay .k-line .sp{ animation:rp-ksp 15s linear infinite, rp-spin .75s linear infinite; }
+  .replay .k-line .done{ animation:rp-kdone 15s cubic-bezier(.34,1.45,.55,1) infinite; }
+  .replay .sa{ animation:rp-sa 15s linear infinite; }
+  .replay .sb{ animation:rp-sb 15s linear infinite; }
+  .replay .t1{ animation:rp-t1 15s cubic-bezier(.33,.72,.3,1) infinite; }
+  .replay .t2{ animation:rp-t2 15s cubic-bezier(.33,.72,.3,1) infinite; }
+  .replay .t3{ animation:rp-t3 15s cubic-bezier(.33,.72,.3,1) infinite; }
+  .replay .t4{ animation:rp-t4 15s cubic-bezier(.33,.72,.3,1) infinite; }
+  .replay .t5{ animation:rp-t5 15s cubic-bezier(.33,.72,.3,1) infinite; }
+  .replay .t1 .sp{ animation:rp-s1 15s linear infinite, rp-spin .75s linear infinite; }
+  .replay .t2 .sp{ animation:rp-s2 15s linear infinite, rp-spin .75s linear infinite; }
+  .replay .t3 .sp{ animation:rp-s3 15s linear infinite, rp-spin .75s linear infinite; }
+  .replay .t4 .sp{ animation:rp-s4 15s linear infinite, rp-spin .75s linear infinite; }
+  .replay .t5 .sp{ animation:rp-s5 15s linear infinite, rp-spin .75s linear infinite; }
+  .replay .t1 .ok{ animation:rp-k1 15s cubic-bezier(.34,1.45,.55,1) infinite; }
+  .replay .t2 .ok{ animation:rp-k2 15s cubic-bezier(.34,1.45,.55,1) infinite; }
+  .replay .t3 .ok{ animation:rp-k3 15s cubic-bezier(.34,1.45,.55,1) infinite; }
+  .replay .t4 .ok{ animation:rp-k4 15s cubic-bezier(.34,1.45,.55,1) infinite; }
+  .replay .t5 .ok{ animation:rp-k5 15s cubic-bezier(.34,1.45,.55,1) infinite; }
+  .replay .r-line{ animation:rp-reply 15s cubic-bezier(.33,.72,.3,1) infinite; }
+  .replay .d-line{ animation:rp-dline 15s cubic-bezier(.33,.72,.3,1) infinite; }
+  .replay .ship{ animation:rp-ship 15s cubic-bezier(.3,.75,.25,1) infinite, rp-breath 7.5s ease-in-out infinite; }
+  .replay .tt{ animation:rp-tt 15s cubic-bezier(.3,.8,.3,1) infinite; }
+  .replay .b1{ animation:rp-b1 15s cubic-bezier(.3,.8,.3,1) infinite; }
+  .replay .b2{ animation:rp-b2 15s cubic-bezier(.3,.8,.3,1) infinite; }
+  .replay .b3{ animation:rp-b3 15s cubic-bezier(.3,.8,.3,1) infinite; }
+  .replay .badge{ animation:rp-badge 15s cubic-bezier(.3,.8,.3,1) infinite; }
+  .replay .open{ animation:rp-open 15s ease infinite; }
+
+  @keyframes rp-stream{ 0%{opacity:1} 90%{opacity:1} 93.5%{opacity:0} 96.5%{opacity:0} 99%{opacity:1} 100%{opacity:1} }
+  @keyframes rp-user{ 0%,2%{opacity:0;transform:translateY(7px)} 4.2%,94%{opacity:1;transform:translateY(0)} 95.5%,100%{opacity:0;transform:translateY(7px)} }
+  @keyframes rp-think{ 0%,6.5%{opacity:0;transform:translateY(7px)} 8.3%,94%{opacity:1;transform:translateY(0)} 95.5%,100%{opacity:0;transform:translateY(7px)} }
+  @keyframes rp-ksp{ 0%,6.5%{opacity:0} 7.5%,11.5%{opacity:1} 12.8%,100%{opacity:0} }
+  @keyframes rp-kdone{ 0%,11.8%{opacity:0;transform:scale(.5)} 13%,94%{opacity:1;transform:scale(1)} 95.5%,100%{opacity:0;transform:scale(.5)} }
+  @keyframes rp-sa{ 0%,11.6%{opacity:1} 12.8%,99%{opacity:0} 100%{opacity:1} }
+  @keyframes rp-sb{ 0%,11.8%{opacity:0} 13%,94%{opacity:1} 95.5%,100%{opacity:0} }
+  @keyframes rp-t1{ 0%,14%{opacity:0;transform:translateY(6px)} 15.6%,94%{opacity:1;transform:translateY(0)} 95.5%,100%{opacity:0;transform:translateY(6px)} }
+  @keyframes rp-t2{ 0%,17.5%{opacity:0;transform:translateY(6px)} 19.1%,94%{opacity:1;transform:translateY(0)} 95.5%,100%{opacity:0;transform:translateY(6px)} }
+  @keyframes rp-t3{ 0%,21%{opacity:0;transform:translateY(6px)} 22.6%,94%{opacity:1;transform:translateY(0)} 95.5%,100%{opacity:0;transform:translateY(6px)} }
+  @keyframes rp-t4{ 0%,25.5%{opacity:0;transform:translateY(6px)} 27.1%,94%{opacity:1;transform:translateY(0)} 95.5%,100%{opacity:0;transform:translateY(6px)} }
+  @keyframes rp-t5{ 0%,30%{opacity:0;transform:translateY(6px)} 31.6%,94%{opacity:1;transform:translateY(0)} 95.5%,100%{opacity:0;transform:translateY(6px)} }
+  @keyframes rp-s1{ 0%,14%{opacity:0} 15%,18.5%{opacity:1} 19.5%,100%{opacity:0} }
+  @keyframes rp-s2{ 0%,17.5%{opacity:0} 18.5%,22.5%{opacity:1} 23.5%,100%{opacity:0} }
+  @keyframes rp-s3{ 0%,21%{opacity:0} 22%,27%{opacity:1} 28%,100%{opacity:0} }
+  @keyframes rp-s4{ 0%,25.5%{opacity:0} 26.5%,31.5%{opacity:1} 32.5%,100%{opacity:0} }
+  @keyframes rp-s5{ 0%,30%{opacity:0} 31%,56.5%{opacity:1} 57.5%,100%{opacity:0} }
+  @keyframes rp-k1{ 0%,18.7%{opacity:0;transform:scale(.4)} 19.8%,94%{opacity:1;transform:scale(1)} 95.5%,100%{opacity:0;transform:scale(.4)} }
+  @keyframes rp-k2{ 0%,22.7%{opacity:0;transform:scale(.4)} 23.8%,94%{opacity:1;transform:scale(1)} 95.5%,100%{opacity:0;transform:scale(.4)} }
+  @keyframes rp-k3{ 0%,27.2%{opacity:0;transform:scale(.4)} 28.3%,94%{opacity:1;transform:scale(1)} 95.5%,100%{opacity:0;transform:scale(.4)} }
+  @keyframes rp-k4{ 0%,31.7%{opacity:0;transform:scale(.4)} 32.8%,94%{opacity:1;transform:scale(1)} 95.5%,100%{opacity:0;transform:scale(.4)} }
+  @keyframes rp-k5{ 0%,57.3%{opacity:0;transform:scale(.4)} 58.4%,94%{opacity:1;transform:scale(1)} 95.5%,100%{opacity:0;transform:scale(.4)} }
+  @keyframes rp-reply{ 0%,44%{opacity:0;transform:translateY(7px)} 46.2%,94%{opacity:1;transform:translateY(0)} 95.5%,100%{opacity:0;transform:translateY(7px)} }
+  @keyframes rp-dline{ 0%,58.2%{opacity:0;transform:translateY(6px)} 59.8%,94%{opacity:1;transform:translateY(0)} 95.5%,100%{opacity:0;transform:translateY(6px)} }
+  @keyframes rp-ship{ 0%,47.5%{opacity:0;transform:translateY(14px) scale(.985)} 50.5%,94%{opacity:1;transform:translateY(0) scale(1)} 95.5%,100%{opacity:0;transform:translateY(14px) scale(.985)} }
+  @keyframes rp-tt{ 0%,50.5%{transform:scaleX(0)} 53%,94%{transform:scaleX(1)} 95.5%,100%{transform:scaleX(0)} }
+  @keyframes rp-b1{ 0%,51%{transform:scaleY(.08)} 54%,94%{transform:scaleY(1)} 95.5%,100%{transform:scaleY(.08)} }
+  @keyframes rp-b2{ 0%,52.5%{transform:scaleY(.08)} 55.8%,94%{transform:scaleY(1)} 95.5%,100%{transform:scaleY(.08)} }
+  @keyframes rp-b3{ 0%,54%{transform:scaleY(.08)} 57.5%,94%{transform:scaleY(1)} 95.5%,100%{transform:scaleY(.08)} }
+  @keyframes rp-badge{ 0%,60%{opacity:0;transform:scale(.6)} 61.2%{opacity:1;transform:scale(1.05)} 62.2%,94%{opacity:1;transform:scale(1)} 95.5%,100%{opacity:0;transform:scale(.6)} }
+  @keyframes rp-open{ 0%,62.8%{opacity:0} 64.8%,94%{opacity:.85} 95.5%,100%{opacity:0} }
+  @keyframes rp-breath{
+    0%,100%{ box-shadow:0 10px 28px rgba(5,7,13,.38), 0 0 0 1px rgba(75,230,160,.05); }
+    50%{ box-shadow:0 10px 28px rgba(5,7,13,.38), 0 0 0 1px rgba(75,230,160,.13), 0 0 16px rgba(75,230,160,.05); }
+  }
+  @keyframes rp-spin{ from{transform:rotate(0deg)} to{transform:rotate(360deg)} }
+  @keyframes rp-blink{ 0%,45%{opacity:1} 55%,90%{opacity:.07} 100%{opacity:1} }
+  @keyframes rp-live{ 0%{opacity:1} 50%{opacity:.35} 100%{opacity:1} }
+
+  @media (max-width:640px){
+    .replay{ width:100%; }
+    .replay .cbar{ padding:8px 11px; }
+    .replay .ctitle{ font-size:10px; }
+    .replay .cstream{ padding:11px 12px 9px; gap:5px; }
+    .replay .ln{ font-size:11px; gap:6px; }
+    .replay .ship{ gap:9px; padding:9px 10px; }
+    .replay .thumb{ width:64px; padding:7px 7px 6px; }
+    .replay .tt{ top:6px; left:7px; height:3px; }
+    .replay .mt{ font-size:11.5px; }
+    .replay .ms{ font-size:9.5px; }
+    .replay .badge{ font-size:9px; padding:2px 7px; }
+    .replay .open{ font-size:9.5px; }
+    .replay .caret{ width:6px; height:11px; }
+  }
+
+  /* ── responsive: stack to top-animation + form ─────────────── */
+  @media (max-width:860px){
+    /* stacked: leave grid so the band's height tracks its wrapped content
+       (grid auto-rows measure intrinsic height pre-wrap and clip the console) */
+    .stage{ display:block; min-height:auto; }
+    .diorama{ border-right:0; border-bottom:1px solid var(--panel-line);
+      min-height:38vh; padding:20px 22px 16px; gap:10px; justify-content:flex-start; }
+    /* stacked band: size the scene by its content so the console never clips */
+    .diorama .scene{ margin-top:4px; flex:0 0 auto; }
+    .diorama .caption{ display:none; }
+    .panelwrap{ padding:20px 18px 40px; align-items:start; }
+    .panel{ max-width:440px; }
+  }
+  @media (max-width:520px){
+    .diorama{ min-height:38vh; }
+    .caption .t{ font-size:18px; }
+  }
+  @media (prefers-reduced-motion:reduce){
+    .scan,.foot .dot{ animation:none !important; }
+  }
+  @media (prefers-reduced-motion:reduce){
+    .replay, .replay *, .replay *::before, .replay *::after{
+      animation:none !important;
+      transition:none !important;
+    }
+    /* pin the finished delivered frame explicitly (defensive against future base-CSS edits) */
+    .replay .sp{ display:none !important; }
+    .replay .sa{ display:none !important; }
+    .replay .sb{ opacity:1 !important; }
+    .replay .ok, .replay .done{ opacity:1 !important; transform:none !important; }
+    .replay .u-line, .replay .k-line, .replay .t-line,
+    .replay .r-line, .replay .d-line{ opacity:1 !important; transform:none !important; }
+    .replay .ship{ opacity:1 !important; transform:none !important; }
+    .replay .tt, .replay .bar{ transform:none !important; }
+    .replay .badge{ opacity:1 !important; transform:none !important; }
+    .replay .open{ opacity:.85 !important; }
+    .replay .caret{ opacity:1 !important; }
+  }
+</style>
+</head>
+<body>
+  <main class="stage">
+    <!-- ══ LEFT · code-space diorama ══ -->
+    <section class="diorama" aria-hidden="true">
+      <span class="scan a"></span><span class="scan b"></span>
+
+      <div class="brandmark">
+        <span class="glyph">&lt;V&gt;</span>
+        <span class="wm">VONISH</span>
+      </div>
+
+      <div class="scene">
+        <!-- vonish agent run · looping replay (decorative) -->
+      <div class="replay">
+        <div class="console">
+          <div class="cbar">
+            <i class="cdot"></i><i class="cdot"></i><i class="cdot"></i>
+            <span class="ctitle">vonish · agent session</span>
+            <span class="clive"><i></i>live</span>
+          </div>
+          <div class="cstream">
+            <div class="ln u-line">
+              <span class="gly u">❯</span>
+              <span class="who u">你</span>
+              <span class="msg">帮我研究 2026 AI Agent 的趋势，做一份 PPT。</span>
+            </div>
+            <div class="ln k-line">
+              <span class="st lead"><i class="sp"></i><i class="done">✦</i></span>
+              <span class="who v">vonish</span>
+              <span class="swap"><span class="sa">正在规划…</span><span class="sb">已拆解任务 · 5 步</span></span>
+            </div>
+            <div class="ln t-line t1">
+              <span class="gly">▸</span>
+              <span class="tname">web_search</span>
+              <span class="targ">“2026 AI agent 趋势”</span>
+              <span class="st"><i class="sp"></i><i class="ok">✓</i></span>
+            </div>
+            <div class="ln t-line t2">
+              <span class="gly">▸</span>
+              <span class="tname">read_file</span>
+              <span class="targ">sources/research.md</span>
+              <span class="st"><i class="sp"></i><i class="ok">✓</i></span>
+            </div>
+            <div class="ln t-line t3">
+              <span class="gly">▸</span>
+              <span class="tname">browse</span>
+              <span class="targ">抓取 12 篇资料</span>
+              <span class="st"><i class="sp"></i><i class="ok">✓</i></span>
+            </div>
+            <div class="ln t-line t4">
+              <span class="gly">▸</span>
+              <span class="tname">summarize</span>
+              <span class="targ">提炼 5 个要点</span>
+              <span class="st"><i class="sp"></i><i class="ok">✓</i></span>
+            </div>
+            <div class="ln t-line t5">
+              <span class="gly">▸</span>
+              <span class="tname">ppt.create</span>
+              <span class="targ">生成 12 页幻灯片</span>
+              <span class="st"><i class="sp"></i><i class="ok">✓</i></span>
+            </div>
+            <div class="ln r-line">
+              <span class="gly v2">✦</span>
+              <span class="who v">vonish</span>
+              <span class="msg">已整理好 5 个核心要点，正在为你排出 12 页幻灯片…</span>
+            </div>
+            <div class="ln d-line">
+              <span class="gly d">◆</span>
+              <span class="dm">PPT 已就绪</span>
+            </div>
+            <div class="ship">
+              <div class="thumb">
+                <i class="tt"></i>
+                <i class="bar b1"></i><i class="bar b2"></i><i class="bar b3"></i>
+              </div>
+              <div class="meta">
+                <div class="mt">2026 AI Agent 趋势.pptx</div>
+                <div class="ms">12 页 · 5 个核心要点 · 深色主题</div>
+                <div class="mrow">
+                  <span class="badge">✓ 已交付 · 12 页</span>
+                  <span class="open">▷ 打开</span>
+                </div>
+              </div>
+            </div>
+            <div class="ln c-line">
+              <span class="gly u">❯</span><i class="caret"></i>
+            </div>
+          </div>
+        </div>
+      </div>
+      </div>
+
+      <div class="caption">
+        <div class="k">// autonomous agent · account</div>
+        <p class="t">从一句话，<br>到一份<b>成品 PPT</b></p>
+        <p class="d">登录进入你的 Vonish 工作空间，或使用邀请码创建账号。</p>
+      </div>
+    </section>
+
+    <!-- ══ RIGHT · form panel ══ -->
+    <section class="panelwrap">
+      <div class="panel">
+        <div class="head">
+          <h1 id="title">欢迎回来</h1>
+          <p class="sub" id="sub">登录以继续，或用邀请码注册新账号</p>
+        </div>
+
+        <div class="tabs" id="tabs" data-tab="login" role="tablist" aria-label="登录或注册">
+          <span class="ink" aria-hidden="true"></span>
+          <button type="button" role="tab" id="tab-login" aria-selected="true"
+                  aria-controls="loginForm" onclick="toggle('login')">登录</button>
+          <button type="button" role="tab" id="tab-reg" aria-selected="false"
+                  aria-controls="regForm" onclick="toggle('reg')">注册</button>
+        </div>
+
+        <!-- LOGIN -->
+        <form id="loginForm" role="tabpanel" aria-labelledby="tab-login"
+              onsubmit="event.preventDefault(); doLogin();">
+          <div class="field">
+            <label for="li_id">用户名 / 邮箱</label>
+            <input id="li_id" autocomplete="username" placeholder="你的用户名或邮箱">
+          </div>
+          <div class="field">
+            <label for="li_pw">密码</label>
+            <input id="li_pw" type="password" autocomplete="current-password" placeholder="••••••••">
+          </div>
+          <button class="cta" type="submit" id="loginBtn">登录</button>
+        </form>
+
+        <!-- REGISTER -->
+        <form id="regForm" role="tabpanel" aria-labelledby="tab-reg"
+              onsubmit="event.preventDefault(); doRegister();" hidden>
+          <div class="field">
+            <label for="rg_inv">邀请码</label>
+            <input id="rg_inv" autocomplete="off" placeholder="输入你的邀请码">
+          </div>
+          <div class="field">
+            <label for="rg_user">用户名</label>
+            <input id="rg_user" autocomplete="username" placeholder="至少 3 位">
+          </div>
+          <div class="field">
+            <label for="rg_email">邮箱 <span class="hint">（可选）</span></label>
+            <input id="rg_email" type="email" autocomplete="email" placeholder="you@example.com">
+          </div>
+          <div class="field">
+            <label for="rg_pw">密码</label>
+            <input id="rg_pw" type="password" autocomplete="new-password" placeholder="至少 8 位">
+          </div>
+          <button class="cta" type="submit" id="regBtn">创建账号</button>
+        </form>
+
+        <div class="msg" id="msg" role="status" aria-live="polite"></div>
+
+        <div class="foot">
+          <span class="status"><span class="dot"></span><b>account.vonish.dev</b> · 已加密</span>
+          <span class="safe">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                 stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v6c0 4-3 7-7 9-4-2-7-5-7-9V6z"/></svg>
+            会话受保护
+          </span>
+        </div>
+      </div>
+    </section>
+  </main>
+
+<script>
+  // ── endpoint contract preserved verbatim from the current login page ──
+  const qs = new URLSearchParams(location.search);
+  const next = qs.get('next');
+  const el = (id) => document.getElementById(id);
+
+  function toggle(w){
+    const isReg = (w === 'reg');
+    el('tabs').setAttribute('data-tab', w);
+    el('tab-login').setAttribute('aria-selected', String(!isReg));
+    el('tab-reg').setAttribute('aria-selected', String(isReg));
+    el('loginForm').hidden = isReg;
+    el('regForm').hidden = !isReg;
+    el('title').textContent = isReg ? '创建你的账号' : '欢迎回来';
+    el('sub').textContent = isReg ? '使用邀请码开通 Vonish 工作空间'
+                                  : '登录以继续，或用邀请码注册新账号';
+    const m = el('msg'); m.textContent = ''; m.className = 'msg';
+    (isReg ? el('rg_inv') : el('li_id')).focus();
+  }
+
+  function fail(t){ const m = el('msg'); m.className = 'msg err'; m.textContent = t; }
+  function done(){ location.href = next || '/account'; }
+
+  async function post(url, body){
+    const r = await fetch(url, {
+      method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)
+    });
+    if(!r.ok){ let d; try{ d = await r.json(); }catch(e){}
+      throw (d && d.detail && d.detail.message) || ('HTTP ' + r.status); }
+    return r.json();
+  }
+
+  async function doLogin(){
+    const btn = el('loginBtn'); btn.disabled = true;
+    try{
+      await post('/web/login', { identifier: el('li_id').value, password: el('li_pw').value });
+      done();
+    }catch(e){ fail(String(e)); btn.disabled = false; }
+  }
+
+  async function doRegister(){
+    const btn = el('regBtn'); btn.disabled = true;
+    try{
+      const d = await post('/web/register', {
+        invite_code: el('rg_inv').value,
+        username: el('rg_user').value || null,
+        email: el('rg_email').value || null,
+        password: el('rg_pw').value
+      });
+      if(d && d.redirect){ location.href = d.redirect; }
+      else { done(); }
+    }catch(e){ fail(String(e)); btn.disabled = false; }
+  }
+</script>
+</body>
+</html>

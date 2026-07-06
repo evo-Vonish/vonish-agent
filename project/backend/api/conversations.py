@@ -14,12 +14,13 @@ from uuid import UUID
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
-from sqlalchemy import delete, func, select
+from sqlalchemy import Text, cast, delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from core.auth import User, get_current_user
 from core.authz import get_owned_conversation, user_uuid
+from core.config import DEFAULT_HELPER_MODEL_ID
 from core.logging import get_logger
 from db.models import Conversation, Message
 from db.session import get_db
@@ -52,6 +53,14 @@ class CreateConversationRequest(BaseModel):
 
 class UpdateConversationModeRequest(BaseModel):
     mode: str = Field(..., description="Move the conversation to this mode: chat | work | code")
+
+
+class RenameConversationRequest(BaseModel):
+    title: str = Field(..., min_length=1, max_length=255)
+
+
+class BulkConversationRequest(BaseModel):
+    ids: list[str] = Field(default_factory=list)
 
 
 class ConversationResponse(BaseModel):
@@ -88,6 +97,7 @@ class CreateProjectRequest(BaseModel):
     directory_path: str | None = Field(default=None)
     model: str = Field(default="deepseek-v4-pro")
     first_conversation_title: str = Field(default="新对话")
+    mode: str = Field(default="work", description="UI surface for the first project conversation")
 
 
 class DeleteAllConversationsRequest(BaseModel):
@@ -103,6 +113,27 @@ class ProjectResponse(BaseModel):
     workspace_path: str | None = None
     directory_path: str | None = None
     first_conversation: ConversationResponse | None = None
+
+
+class SearchMatch(BaseModel):
+    message_id: str
+    role: str
+    snippet: str
+    highlight_ranges: list[list[int]] = Field(default_factory=list)
+
+
+class ConversationSearchResult(BaseModel):
+    conversation_id: str
+    title: str
+    mode: str = "chat"
+    updated_at: str
+    message_count: int = 0
+    matches: list[SearchMatch]
+
+
+class ConversationSearchResponse(BaseModel):
+    results: list[ConversationSearchResult]
+    total: int
 
 
 _VALID_MODES = {"chat", "work", "code"}
@@ -133,6 +164,15 @@ async def _delete_conversation_workspace(conversation_id: str) -> None:
     import shutil
     from pathlib import Path
     from core.config import settings
+
+    # Drop loaded-mode state (in-memory caches + sidecar) so it never outlives
+    # the conversation; failures degrade to a warning inside clear_modes.
+    try:
+        from agent.mode_registry import clear_modes
+
+        clear_modes(conversation_id)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning(f"Loaded-mode cleanup failed for {conversation_id}: {exc}")
 
     ws_path = Path(settings.workspace_root) / conversation_id
     if ws_path.exists():
@@ -342,6 +382,7 @@ async def create_project(
         title=request.first_conversation_title.strip() or "新对话",
         model=request.model,
         context_profile="balanced",
+        mode=_normalize_mode(request.mode),
         workspace_path=str(workspace),
         metadata_={
             "project_id": project_id,
@@ -463,6 +504,25 @@ async def delete_all_conversations(
     return {"status": "deleted", "conversation_count": len(rows), "backup_path": backup_path}
 
 
+@router.get("/conversations/search", response_model=ConversationSearchResponse)
+async def search_conversations_legacy(
+    q: str = Query(default="", description="Search query across conversation titles and messages"),
+    mode: str | None = Query(default=None, description="Optional mode filter: chat | work | code"),
+    glob: bool = Query(default=False, description="Treat * and ? as SQL LIKE wildcards"),
+    limit: int = Query(default=80, ge=1, le=200),
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    return await search_conversations(
+        q=q,
+        mode=mode,
+        glob=glob,
+        limit=limit,
+        db=db,
+        user=user,
+    )
+
+
 @router.get("/conversations/{conversation_id}", response_model=ConversationResponse)
 async def get_conversation(
     conversation_id: str,
@@ -501,7 +561,7 @@ async def summarize_title(
     ]
 
     title = await summarize_conversation_title(
-        db=db, user_id=user.id, model=request.model, messages=msg_data
+        db=db, user_id=user.id, model=DEFAULT_HELPER_MODEL_ID, messages=msg_data
     )
     conv.title = title
     await db.commit()
@@ -524,6 +584,68 @@ async def update_conversation_mode(
     msg_count = (await db.execute(cnt_q)).scalar() or 0
     logger.info(f"Moved conversation {conversation_id} to mode={conv.mode}")
     return _conv_to_response(conv, msg_count)
+
+
+@router.patch("/conversations/{conversation_id}/title", response_model=ConversationResponse)
+async def rename_conversation(
+    conversation_id: str,
+    request: RenameConversationRequest,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    conv = await get_owned_conversation(db, user, conversation_id)
+    conv.title = request.title.strip()
+    conv.updated_at = datetime.now(timezone.utc)
+    await db.commit()
+    await db.refresh(conv)
+    cnt_q = select(func.count(Message.id)).where(Message.conversation_id == conv.id)
+    msg_count = (await db.execute(cnt_q)).scalar() or 0
+    logger.info(f"Renamed conversation {conversation_id}")
+    return _conv_to_response(conv, msg_count)
+
+
+@router.delete("/conversations/bulk")
+async def delete_conversations_bulk(
+    request: BulkConversationRequest,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    ids: list[UUID] = []
+    for raw_id in request.ids:
+        try:
+            ids.append(UUID(str(raw_id)))
+        except ValueError:
+            continue
+    if not ids:
+        return {"status": "deleted", "conversation_count": 0, "ids": []}
+
+    uid = _user_uuid(user)
+    rows = (
+        await db.execute(
+            select(Conversation.id).where(
+                Conversation.user_id == uid,
+                Conversation.id.in_(ids),
+            )
+        )
+    ).scalars().all()
+    if not rows:
+        return {"status": "deleted", "conversation_count": 0, "ids": []}
+
+    await db.execute(
+        delete(Conversation).where(
+            Conversation.user_id == uid,
+            Conversation.id.in_(rows),
+        )
+    )
+    await db.commit()
+    for conv_id in rows:
+        await _delete_conversation_workspace(str(conv_id))
+    logger.info(f"Bulk deleted {len(rows)} conversation(s)")
+    return {
+        "status": "deleted",
+        "conversation_count": len(rows),
+        "ids": [str(item) for item in rows],
+    }
 
 
 @router.delete("/conversations/{conversation_id}")
@@ -582,25 +704,6 @@ class MessageItem(BaseModel):
 class MessagesResponse(BaseModel):
     messages: list[MessageItem]
     conversation_id: str
-
-
-class SearchMatch(BaseModel):
-    message_id: str
-    role: str
-    snippet: str
-    highlight_ranges: list[list[int]] = Field(default_factory=list)
-
-
-class ConversationSearchResult(BaseModel):
-    conversation_id: str
-    title: str
-    updated_at: str
-    matches: list[SearchMatch]
-
-
-class ConversationSearchResponse(BaseModel):
-    results: list[ConversationSearchResult]
-    total: int
 
 
 def _extract_text(content: Any) -> str:
@@ -800,6 +903,31 @@ def _make_snippet(text: str, query_lower: str, snippet_len: int = 60) -> tuple[s
     return snippet, ranges
 
 
+def _escape_like(value: str) -> str:
+    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def _glob_to_like(value: str) -> str:
+    parts: list[str] = []
+    for char in value:
+        if char == "*":
+            parts.append("%")
+        elif char == "?":
+            parts.append("_")
+        elif char in ("\\", "%", "_"):
+            parts.append(f"\\{char}")
+        else:
+            parts.append(char)
+    return "".join(parts)
+
+
+def _highlight_needle(query: str, use_glob: bool) -> str:
+    if not use_glob:
+        return query.lower().strip()
+    parts = [part.strip().lower() for part in re.split(r"[*?]+", query) if part.strip()]
+    return max(parts, key=len) if parts else ""
+
+
 @router.get("/conversations/{conversation_id}/messages", response_model=MessagesResponse)
 async def get_conversation_messages(
     conversation_id: str,
@@ -820,6 +948,9 @@ async def get_conversation_messages(
         for item in ((conv.metadata_ or {}).get("archived_message_ids") or [])
     }
     msgs = [m for m in msgs if str(m.id) not in archived_ids]
+    # system_event 标记行（如自动恢复）只面向导出/审计；前端消息流只认 user/assistant，
+    # 其他角色会被渲染成异常气泡，这里在读取侧过滤掉。
+    msgs = [m for m in msgs if m.role in {"user", "assistant"}]
 
     items = [
         MessageItem(
@@ -837,10 +968,12 @@ async def get_conversation_messages(
     ]
     return MessagesResponse(messages=items, conversation_id=conversation_id)
 
-@router.get("/conversations/search", response_model=ConversationSearchResponse)
+@router.get("/conversation-search", response_model=ConversationSearchResponse)
 async def search_conversations(
     q: str = Query(..., min_length=1, description="Search query"),
     mode: str | None = Query(default=None, description="Filter by UI surface: chat | work | code"),
+    glob: bool = Query(default=False, description="Treat * and ? as glob wildcards"),
+    limit: int = Query(default=80, ge=1, le=200),
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -850,66 +983,103 @@ async def search_conversations(
     along with matching message snippets and highlight ranges.
     """
     uid = _user_uuid(user)
-    query_lower = q.lower().strip()
+    raw_query = q.strip()
+    query_lower = raw_query.lower()
     if not query_lower:
         return ConversationSearchResponse(results=[], total=0)
 
     mode_filter = _normalize_mode(mode) if mode else None
-    # Fetch all conversations for this user
-    conv_q = select(Conversation).where(Conversation.user_id == uid)
+    use_glob = glob or any(ch in raw_query for ch in "*?")
+    show_all = raw_query in {"*", "**"}
+    like_pattern = "%" if show_all else (_glob_to_like(raw_query) if use_glob else f"%{_escape_like(raw_query)}%")
+    highlight_needle = _highlight_needle(raw_query, use_glob)
+
+    base_filters = [Conversation.user_id == uid]
     if mode_filter:
-        conv_q = conv_q.where(Conversation.mode == mode_filter)
-    conv_rows = (await db.execute(conv_q)).scalars().all()
-    conv_map: dict[UUID, Conversation] = {c.id: c for c in conv_rows}
+        base_filters.append(Conversation.mode == mode_filter)
+
+    conv_map: dict[UUID, Conversation] = {}
+    conv_matches: dict[UUID, list[SearchMatch]] = {}
+
+    if show_all:
+        conv_rows = (
+            await db.execute(
+                select(Conversation)
+                .where(*base_filters)
+                .order_by(Conversation.updated_at.desc())
+                .limit(limit)
+            )
+        ).scalars().all()
+        conv_map.update({conv.id: conv for conv in conv_rows})
+    else:
+        title_rows = (
+            await db.execute(
+                select(Conversation)
+                .where(*base_filters, Conversation.title.ilike(like_pattern, escape="\\"))
+                .order_by(Conversation.updated_at.desc())
+                .limit(limit)
+            )
+        ).scalars().all()
+        conv_map.update({conv.id: conv for conv in title_rows})
+
+        message_rows = (
+            await db.execute(
+                select(Message, Conversation)
+                .join(Conversation, Message.conversation_id == Conversation.id)
+                .where(
+                    *base_filters,
+                    Message.role.in_(["user", "assistant"]),
+                    cast(Message.content, Text).ilike(like_pattern, escape="\\"),
+                )
+                .order_by(Conversation.updated_at.desc(), Message.created_at.asc())
+                .limit(limit * 4)
+            )
+        ).all()
+        for message, conv in message_rows:
+            conv_map.setdefault(conv.id, conv)
+            if len(conv_matches.get(conv.id, [])) >= 3:
+                continue
+            text = _extract_text(message.content)
+            if not text:
+                continue
+            snippet, ranges = _make_snippet(text, highlight_needle) if highlight_needle else (
+                text[:120] + ("..." if len(text) > 120 else ""),
+                [],
+            )
+            conv_matches.setdefault(conv.id, []).append(
+                SearchMatch(
+                    message_id=str(message.id),
+                    role=message.role,
+                    snippet=snippet,
+                    highlight_ranges=ranges,
+                )
+            )
 
     if not conv_map:
         return ConversationSearchResponse(results=[], total=0)
 
-    # Fetch all messages for these conversations
-    msg_q = (
-        select(Message)
-        .where(Message.conversation_id.in_(conv_map.keys()))
-        .order_by(Message.created_at.asc())
+    msg_counts: dict[UUID, int] = {}
+    counts_q = (
+        select(Message.conversation_id, func.count(Message.id))
+        .where(Message.conversation_id.in_(list(conv_map.keys())))
+        .group_by(Message.conversation_id)
     )
-    msg_rows = (await db.execute(msg_q)).scalars().all()
+    for cid, cnt in (await db.execute(counts_q)).all():
+        msg_counts[cid] = int(cnt or 0)
 
     results: list[ConversationSearchResult] = []
-    matched_conv_ids: set[UUID] = set()
-    conv_matches: dict[UUID, list[SearchMatch]] = {}
-
-    for m in msg_rows:
-        text = _extract_text(m.content)
-        if not text:
-            continue
-        if query_lower not in text.lower():
-            continue
-        matched_conv_ids.add(m.conversation_id)
-        snippet, ranges = _make_snippet(text, query_lower)
-        match = SearchMatch(
-            message_id=str(m.id),
-            role=m.role,
-            snippet=snippet,
-            highlight_ranges=ranges,
-        )
-        conv_matches.setdefault(m.conversation_id, []).append(match)
-
-    # Also match conversation titles
-    for cid, conv in conv_map.items():
-        if query_lower in conv.title.lower():
-            matched_conv_ids.add(cid)
-
-    # Build results sorted by updated_at desc
-    for cid in sorted(
-        matched_conv_ids,
-        key=lambda x: conv_map[x].updated_at or datetime.min.replace(tzinfo=timezone.utc),
+    for cid, conv in sorted(
+        conv_map.items(),
+        key=lambda item: item[1].updated_at or datetime.min.replace(tzinfo=timezone.utc),
         reverse=True,
-    ):
-        conv = conv_map[cid]
+    )[:limit]:
         results.append(
             ConversationSearchResult(
                 conversation_id=str(cid),
                 title=conv.title,
+                mode=conv.mode or "chat",
                 updated_at=conv.updated_at.isoformat() if conv.updated_at else "",
+                message_count=msg_counts.get(cid, 0),
                 matches=conv_matches.get(cid, []),
             )
         )
@@ -942,8 +1112,14 @@ class ExportRequest(BaseModel):
 
 
 def _anonymize(text: str, conversation_id: str) -> str:
-    text = re.sub(r'[F-Zf-z]:[\\/].+?workspaces[\\/][^ \n\r,;:"]+', '<LOCAL_WORKSPACE_PATH>', text)
-    text = re.sub(r'[A-Za-z]:[\\/][^\n ]{10,}', '<LOCAL_PATH>', text)
+    # 路径匹配只允许路径合法字符（白名单），并用负向后行断言保证左边界：
+    # 避免吃掉 JSON 的收尾引号/逗号、反引号、中文标点，也避免命中 https:// 里的 "s:/"。
+    # 白名单包含 CJK 文字（汉字/假名/谚文），否则 C:\Users\李明\报告.docx 会泄露中文段；
+    # 但空格与中文标点（，。、）仍然终止匹配，路径后面的正文不会被吞掉。
+    # workspace 规则必须先于通用规则执行。
+    _cjk = '㐀-鿿぀-ヿ가-힣'  # 汉字 / 假名 / 谚文
+    text = re.sub(r'(?<![A-Za-z0-9])[A-Za-z]:[\\/][A-Za-z0-9_.\-\\/' + _cjk + r']*?workspaces[\\/][A-Za-z0-9_.\-\\/' + _cjk + r']+', '<LOCAL_WORKSPACE_PATH>', text)
+    text = re.sub(r'(?<![A-Za-z0-9])[A-Za-z]:[\\/][A-Za-z0-9_.\-\\/~+()#%' + _cjk + r']{6,}', '<LOCAL_PATH>', text)
     text = re.sub(r'[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}', '<UUID>', text, flags=re.IGNORECASE)
     text = re.sub(r'[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}', '<EMAIL>', text)
     text = re.sub(r'(api[_-]?key|token|secret|password)["\']?\s*[:=]\s*["\']?[^"\'\s,}]+', r'\1=<REDACTED>', text, flags=re.IGNORECASE)
@@ -979,9 +1155,10 @@ def _message_plain_text(message: Message) -> str:
                 for seg in block.get("segments") or []:
                     if isinstance(seg, dict) and seg.get("type") == "text":
                         seg_texts.append(str(seg.get("content", "")))
-    # 最终答案以顶层 text block 为准；只有完全没有顶层 text 时才回退到 segments 里的 text。
-    # 否则同一段回复会被 text block + segment text 各算一遍，导出里凭空多出一份。
-    chosen = texts if any(t.strip() for t in texts) else seg_texts
+    # 优先使用 segments 里按段落分界的 text（顶层 text block 是流式增量的直接拼接，
+    # 没有分隔符，多段叙述会粘成一长串）；没有 segment text 时才回退到顶层 text。
+    # 两者只取其一，同一段回复不会被 text block + segment text 各算一遍。
+    chosen = seg_texts if any(t.strip() for t in seg_texts) else texts
     return "\n\n".join(text for text in chosen if text.strip())
 
 
@@ -1006,6 +1183,13 @@ def _maybe_anonymize(text: str, conversation: Conversation, opts: dict[str, Any]
 
 def _md_code(text: str) -> list[str]:
     return ["```text", text.rstrip(), "```", ""] if text.strip() else []
+
+
+def _format_duration_ms(value: Any) -> str:
+    try:
+        return f"{round(float(value))}ms"
+    except (TypeError, ValueError):
+        return f"{value}ms"
 
 
 def _append_tool_md(lines: list[str], tool: dict[str, Any], conversation: Conversation, opts: dict[str, Any], title: str = "Tool") -> None:
@@ -1038,11 +1222,21 @@ def _append_execution_step_md(lines: list[str], step: dict[str, Any], conversati
     status = str(step.get("status") or "")
     lines += [f"#### {title}", "", f"- 类型: `{stype or 'unknown'}`", f"- 状态: {status or 'unknown'}"]
     if step.get("durationMs") is not None:
-        lines.append(f"- 耗时: {step.get('durationMs')}ms")
+        lines.append(f"- 耗时: {_format_duration_ms(step.get('durationMs'))}")
     body = str(step.get("content") or step.get("outputPreview") or step.get("error") or "")
     if body.strip():
         body = _maybe_anonymize(body, conversation, opts)
         lines += ["", *_md_code(body)]
+    if opts.get("includeToolResult", True):
+        step_meta = step.get("metadata") if isinstance(step.get("metadata"), dict) else {}
+        # 优先取完整 result；老数据可能两个 key 都没有，也可能只有截断的 result_preview。
+        payload = step_meta.get("result")
+        if payload in (None, ""):
+            payload = step_meta.get("result_preview")
+        if payload not in (None, ""):
+            result_text = _maybe_anonymize(_export_value(payload), conversation, opts)
+            if result_text.strip():
+                lines += ["- 结果:", "", *_md_code(result_text)]
     if opts.get("includeToolPayload") and step.get("metadata"):
         meta = _maybe_anonymize(_export_value(step.get("metadata")), conversation, opts)
         lines += ["- 元数据:", "", *_md_code(meta)]
@@ -1077,7 +1271,7 @@ def _append_segment_md(lines: list[str], segment: dict[str, Any], conversation: 
         if goal:
             lines += [f"- 目标: {_maybe_anonymize(goal, conversation, opts)}"]
         if execution.get("durationMs") is not None:
-            lines += [f"- 耗时: {execution.get('durationMs')}ms"]
+            lines += [f"- 耗时: {_format_duration_ms(execution.get('durationMs'))}"]
         lines.append("")
         for step in execution.get("steps") or []:
             if isinstance(step, dict):
@@ -1134,10 +1328,12 @@ def _format_md(conversation: Conversation, msgs: list[Message], opts: dict[str, 
         text = _maybe_anonymize(_message_plain_text(m), conversation, opts)
         if text and (m.role != "assistant" or opts.get("includeFinalText", True)):
             lines += [text, ""]
-        if opts.get("includeThinking") and m.thinking_content:
+        segments = _extract_segments(m.content)
+        # 消息级 thinking_content 是所有 thinking 增量的汇总；有 segments 时每段 thinking
+        # 已经由对应 segment/execution step 各输出一次，这里再输出就是第 2-3 份重复。
+        if opts.get("includeThinking") and m.thinking_content and not segments:
             thinking = _maybe_anonymize(m.thinking_content, conversation, opts)
             lines += ["#### Thinking", "", *_md_code(thinking)]
-        segments = _extract_segments(m.content)
         if segments:
             for seg in segments:
                 if isinstance(seg, dict):

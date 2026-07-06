@@ -15,6 +15,7 @@ from ..schema import (
     ChartContent,
     ElementRole,
     ElementType,
+    ImageContent,
     ShapeStyle,
     ShapeType,
     SlideBackground,
@@ -106,6 +107,16 @@ class LayoutBuilder:
         self.elements.append(el)
         return el
 
+    def image(self, x, y, w, h, image: ImageContent, *, z=3) -> SlideElement:
+        el = SlideElement(
+            element_id=self._id("image"),
+            role=ElementRole.IMAGE, type=ElementType.IMAGE,
+            bbox=BBox(x=x, y=y, width=w, height=h),
+            z_index=z, image=image,
+        )
+        self.elements.append(el)
+        return el
+
     def background(self) -> SlideBackground:
         return SlideBackground(type="solid", color=self.tk.background)
 
@@ -152,6 +163,12 @@ class LayoutBuilder:
 # ---------------------------------------------------------------------------
 def _cover_center(b: LayoutBuilder) -> None:
     c = b.content
+    if c.image:
+        hero = c.image.model_copy(update={
+            "fit": c.image.fit or "cover",
+            "opacity": min(float(c.image.opacity or 1.0), 0.72),
+        })
+        b.image(0, 0, b.W, b.H, hero, z=1)
     b.shape(ElementRole.ACCENTBAR, b.W / 2 - 40, b.cy + b.ch * 0.28, 80, 5,
             fill=b.tk.accent, radius=3, z=6)
     b.text(ElementRole.TITLE, b.cx, b.cy + b.ch * 0.32, b.cw, b.ch * 0.30,
@@ -232,6 +249,12 @@ def _left_right(b: LayoutBuilder) -> None:
     for i, col in enumerate([b.content.left, b.content.right]):
         x = b.cx + i * (col_w + gap)
         accent = b.tk.accent if i == 0 else b.tk.accentSecondary
+        if i == 1 and b.content.image and not (col and (col.title or col.body or col.bullets)):
+            b.shape(ElementRole.CARD, x, top, col_w, col_h, fill=b.tk.surface,
+                    stroke=b.tk.borderSubtle, stroke_w=1, radius=b.rules.cardRadius,
+                    shadow=b.rules.shadowIntensity, z=5)
+            b.image(x + 10, top + 10, col_w - 20, col_h - 20, b.content.image, z=8)
+            continue
         b.shape(ElementRole.CARD, x, top, col_w, col_h, fill=b.tk.surface,
                 stroke=b.tk.borderSubtle, stroke_w=1, radius=b.rules.cardRadius,
                 shadow=b.rules.shadowIntensity, z=5)
@@ -420,7 +443,14 @@ def _summary_bullets(b: LayoutBuilder) -> None:
     top = b.header(b.content.title or "总结")
     foot_h = 64.0 if footer else 0.0
     list_h = (b.cy + b.ch - top) - foot_h - (12 if footer else 0)
-    _bullet_list(b, bullets, b.cx, top, b.cw, list_h, b.tk.accent, big=True)
+    if b.content.image:
+        gap = 28.0
+        img_w = b.cw * 0.38
+        list_w = b.cw - img_w - gap
+        _bullet_list(b, bullets, b.cx, top, list_w, list_h, b.tk.accent, big=True)
+        b.image(b.cx + list_w + gap, top, img_w, list_h, b.content.image, z=8)
+    else:
+        _bullet_list(b, bullets, b.cx, top, b.cw, list_h, b.tk.accent, big=True)
     if footer:
         fy = b.cy + b.ch - foot_h
         b.shape(ElementRole.FOOTER, b.cx, fy, b.cw, foot_h, fill=b.tk.primary,

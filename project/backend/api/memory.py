@@ -4,20 +4,27 @@ Provides:
 - GET /api/memory/user - Get user memories
 - POST /api/memory/user - Add memory
 - DELETE /api/memory/user/{memory_id} - Delete memory
+
+Backed by the ``user_memories`` table, scoped per-user via ``user_uuid(user)``
+(the same identity fold conversations use). The previous in-process dict was
+per-worker + lost on restart + not durable — unusable for a multi-worker cloud
+deploy; this reads/writes the DB so memory is durable and correctly tenant-scoped.
 """
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
 from typing import Any
-from uuid import uuid4
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.auth import User, get_current_user
+from core.authz import user_uuid
 from core.logging import get_logger
+from db.models import UserMemory
 from db.session import get_db
 
 logger = get_logger(__name__)
@@ -63,11 +70,17 @@ class MemoryListResponse(BaseModel):
     total: int
 
 
-# ---------------------------------------------------------------------------
-# In-Memory Store (Placeholder)
-# ---------------------------------------------------------------------------
-
-_user_memories: dict[str, list[dict[str, Any]]] = {}
+def _to_response(row: UserMemory) -> MemoryItemResponse:
+    return MemoryItemResponse(
+        id=str(row.id),
+        user_id=str(row.user_id),
+        memory_type=row.memory_type,
+        content=row.content,
+        confidence=row.confidence,
+        is_active=row.is_active,
+        source=row.source or "user_defined",
+        created_at=row.created_at.isoformat() if row.created_at else "",
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -81,35 +94,18 @@ async def get_user_memories(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """Get user long-term memories.
-
-    Args:
-        memory_type: Optional filter by memory type.
-    """
-    memories = _user_memories.get(user.id, [])
-
-    if memory_type:
-        memories = [m for m in memories if m["memory_type"] == memory_type]
-
-    # Sort by created_at descending
-    memories.sort(key=lambda m: m["created_at"], reverse=True)
-
-    return MemoryListResponse(
-        memories=[
-            MemoryItemResponse(
-                id=m["id"],
-                user_id=m["user_id"],
-                memory_type=m["memory_type"],
-                content=m["content"],
-                confidence=m["confidence"],
-                is_active=m["is_active"],
-                source=m["source"],
-                created_at=m["created_at"],
-            )
-            for m in memories
-        ],
-        total=len(memories),
+    """Get this user's long-term memories (active only), newest first."""
+    uid = user_uuid(user)
+    stmt = (
+        select(UserMemory)
+        .where(UserMemory.user_id == uid, UserMemory.is_active.is_(True))
+        .order_by(UserMemory.created_at.desc())
     )
+    if memory_type:
+        stmt = stmt.where(UserMemory.memory_type == memory_type)
+    rows = (await db.execute(stmt)).scalars().all()
+    items = [_to_response(r) for r in rows]
+    return MemoryListResponse(memories=items, total=len(items))
 
 
 @router.post("/memory/user", response_model=MemoryItemResponse)
@@ -118,46 +114,22 @@ async def add_user_memory(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """Add a user long-term memory.
-
-    Stores a piece of information in the user's long-term memory
-    for future context retrieval.
-    """
-    memory_id = str(uuid4())
-    now = datetime.now(timezone.utc).isoformat()
-
-    memory = {
-        "id": memory_id,
-        "user_id": user.id,
-        "memory_type": request.memory_type,
-        "content": request.content,
-        "confidence": request.confidence,
-        "is_active": True,
-        "source": request.source,
-        "metadata": request.metadata,
-        "created_at": now,
-        "updated_at": now,
-    }
-
-    if user.id not in _user_memories:
-        _user_memories[user.id] = []
-
-    _user_memories[user.id].append(memory)
-
-    logger.info(
-        f"Added memory for user {user.id}: {request.content[:50]}..."
-    )
-
-    return MemoryItemResponse(
-        id=memory_id,
-        user_id=user.id,
+    """Add a piece of this user's long-term memory."""
+    uid = user_uuid(user)
+    row = UserMemory(
+        user_id=uid,
         memory_type=request.memory_type,
         content=request.content,
         confidence=request.confidence,
         is_active=True,
         source=request.source,
-        created_at=now,
+        metadata_=request.metadata,
     )
+    db.add(row)
+    await db.commit()
+    await db.refresh(row)
+    logger.info("Added memory for user %s: %s...", uid, request.content[:50])
+    return _to_response(row)
 
 
 @router.delete("/memory/user/{memory_id}")
@@ -166,17 +138,20 @@ async def delete_user_memory(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """Delete a user memory.
-
-    Args:
-        memory_id: ID of the memory to delete.
-    """
-    memories = _user_memories.get(user.id, [])
-
-    for i, memory in enumerate(memories):
-        if memory["id"] == memory_id:
-            memories.pop(i)
-            logger.info(f"Deleted memory: {memory_id}")
-            return {"status": "deleted", "memory_id": memory_id}
-
-    raise HTTPException(status_code=404, detail=f"Memory not found: {memory_id}")
+    """Delete one of THIS user's memories (ownership-scoped so a user can never
+    delete another tenant's memory even with a guessed id)."""
+    uid = user_uuid(user)
+    try:
+        mem_uuid = UUID(memory_id)
+    except ValueError:
+        raise HTTPException(status_code=404, detail=f"Memory not found: {memory_id}")
+    result = await db.execute(
+        delete(UserMemory).where(
+            UserMemory.id == mem_uuid, UserMemory.user_id == uid
+        )
+    )
+    await db.commit()
+    if not result.rowcount:
+        raise HTTPException(status_code=404, detail=f"Memory not found: {memory_id}")
+    logger.info("Deleted memory %s for user %s", memory_id, uid)
+    return {"status": "deleted", "memory_id": memory_id}

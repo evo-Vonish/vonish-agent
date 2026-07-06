@@ -110,13 +110,38 @@ class ToolPromptRegistry:
         "shell_command": {
             "intro": (
                 "## Tool: shell_command\n"
-                "Execute a shell command in the workspace.\n"
+                "Execute a command in the workspace. This is a compatibility wrapper; on Windows it defaults to PowerShell.\n"
                 "Rules:\n"
                 "- Commands run in the conversation workspace directory.\n"
+                "- Prefer the dedicated `powershell` tool for normal Windows command work.\n"
+                "- Pass shell='cmd' or use the dedicated `cmd` tool only for .bat/.cmd scripts, percent-variable syntax, or legacy CMD commands.\n"
                 "- Output is truncated (stdout/stderr limit).\n"
                 "- Avoid destructive commands. Use with caution.\n"
                 "- On Windows, use PowerShell syntax such as Get-ChildItem; do not use Unix-only commands like ls -la or Bash brace expansion.\n"
                 "- A failed command is a normal tool result. Read stderr/hint, change strategy, and continue instead of treating it as workflow failure.\n"
+            ),
+        },
+        "powershell": {
+            "intro": (
+                "## Tool: powershell\n"
+                "Execute a Windows PowerShell command directly through powershell.exe with UTF-8 output.\n"
+                "Rules:\n"
+                "- Use this as the default command tool on Windows.\n"
+                "- Prefer native PowerShell cmdlets: Get-ChildItem, Get-Content -Encoding UTF8, Select-String, Test-Path, Remove-Item, Copy-Item, Move-Item.\n"
+                "- Use explicit paths and quote paths containing spaces.\n"
+                "- For .bat/.cmd scripts or percent variables like %CD%, use the `cmd` tool instead.\n"
+                "- A non-zero exit code is a normal tool result. Read stderr/hint and continue with a corrected command.\n"
+            ),
+        },
+        "cmd": {
+            "intro": (
+                "## Tool: cmd\n"
+                "Execute a Windows CMD command through cmd.exe.\n"
+                "Rules:\n"
+                "- Use this for .bat/.cmd scripts, legacy commands, and CMD percent-variable syntax.\n"
+                "- For normal filesystem/process work, prefer `powershell`.\n"
+                "- Use `&&`/`||` carefully; keep commands short and inspect stderr on failure.\n"
+                "- A non-zero exit code is a normal tool result. Read stderr/hint and continue with a corrected command.\n"
             ),
         },
         "ipython": {
@@ -151,7 +176,7 @@ class ToolPromptRegistry:
         "read_artifact_skill": {
             "intro": (
                 "## Tool: read_artifact_skill\n"
-                "Read bundled production skill instructions. It supports artifact skills (docx, xlsx, pdf, pptx) and research skills (deep-research-swarm, report-writing, research-advisor).\n"
+                "Read bundled production skill instructions. It supports artifact skills (pdf; docx/xlsx/pptx are native engines and return guidance if requested) and research skills (deep-research-swarm, report-writing, research-advisor).\n"
                 "Mandatory before creating or heavily editing polished deliverables. For complex research, read deep-research-swarm; for written reports, read report-writing; for research-system critique, read research-advisor.\n"
                 "Choose the skill matching the target output or workflow.\n"
                 "Default files include SKILL.md, procedure.yaml, validators.yaml, and design_tokens.yaml; include_shared also loads Artifact Plan, Priority System, Visual Review, and Context Recall guidance.\n"
@@ -177,7 +202,7 @@ class ToolPromptRegistry:
             "intro": (
                 "## Tool: research_search\n"
                 "Use for web search. It routes intent, searches multiple engines, cleans URLs, ranks quality, and deduplicates.\n"
-                "Returns compact snippets only. Follow with research_fetch for specific pages or deep_research for full research.\n"
+                "Returns compact snippets only. It is NOT a complete research workflow by itself. If the user asked for research / deep research / research article, follow with research/deep_research and evidence synthesis instead of stopping here.\n"
                 "If downstream fetch/extract fails repeatedly, stop retrying the same query path and summarize available successful evidence.\n"
             ),
         },
@@ -185,9 +210,9 @@ class ToolPromptRegistry:
             "intro": (
                 "## Tool: research\n"
                 "High-level research workflow over the existing search/fetch/evidence pipeline.\n"
-                "Use it for broad investigation, evidence gathering before reports, current/source-backed questions, and tasks that need several sources.\n"
-                "It does NOT create report files. After evidence is ready, use normal file/artifact tools to write reports, DOCX/PDF/PPTX/XLSX, or open artifacts.\n"
-                "If you need research methodology, first call read_artifact_skill with skill='deep-research-swarm'. If the deliverable is a report, also read skill='report-writing'.\n"
+                "Use it whenever the user says research / deep research / investigate / 调研 / 深度研究, or when several independent sources and citations are needed.\n"
+                "This tool gathers evidence; it does NOT by itself write final files. If the user asked for a research article/report/研究文章/研究报告, you must continue after this tool and create the written artifact, defaulting to Markdown plus DOCX when no exact format is specified.\n"
+                "For methodology, first call read_artifact_skill with skill='deep-research-swarm'. For a research article/report deliverable, also read skill='report-writing' before drafting.\n"
                 "Browser tools are allowed only as auxiliary evidence collection: use them for rendered/interactive pages, DOM/screenshot verification, forms, or user-requested live inspection. They are not required for ordinary research.\n"
                 "Do not repeatedly call low-level fetch tools after research failures; use warnings/gaps/content_refs and proceed with limitations or ask the user.\n"
             ),
@@ -204,7 +229,7 @@ class ToolPromptRegistry:
             "intro": (
                 "## Tool: deep_research\n"
                 "Run the full research pipeline: search, crawl, dedupe, evidence pack, and compact source refs.\n"
-                "Use for current events, broad research questions, or when citations/evidence are needed.\n"
+                "Use for research requests, current events, broad research questions, or when citations/evidence are needed. This is the right direction when the user says research instead of ordinary search.\n"
                 "Results are budget-protected: use evidence_pack and content_refs rather than full page bodies.\n"
                 "If this tool returns a degraded/skipped or HTTP error result, do not loop through research_fetch/web_fetch repeatedly. Use partial sources, state limitations, or ask the user.\n"
             ),
@@ -357,9 +382,16 @@ class ToolPromptRegistry:
                 "Find candidate images for a layout, slide, or report. This is the FIRST step of the image supply chain.\n"
                 "Rules:\n"
                 "- Returns ONLY thumbnails + metadata (title, source, license, dimensions). It NEVER downloads or returns the original image bytes.\n"
-                "- Local-first and zero-key: a bundled seed library + any <workspace>/assets/ files are searched offline. External providers (Pexels/Pixabay/Openverse) only appear when their API key is configured.\n"
+                "- Zero-key by default: searches Openverse for real web image candidates and also uses bundled/local <workspace>/assets/ fallback images. Pexels/Pixabay only appear when their API key is configured.\n"
                 "- Each candidate carries a license_status: 'cleared' (safe to deliver), 'candidate_only' (license unclear — preview/ideas only), or 'blocked'. Prefer 'cleared' for anything you will hand to the user.\n"
                 "- Pick an asset_id from the results, then call visual_asset_fetch to actually obtain the image.\n"
+            ),
+        },
+        "image_search": {
+            "intro": (
+                "## Tool: image_search\n"
+                "Short alias for visual_asset_search. Use it to find image candidates by text when you need artwork, photos, illustrations, covers, or report/deck visuals.\n"
+                "It returns thumbnails + metadata only. Choose an asset_id and call visual_asset_fetch to save the image bytes into the workspace.\n"
             ),
         },
         "visual_asset_fetch": {
@@ -380,6 +412,17 @@ class ToolPromptRegistry:
                 "- Input is the workspace-relative path returned by visual_asset_fetch. The original file is never modified; a new content-addressed file is written.\n"
                 "- fit: 'cover' (fill + center-crop, default), 'contain' (fit inside), or 'stretch'. Provide width and/or height; if one is omitted the aspect ratio is preserved.\n"
                 "- darken (0.0-1.0) blends a black overlay — useful to make overlay text readable on top of a photo.\n"
+            ),
+        },
+        "image_generate": {
+            "intro": (
+                "## Tool: image_generate\n"
+                "Create a NEW image from a text prompt with Zhipu GLM-Image (text-to-image). Complements the search chain: search finds existing images; this synthesizes one.\n"
+                "Rules:\n"
+                "- Requires GLM_API_KEY in the backend .env; each call is billed — one well-crafted prompt beats several vague retries. For polished PPT covers, section hero art, abstract backgrounds, and custom illustrations, prefer generation first; use image_search when a real licensed photo is specifically better.\n"
+                "- Prompt max 1000 chars; be concrete (subject, style, composition, lighting, colors, and any EXACT text to render — GLM-Image excels at Chinese/English text in posters and diagrams).\n"
+                "- size 'WxH': omit for 1280x1280; recommended 1568x1056, 1056x1568, 1472x1088, 1088x1472, 1728x960, 960x1728; custom sides 512-2048 in multiples of 32. quality: 'hd' (best, ~20s) or 'standard' (faster).\n"
+                "- The image is saved into outputs/visual_assets/ (content-addressed, license cleared — model-generated). Post-process with visual_asset_prepare, place the path in a deck/document, or open_artifact to show the user.\n"
             ),
         },
     }

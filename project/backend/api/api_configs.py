@@ -19,7 +19,7 @@ from db.session import get_db
 
 router = APIRouter(prefix="/api")
 
-Provider = Literal["deepseek", "kimi"]
+Provider = Literal["deepseek", "kimi", "glm"]
 
 
 def default_api_base(provider: str) -> str:
@@ -27,6 +27,8 @@ def default_api_base(provider: str) -> str:
         return settings.deepseek_api_base
     if provider == "kimi":
         return settings.kimi_api_base
+    if provider == "glm":
+        return settings.glm_api_base
     return ""
 
 

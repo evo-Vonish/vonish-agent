@@ -18,11 +18,11 @@ Usage::
 
     builder = ContextBuilder()
     profile = get_profile("balanced")
-    model = resolve_model_capability("deepseek-chat")
+    model = resolve_model_capability("deepseek-v4-pro")
     context = await builder.build(
         conversation_id="...",
         user_query="Hello",
-        model_id="deepseek-chat",
+        model_id="deepseek-v4-pro",
         profile_name="balanced",
     )
 """

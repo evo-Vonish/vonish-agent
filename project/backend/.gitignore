@@ -19,3 +19,4 @@ htmlcov/
 *.db
 workspaces/
 workspace_cache/
+outputs/

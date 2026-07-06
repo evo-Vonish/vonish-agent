@@ -120,6 +120,7 @@ const koKR: I18nDictionary = {
   "toolCategory.web_search": "웹 검색",
   "toolCategory.web_ops": "웹",
   "toolCategory.research": "Research",
+  "toolCategory.visual_asset": "Image Assets",
   "toolCategory.shell_ops": "셸",
   "toolCategory.system": "시스템",
 

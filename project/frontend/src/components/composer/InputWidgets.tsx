@@ -26,17 +26,17 @@ export function InputWidgets({ className }: InputWidgetsProps) {
   const [activeWidget, setActiveWidget] = useState<WidgetType | null>(null);
 
   return (
-    <div className={cn('flex items-center gap-1', className)}>
+    <div className={cn('flex items-center gap-1.5', className)}>
       {widgets.map((w) => (
         <button
           key={w.type}
           onClick={() => setActiveWidget(activeWidget === w.type ? null : w.type)}
           title={`${w.label} - ${w.description}`}
           className={cn(
-            'p-1.5 rounded-md transition-colors',
+            'flex h-[30px] w-[30px] flex-shrink-0 items-center justify-center rounded-lg border transition-colors',
             activeWidget === w.type
-              ? 'bg-primary/20 text-primary'
-              : 'text-foreground-subtle hover:text-foreground hover:bg-surface-hover'
+              ? 'border-primary/40 text-primary'
+              : 'border-border text-foreground-subtle hover:border-primary/40 hover:text-primary'
           )}
         >
           <w.icon className="w-4 h-4" />

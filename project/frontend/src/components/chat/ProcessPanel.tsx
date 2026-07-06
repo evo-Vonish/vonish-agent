@@ -112,12 +112,12 @@ export function ProcessPanel({ segments, message }: ProcessPanelProps) {
   return (
     <div
       className={cn(
-        'w-full overflow-hidden rounded-xl border border-l-2 bg-white/[0.015] transition-colors',
+        'w-full overflow-hidden rounded-[10px] border bg-white/[0.03] transition-colors',
         tone === 'running'
-          ? 'border-[#c66a38]/22 border-l-[#e0a072]/70'
+          ? 'border-primary/25'
           : tone === 'error'
-            ? 'border-error/25 border-l-error/70'
-            : 'border-white/[0.08] border-l-[#c66a38]/45',
+            ? 'border-error/25'
+            : 'border-border',
       )}
     >
       <button
@@ -127,23 +127,26 @@ export function ProcessPanel({ segments, message }: ProcessPanelProps) {
       >
         <span
           className={cn(
-            'flex h-6 w-6 shrink-0 items-center justify-center rounded-full border transition-colors',
-            tone === 'running'
-              ? 'border-[#c66a38]/40 bg-[#1f160f] text-[#e0a072]'
-              : tone === 'error'
-                ? 'border-error/40 bg-error/10 text-error'
-                : 'border-white/10 bg-[#161514] text-[#9a9590]',
+            'flex h-3.5 w-3.5 shrink-0 items-center justify-center',
+            tone === 'error' && 'text-error',
+            tone === 'running' && 'text-primary',
           )}
         >
-          {isStreaming ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Workflow className="h-3.5 w-3.5" />}
+          {isStreaming ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
+          ) : (
+            <Workflow className={cn('h-3.5 w-3.5', tone === 'error' ? 'text-error' : 'text-foreground-subtle')} />
+          )}
         </span>
         <span
-          className="execution-title min-w-0 flex-1 truncate text-[14px] font-semibold text-foreground-muted"
+          className="execution-title min-w-0 flex-1 truncate font-mono-code text-[11px] tracking-[0.02em] text-foreground-muted"
           data-motion={isStreaming ? 'running' : 'idle'}
           data-kind="segment"
         >
           {isStreaming ? '正在工作…' : '工作过程'}
-          <span className="ml-2 font-normal text-foreground-subtle">{summary}</span>
+        </span>
+        <span className="hidden shrink-0 items-center gap-3.5 font-sans text-[11.5px] text-foreground-subtle sm:flex">
+          {summary}
         </span>
         <span className="shrink-0 rounded-md p-0.5 text-foreground-subtle transition-colors group-hover:bg-white/5 group-hover:text-foreground">
           {open ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
@@ -151,9 +154,14 @@ export function ProcessPanel({ segments, message }: ProcessPanelProps) {
       </button>
 
       <ExecutionCollapse open={open}>
-        <div className="space-y-2.5 border-t border-white/[0.06] px-3.5 py-3">
+        <div
+          className={cn(
+            'space-y-2.5 border-t px-3.5 py-3',
+            open ? 'border-dashed border-border' : 'border-border',
+          )}
+        >
           {segments.map((segment, index) => (
-            <SegmentRenderer key={`${segment.id}-${index}`} segment={segment} />
+            <SegmentRenderer key={`${segment.id}-${index}`} segment={segment} messageId={message.id} />
           ))}
         </div>
       </ExecutionCollapse>

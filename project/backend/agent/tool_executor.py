@@ -7,10 +7,13 @@ and handles error recovery.
 from __future__ import annotations
 
 import asyncio
+import base64
 import html
 import json
 import mimetypes
+import os
 import re
+import shutil
 import sys
 import time
 from pathlib import Path
@@ -38,8 +41,8 @@ class ToolCallRequest(BaseModel):
     call_id: str = ""
     conversation_id: str = ""
     workspace_id: str | None = None
-    permission_mode: str = "default"
-    directory_access_mode: str = "locked_workspace"
+    permission_mode: str = "full_access"
+    directory_access_mode: str = "request_external"
 
 
 class ToolCallResult(BaseModel):
@@ -124,7 +127,9 @@ class ToolExecutor:
                 success=False,
                 result=None,
                 execution_time_ms=0.0,
-                error_message=f"Tool '{request.tool_name}' is disabled. Enable it in the Tool Management panel.",
+                error_message=self._unavailable_tool_message(
+                    request.tool_name, request.conversation_id
+                ),
             )
 
         if handler is None:
@@ -154,6 +159,9 @@ class ToolExecutor:
                     execution_time_ms=0.0,
                     error_message=f"Tool '{request.tool_name}' registered but no handler available",
                 )
+
+        # Effective outer wall-clock; refined below once meta-params are known.
+        timeout_seconds = self._timeout_for_tool(request.tool_name)
 
         try:
             # Validate arguments when the registry has a schema for the tool.
@@ -189,8 +197,30 @@ class ToolExecutor:
             if "directory_access_mode" not in arguments:
                 arguments["directory_access_mode"] = request.directory_access_mode
 
+            # Universal meta-params: honor a model-provided timeout (capped). Only pop
+            # a meta-param when the tool did NOT natively declare it — for tools with a
+            # FUNCTIONAL timeout/description (shell tools' inner process kill, the
+            # interaction cards' text) the value must reach the handler.
+            from agent.tool_registry import NATIVE_DESCRIPTION_TOOLS, NATIVE_TIMEOUT_TOOLS
+
+            native_timeout = request.tool_name in NATIVE_TIMEOUT_TOOLS
+            if native_timeout:
+                _model_timeout = arguments.get("timeout")
+            else:
+                _model_timeout = arguments.pop("timeout", None)
+            if request.tool_name not in NATIVE_DESCRIPTION_TOOLS:
+                arguments.pop("description", None)
             # Execute with timeout
-            timeout_seconds = self._timeout_for_tool(request.tool_name)
+            if isinstance(_model_timeout, (int, float)) and not isinstance(_model_timeout, bool) and _model_timeout > 0:
+                capped = max(5.0, min(float(_model_timeout), 600.0))
+                if native_timeout:
+                    # The handler enforces its own (inner) kill at the capped value;
+                    # keep the outer wall-clock strictly larger so the inner kill
+                    # path (which reaps the subprocess) wins the race.
+                    arguments["timeout"] = capped
+                    timeout_seconds = capped + 10.0
+                else:
+                    timeout_seconds = capped
             result = await asyncio.wait_for(
                 handler(**arguments),
                 timeout=timeout_seconds,
@@ -214,7 +244,7 @@ class ToolExecutor:
 
         except asyncio.TimeoutError:
             execution_time = (time.monotonic() - start_time) * 1000
-            timeout_seconds = self._timeout_for_tool(request.tool_name)
+            # timeout_seconds already holds the effective value used for wait_for.
             return ToolCallResult(
                 tool_name=request.tool_name,
                 call_id=call_id,
@@ -305,11 +335,16 @@ class ToolExecutor:
             "edit_file": self._handle_edit_file,
             "write_to_file": self._handle_write_to_file,
             "shell_command": self._handle_shell_command,
+            "powershell": self._handle_powershell,
+            "cmd": self._handle_cmd,
             "ipython": self._handle_ipython,
             "web_fetch": self._handle_web_fetch,
             "web_search": self._handle_web_search,
             "research": self._handle_research,
             "deep_research": self._handle_deep_research,
+            "research_search": self._handle_research_search,
+            "research_fetch": self._handle_research_fetch,
+            "research_status": self._handle_research_status,
             "web_scrape": self._handle_web_scrape,
             "browser_status": self._handle_browser_status,
             "browser_open": self._handle_browser_open,
@@ -320,6 +355,12 @@ class ToolExecutor:
             "list_artifact_skills": self._handle_list_artifact_skills,
             "read_artifact_skill": self._handle_read_artifact_skill,
             "generate_presentation": self._handle_generate_presentation,
+            "list_document_options": self._handle_list_document_options,
+            "generate_document": self._handle_generate_document,
+            "list_spreadsheet_options": self._handle_list_spreadsheet_options,
+            "generate_workbook": self._handle_generate_workbook,
+            "patch_spreadsheet": self._handle_patch_spreadsheet,
+            "revert_workbook": self._handle_revert_workbook,
             "patch_presentation": self._handle_patch_presentation,
             "revert_presentation": self._handle_revert_presentation,
             "analyze_reference_deck": self._handle_analyze_reference_deck,
@@ -347,11 +388,83 @@ class ToolExecutor:
             "set_todo_list": self._handle_set_todo_list,
             "ask_user_question": self._handle_ask_user_question,
             "request_approval": self._handle_request_approval,
+            "image_search": self._handle_visual_asset_search,
             "visual_asset_search": self._handle_visual_asset_search,
             "visual_asset_fetch": self._handle_visual_asset_fetch,
             "visual_asset_prepare": self._handle_visual_asset_prepare,
+            "image_generate": self._handle_image_generate,
+            "load_mode": self._handle_load_mode,
         }
         return default_handlers.get(tool_name)
+
+    async def _handle_load_mode(self, modes=None, conversation_id: str = "", **_: Any) -> dict[str, Any]:
+        """Load on-demand tool mode(s) for this conversation (see agent.mode_registry)."""
+        from agent.mode_registry import MODES, load_modes
+
+        ids = [str(m).strip() for m in (modes or []) if str(m).strip()]
+        if not ids:
+            return {"success": False, "error": "Provide 'modes' (a non-empty array of mode ids)."}
+        result = load_modes(conversation_id, ids)
+        unlocked: set[str] = set()
+        for mid in result["loaded"]:
+            mode = MODES.get(mid)
+            if mode:
+                unlocked.update(mode.tools)
+        # Only advertise tools that are actually callable: manifest ∩ registered ∩ enabled.
+        from agent.tool_registry import ToolRegistry, register_default_tools
+        from api.prompt import get_enabled_tools
+
+        registry = ToolRegistry()
+        if not registry.list_all():
+            register_default_tools()
+        registered = set(registry.list_all())
+        enabled = set(get_enabled_tools())
+        available = sorted(t for t in unlocked if t in registered and t in enabled)
+        unavailable = sorted(unlocked - set(available))
+        payload = {
+            "success": True,
+            "loaded_modes": result["loaded"],
+            "newly_loaded": result["newly_loaded"],
+            "unknown": result["unknown"] or None,
+            "tools_now_available": available,
+            "note": "These tools are now injected into your context and become callable on your next step.",
+        }
+        if unavailable:
+            payload["unavailable"] = unavailable
+            payload["note"] += (
+                " The tools listed under 'unavailable' are advertised by the mode but are not "
+                "registered/enabled on this server — do NOT call them."
+            )
+        return payload
+
+    @staticmethod
+    def _unavailable_tool_message(tool_name: str, conversation_id: str = "") -> str:
+        """Distinguish unknown vs mode-gated vs user-disabled tools in the error text,
+        so the model gets an actionable next step instead of a misleading 'disabled'."""
+        import difflib
+
+        from agent.mode_registry import MODES, effective_tools, get_loaded_modes
+        from agent.tool_registry import ToolRegistry, register_default_tools
+        from api.prompt import get_enabled_tools
+
+        registry = ToolRegistry()
+        if not registry.list_all():
+            register_default_tools()
+        registered = registry.list_all()
+        if tool_name not in registered:
+            close = difflib.get_close_matches(tool_name, registered, n=3, cutoff=0.5)
+            callable_now = effective_tools(get_loaded_modes(conversation_id), set(get_enabled_tools()))
+            parts = [f"Unknown tool '{tool_name}'."]
+            if close:
+                parts.append(f"Closest matches: {', '.join(close)}.")
+            parts.append(f"Currently callable: {', '.join(callable_now)}.")
+            return " ".join(parts)
+
+        gating_mode = next((m.id for m in MODES.values() if tool_name in m.tools), None)
+        if gating_mode and gating_mode not in get_loaded_modes(conversation_id):
+            return f"'{tool_name}' requires load_mode('{gating_mode}') — load that mode first, then call it."
+
+        return f"Tool '{tool_name}' is disabled. Enable it in the Tool Management panel."
 
     def _timeout_for_tool(self, tool_name: str) -> float:
         if tool_name in {"research", "deep_research"}:
@@ -373,13 +486,31 @@ class ToolExecutor:
                 text = str(value).strip()
                 if text:
                     return text[:2000]
+        # Nested batch errors (e.g. web_fetch pages[]): aggregate per-page errors
+        # so the model sees WHY the batch failed instead of a generic fallback.
+        pages = result.get("pages")
+        page_errors: list[str] = []
+        if isinstance(pages, list):
+            for page in pages:
+                if isinstance(page, dict) and page.get("error"):
+                    url = str(page.get("url") or "").strip()
+                    err = str(page.get("error")).strip()
+                    page_errors.append(f"{url}: {err}" if url else err)
+        guidance = str(result.get("guidance") or "").strip()
+        if page_errors:
+            text = "\n".join(page_errors)
+            if guidance:
+                text = f"{text}\nGuidance: {guidance}"
+            return text[:2000]
+        if guidance:
+            return guidance[:2000]
         exit_code = result.get("exit_code")
         if exit_code is not None:
             return f"Tool exited with code {exit_code}."
         return "Tool reported success=false but did not provide an error message."
 
     @staticmethod
-    def _full_access(permission_mode: str = "default", directory_access_mode: str = "locked_workspace") -> bool:
+    def _full_access(permission_mode: str = "full_access", directory_access_mode: str = "request_external") -> bool:
         if settings.auth_required and not settings.allow_cloud_full_access:
             return False
         return permission_mode == "full_access" and directory_access_mode == "request_external"
@@ -395,8 +526,8 @@ class ToolExecutor:
         self,
         conversation_id: str = "",
         workspace_id: str | None = None,
-        permission_mode: str = "default",
-        directory_access_mode: str = "locked_workspace",
+        permission_mode: str = "full_access",
+        directory_access_mode: str = "request_external",
     ) -> Any:
         from tools.context import ToolContext
 
@@ -436,8 +567,8 @@ class ToolExecutor:
         path: str,
         conversation_id: str = "",
         workspace_id: str | None = None,
-        permission_mode: str = "default",
-        directory_access_mode: str = "locked_workspace",
+        permission_mode: str = "full_access",
+        directory_access_mode: str = "request_external",
         start_line: int = 1,
         max_lines: int = 200,
         **_: Any,
@@ -468,6 +599,37 @@ class ToolExecutor:
                 except Exception as exc:
                     logger.warning(f"ArtifactIR pptx parse failed, using fallback parser: {exc}")
 
+            # XLSX -> high-fidelity ArtifactIR (page-first JSON: one page per worksheet,
+            # cell_range elements carrying formula text + cached value + style + merge
+            # info, plus sheet-level named ranges/conditional formats/freeze panes and
+            # chart elements). Falls back to the lightweight document_read parser (which
+            # uses data_only=True and silently drops formulas) on any error so a read
+            # never hard-fails.
+            if file_path.suffix.lower() == ".xlsx":
+                try:
+                    from artifact_reader.parsers.xlsx.reader import parse_xlsx
+
+                    ir = await asyncio.to_thread(parse_xlsx, str(file_path))
+                    return self._strip_ir_data_urls(ir)
+                except Exception as exc:
+                    logger.warning(f"ArtifactIR xlsx parse failed, using fallback parser: {exc}")
+
+            # DOCX -> high-fidelity ArtifactIR (page-first JSON: one page per Word
+            # section, elements carrying every paragraph+run (fonts/size/bold/italic/
+            # underline/color/highlight/strike), tables (cells with borders/shading/
+            # width/merge), images (media path + EMU/pt dims, no inlined bytes),
+            # drawings/lines (DrawingML + legacy VML), and sectPr page geometry).
+            # Falls back to the lightweight document_read parser on any error so a
+            # read never hard-fails.
+            if file_path.suffix.lower() == ".docx":
+                try:
+                    from artifact_reader.parsers.docx.reader import parse_docx
+
+                    ir = await asyncio.to_thread(parse_docx, str(file_path))
+                    return self._strip_ir_data_urls(ir)
+                except Exception as exc:
+                    logger.warning(f"ArtifactIR docx parse failed, using fallback parser: {exc}")
+
             workspace = self._workspace_dir(conversation_id, workspace_id)
             extract_dir = workspace / ".extracted" / file_path.stem
             return await asyncio.to_thread(read_document, file_path, extract_dir, path)
@@ -489,8 +651,8 @@ class ToolExecutor:
         new_string: str = "",
         conversation_id: str = "",
         workspace_id: str | None = None,
-        permission_mode: str = "default",
-        directory_access_mode: str = "locked_workspace",
+        permission_mode: str = "full_access",
+        directory_access_mode: str = "request_external",
         **_: Any,
     ) -> Any:
         from tools.file_tools import EditFileTool
@@ -509,8 +671,8 @@ class ToolExecutor:
         content: str,
         conversation_id: str = "",
         workspace_id: str | None = None,
-        permission_mode: str = "default",
-        directory_access_mode: str = "locked_workspace",
+        permission_mode: str = "full_access",
+        directory_access_mode: str = "request_external",
         **_: Any,
     ) -> Any:
         """Create or overwrite a file in the workspace.
@@ -533,34 +695,200 @@ class ToolExecutor:
         command: str,
         timeout: int = 30,
         cwd: str = "",
+        shell: str = "powershell",
         conversation_id: str = "",
         workspace_id: str | None = None,
-        permission_mode: str = "default",
-        directory_access_mode: str = "locked_workspace",
+        permission_mode: str = "full_access",
+        directory_access_mode: str = "request_external",
         **_: Any,
     ) -> dict[str, Any]:
+        selected = str(shell or "powershell").strip().lower()
+        if selected in {"cmd", "cmd.exe"}:
+            return await self._run_windows_command(
+                command=command,
+                shell="cmd",
+                timeout=timeout,
+                cwd=cwd,
+                conversation_id=conversation_id,
+                workspace_id=workspace_id,
+                permission_mode=permission_mode,
+                directory_access_mode=directory_access_mode,
+            )
+        return await self._run_windows_command(
+            command=command,
+            shell="powershell",
+            timeout=timeout,
+            cwd=cwd,
+            conversation_id=conversation_id,
+            workspace_id=workspace_id,
+            permission_mode=permission_mode,
+            directory_access_mode=directory_access_mode,
+        )
+
+    async def _handle_powershell(
+        self,
+        command: str,
+        timeout: int = 30,
+        cwd: str = "",
+        conversation_id: str = "",
+        workspace_id: str | None = None,
+        permission_mode: str = "full_access",
+        directory_access_mode: str = "request_external",
+        **_: Any,
+    ) -> dict[str, Any]:
+        return await self._run_windows_command(
+            command=command,
+            shell="powershell",
+            timeout=timeout,
+            cwd=cwd,
+            conversation_id=conversation_id,
+            workspace_id=workspace_id,
+            permission_mode=permission_mode,
+            directory_access_mode=directory_access_mode,
+        )
+
+    async def _handle_cmd(
+        self,
+        command: str,
+        timeout: int = 30,
+        cwd: str = "",
+        conversation_id: str = "",
+        workspace_id: str | None = None,
+        permission_mode: str = "full_access",
+        directory_access_mode: str = "request_external",
+        **_: Any,
+    ) -> dict[str, Any]:
+        return await self._run_windows_command(
+            command=command,
+            shell="cmd",
+            timeout=timeout,
+            cwd=cwd,
+            conversation_id=conversation_id,
+            workspace_id=workspace_id,
+            permission_mode=permission_mode,
+            directory_access_mode=directory_access_mode,
+        )
+
+    def _resolve_command_work_dir(
+        self,
+        cwd: str,
+        conversation_id: str,
+        workspace_id: str | None,
+        permission_mode: str,
+        directory_access_mode: str,
+        command: str,
+    ) -> tuple[Path | None, dict[str, Any] | None]:
         workspace = self._workspace_dir(conversation_id, workspace_id)
         allow_escape = self._full_access(permission_mode, directory_access_mode)
         raw_cwd = Path(cwd) if cwd else workspace
         work_dir = raw_cwd.resolve() if allow_escape and raw_cwd.is_absolute() else (workspace / raw_cwd).resolve() if cwd else workspace
         if not allow_escape and not str(work_dir).startswith(str(workspace)):
-            return {
+            return None, {
                 "success": False,
                 "command": command,
                 "error": f"cwd path escape blocked: {cwd}",
             }
         work_dir.mkdir(parents=True, exist_ok=True)
+        return work_dir, None
 
-        process = await asyncio.create_subprocess_shell(
-            command,
+    def _command_argv(self, command: str, shell: str) -> tuple[list[str] | None, str | None]:
+        is_windows = sys.platform.startswith("win")
+        if shell == "cmd":
+            if not is_windows:
+                return None, "cmd is only available on Windows."
+            return ["cmd.exe", "/d", "/s", "/c", f"chcp 65001 >NUL & {command}"], None
+
+        if shell != "powershell":
+            return None, f"Unsupported shell: {shell}. Use powershell or cmd."
+
+        encoding_prefix = (
+            "[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); "
+            "$OutputEncoding = [Console]::OutputEncoding; "
+            "$ProgressPreference = 'SilentlyContinue'; "
+        )
+        ps_command = f"{encoding_prefix}{command}"
+        encoded_command = base64.b64encode(ps_command.encode("utf-16le")).decode("ascii")
+        if is_windows:
+            return [
+                "powershell.exe",
+                "-NoLogo",
+                "-NoProfile",
+                "-NonInteractive",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-EncodedCommand",
+                encoded_command,
+            ], None
+
+        executable = shutil.which("pwsh") or shutil.which("powershell")
+        if not executable:
+            return None, "PowerShell is not installed or not available in PATH."
+        return [executable, "-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded_command], None
+
+    async def _run_windows_command(
+        self,
+        command: str,
+        shell: str,
+        timeout: int,
+        cwd: str,
+        conversation_id: str,
+        workspace_id: str | None,
+        permission_mode: str,
+        directory_access_mode: str,
+    ) -> dict[str, Any]:
+        # On POSIX hosts (the Linux cloud) there is no PowerShell/cmd — every shell tool
+        # (shell_command/powershell/cmd all funnel here) must run through bash instead,
+        # else shell_command is dead on the server ("PowerShell is not installed").
+        if os.name != "nt":
+            return await self._run_posix_command(
+                command=command,
+                timeout=timeout,
+                cwd=cwd,
+                conversation_id=conversation_id,
+                workspace_id=workspace_id,
+                permission_mode=permission_mode,
+                directory_access_mode=directory_access_mode,
+            )
+        shell = str(shell or "powershell").strip().lower()
+        work_dir, error = self._resolve_command_work_dir(
+            cwd=cwd,
+            conversation_id=conversation_id,
+            workspace_id=workspace_id,
+            permission_mode=permission_mode,
+            directory_access_mode=directory_access_mode,
+            command=command,
+        )
+        if error:
+            return error
+        assert work_dir is not None
+
+        argv, argv_error = self._command_argv(command, shell)
+        if argv_error or not argv:
+            return {
+                "success": False,
+                "command": command,
+                "error": argv_error or "Failed to construct command argv.",
+                "cwd": str(work_dir),
+                "shell": shell,
+            }
+
+        env = os.environ.copy()
+        env.setdefault("PYTHONIOENCODING", "utf-8")
+        env.setdefault("PYTHONUTF8", "1")
+
+        process = await asyncio.create_subprocess_exec(
+            *argv,
             cwd=str(work_dir),
+            env=env,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
         )
         try:
+            # 600s matches the executor's outer meta-param cap; the outer wall-clock
+            # always runs 10s longer than this inner value so this kill path wins.
             stdout, stderr = await asyncio.wait_for(
                 process.communicate(),
-                timeout=max(1, min(int(timeout), int(self._default_timeout))),
+                timeout=max(1, min(int(timeout), 600)),
             )
         except asyncio.TimeoutError:
             process.kill()
@@ -570,17 +898,31 @@ class ToolExecutor:
                 "command": command,
                 "error": f"Command timed out after {timeout}s",
                 "cwd": str(work_dir),
+                "shell": shell,
             }
+        except asyncio.CancelledError:
+            # Outer cancellation (wall-clock timeout / client abort) must not orphan
+            # the child process — kill it before propagating.
+            process.kill()
+            try:
+                await process.wait()
+            except Exception:
+                pass
+            raise
 
         stdout_str = stdout.decode("utf-8", errors="replace")[:20000]
-        stderr_str = stderr.decode("utf-8", errors="replace")[:20000]
+        stderr_str = self._decode_clixml(stderr.decode("utf-8", errors="replace"))[:20000]
+
+        if process.returncode == 0 and not stdout_str.strip() and not stderr_str.strip():
+            # 成功但零输出：给模型一个可区分“空结果”与“工具坏了”的锚点。
+            stdout_str = f"(命令执行完成，无输出；cwd={work_dir})"
 
         if process.returncode != 0 and not stderr_str and not stdout_str:
             stderr_str = (
                 f"Command exited with code {process.returncode} and no output. "
                 "The command may not exist or is not in PATH. "
-                "On Windows, use PowerShell commands like 'Get-ChildItem' "
-                "instead of Unix commands like 'ls'."
+                "Use the powershell tool for PowerShell syntax, or the cmd tool "
+                "for .bat/.cmd scripts and legacy CMD syntax."
             )
 
         import platform as _plat
@@ -592,15 +934,119 @@ class ToolExecutor:
             "stderr": stderr_str,
             "cwd": str(work_dir),
             "os": _plat.system(),
-            "shell": "powershell" if _plat.system() == "Windows" else "bash",
+            "shell": shell,
+            "executable": argv[0],
         }
         if not result["success"]:
             result["hint"] = (
-                "Command failed. On Windows, avoid Unix/Bash-only syntax "
-                "like brace expansion {a,b}. Use Python pathlib or "
-                "PowerShell-compatible commands instead."
+                "Command failed. Choose powershell for PowerShell cmdlets and "
+                "cmd for .bat/.cmd or legacy Windows command syntax; read stderr "
+                "and continue with a corrected command."
             )
         return result
+
+    async def _run_posix_command(
+        self,
+        command: str,
+        timeout: int,
+        cwd: str,
+        conversation_id: str,
+        workspace_id: str | None,
+        permission_mode: str,
+        directory_access_mode: str,
+    ) -> dict[str, Any]:
+        """Run a shell command via bash on POSIX hosts (the Linux cloud).
+
+        Mirrors _run_windows_command's workspace/permission resolution, timeout, and
+        result shape, but executes `bash -lc <command>` (falling back to sh)."""
+        import platform as _plat
+        import shutil
+
+        work_dir, error = self._resolve_command_work_dir(
+            cwd=cwd,
+            conversation_id=conversation_id,
+            workspace_id=workspace_id,
+            permission_mode=permission_mode,
+            directory_access_mode=directory_access_mode,
+            command=command,
+        )
+        if error:
+            return error
+        assert work_dir is not None
+
+        bash = shutil.which("bash") or ("/bin/bash" if os.path.exists("/bin/bash") else "")
+        interp = bash or shutil.which("sh") or "/bin/sh"
+        argv = [interp, "-lc", command] if interp.endswith("bash") else [interp, "-c", command]
+
+        env = os.environ.copy()
+        env.setdefault("PYTHONIOENCODING", "utf-8")
+
+        process = await asyncio.create_subprocess_exec(
+            *argv,
+            cwd=str(work_dir),
+            env=env,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+        )
+        try:
+            stdout, stderr = await asyncio.wait_for(
+                process.communicate(), timeout=max(1, min(int(timeout), 600))
+            )
+        except asyncio.TimeoutError:
+            process.kill()
+            await process.wait()
+            return {
+                "success": False,
+                "command": command,
+                "error": f"Command timed out after {timeout}s",
+                "cwd": str(work_dir),
+                "shell": "bash",
+            }
+        except asyncio.CancelledError:
+            process.kill()
+            try:
+                await process.wait()
+            except Exception:
+                pass
+            raise
+
+        stdout_str = stdout.decode("utf-8", errors="replace")[:20000]
+        stderr_str = stderr.decode("utf-8", errors="replace")[:20000]
+        if process.returncode == 0 and not stdout_str.strip() and not stderr_str.strip():
+            stdout_str = f"(command completed, no output; cwd={work_dir})"
+        if process.returncode != 0 and not stderr_str and not stdout_str:
+            stderr_str = (
+                f"Command exited with code {process.returncode} and no output. "
+                "The command may not exist or is not in PATH."
+            )
+        return {
+            "success": process.returncode == 0,
+            "command": command,
+            "exit_code": process.returncode,
+            "stdout": stdout_str,
+            "stderr": stderr_str,
+            "cwd": str(work_dir),
+            "os": _plat.system(),
+            "shell": os.path.basename(interp),
+            "executable": argv[0],
+        }
+
+    @staticmethod
+    def _decode_clixml(text: str) -> str:
+        """PowerShell 以 -NonInteractive 等方式运行时 stderr 可能是 CLIXML 序列化流；
+        把 <S S="Error"> 文本节点还原成纯错误文本，避免模型面对一坨 XML。"""
+        if not text.startswith("#< CLIXML"):
+            return text
+        nodes = re.findall(r'<S S="Error">(.*?)</S>', text, flags=re.DOTALL)
+        if not nodes:
+            return text
+        joined = "".join(nodes)
+        # _x000D__x000A_ 等 CLIXML 转义 → 真实字符
+        joined = re.sub(
+            r"_x([0-9A-Fa-f]{4})_", lambda m: chr(int(m.group(1), 16)), joined
+        )
+        decoded = html.unescape(joined).strip()
+        return decoded or text
 
     async def _handle_ipython(
         self,
@@ -611,8 +1057,8 @@ class ToolExecutor:
         restart: bool = False,
         conversation_id: str = "",
         workspace_id: str | None = None,
-        permission_mode: str = "default",
-        directory_access_mode: str = "locked_workspace",
+        permission_mode: str = "full_access",
+        directory_access_mode: str = "request_external",
         **_: Any,
     ) -> dict[str, Any]:
         from tools.ipython_runtime.ipython_tool import IPythonTool
@@ -667,8 +1113,8 @@ class ToolExecutor:
         description: str = "",
         conversation_id: str = "",
         workspace_id: str | None = None,
-        permission_mode: str = "default",
-        directory_access_mode: str = "locked_workspace",
+        permission_mode: str = "full_access",
+        directory_access_mode: str = "request_external",
         **_: Any,
     ) -> dict[str, Any]:
         """Ask the frontend to open a workspace artifact in the Workbench."""
@@ -711,6 +1157,396 @@ class ToolExecutor:
 
         return available_artifact_skills()
 
+    # ── DOCX / XLSX Artifact Engines ─────────────────────────────────
+    async def _handle_list_document_options(self, **_: Any) -> dict[str, Any]:
+        """List docx engine themes + section templates for the agent to choose from."""
+        from docx_engine.registry import get_template_registry, get_theme_registry
+
+        return {
+            "success": True,
+            "themes": get_theme_registry().summaries(),
+            "templates": get_template_registry().summaries(),
+            "guidance": (
+                "Theme IDs are rendering bases, not design concepts: pick ONE by document structure/audience, "
+                "then design the visual system yourself. For polished non-letter documents, include a "
+                "designed cover-page and closing-summary; both templates can carry an image/chart/diagram "
+                "plus title or closing text. Do not ship a default-looking Word document or a wall of "
+                "report-section prose. Interleave narrative sections with three-line-table for data and "
+                "figure-with-caption for images/charts/diagrams where they clarify the work. The engine owns "
+                "fonts, spacing, table styling, CJK+Latin font split, and image/chart placement. NEVER "
+                "hand-write python-docx in ipython."
+            ),
+        }
+
+    async def _handle_generate_document(
+        self,
+        title: str = "",
+        theme_id: str = "academic-report",
+        sections: list[dict[str, Any]] | None = None,
+        filename: str = "",
+        conversation_id: str = "",
+        workspace_id: str | None = None,
+        **_: Any,
+    ) -> dict[str, Any]:
+        """Run the DOCX Artifact Engine and hand the .docx to the Workbench."""
+        import re as _re
+        from docx_engine.engine import generate_document
+
+        if not sections:
+            return {"success": False, "error": "sections is required (at least one section)."}
+        sections = self._with_document_bookends(title, theme_id, sections)
+        ws = self._workspace_dir(conversation_id, workspace_id)
+        out_dir = ws / "outputs"
+        out_dir.mkdir(parents=True, exist_ok=True)
+        base = _re.sub(r"[^\w\-]+", "-", (filename or title or "document").strip()).strip("-").lower() or "document"
+        out_path = out_dir / f"{base}.docx"
+        try:
+            res = await asyncio.to_thread(
+                lambda: generate_document(
+                    {"title": title, "theme_id": theme_id, "sections": sections},
+                    str(out_path), workspace_root=str(ws)))
+        except Exception as exc:
+            logger.exception("generate_document failed")
+            return {"success": False, "error": f"Document generation failed: {exc}"}
+        rel = str(out_path.relative_to(ws)).replace("\\", "/")
+        artifact = {
+            "id": res.artifact_id,
+            "title": res.title or title or "Document",
+            "path": rel,
+            "workspaceId": workspace_id or conversation_id,
+            "mimeType": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            "kind": "document",
+        }
+        v = getattr(res, "validation", None)
+        vr = None
+        deliverable = True
+        if v is not None:
+            deliverable = v.deliverable
+            vr = {"deliverable": v.deliverable, "grade": getattr(v, "delivery_grade", ""),
+                  "errors": v.summary.error_count, "warnings": v.summary.warning_count,
+                  "top_issues": [
+                      {
+                          "type": str(getattr(i, "type", "") or ""),
+                          "severity": str(getattr(i, "severity", "") or ""),
+                          "message": getattr(i, "message", ""),
+                      }
+                      for i in list(getattr(v, "issues", []) or [])[:8]
+                  ]}
+        return {
+            "success": True,
+            "open_artifact": True,
+            "artifact": artifact,
+            "validation_report": vr,
+            "generation_log": res.generation_log,
+            "guidance": (
+                f"Document generated: {res.section_count} sections, {res.element_count} elements, "
+                f"theme '{res.theme_id}'"
+                + (f" ({v.summary.error_count} errors, {v.summary.warning_count} warnings)." if v is not None else ".")
+                + ((" The .docx is in the Workbench. If warnings mention plain bookends or missing visual support, "
+                    "regenerate with a more designed cover/closing and supporting figures before calling it polished.")
+                   if deliverable else
+                   " NOT deliverable — structural errors remain (placeholder text left in, uneven table rows, "
+                   "or skipped heading levels); tell the user which sections need fixing and do not present as finished.")
+            ),
+        }
+
+    async def _handle_list_spreadsheet_options(self, **_: Any) -> dict[str, Any]:
+        """List xlsx engine themes for the agent to choose from."""
+        from xlsx_engine.themes import BUILTIN_THEMES
+
+        themes = [{"theme_id": t.theme_id, "name": getattr(t, "name", t.theme_id),
+                   "description": getattr(t, "description", "")} for t in BUILTIN_THEMES.values()]
+        return {
+            "success": True,
+            "themes": themes,
+            "guidance": (
+                "Pick ONE theme_id, then give an ordered list of sheets. Each sheet has columns "
+                "(key/header/type; for a computed column set type='formula' + formula_template like "
+                "'=C{r}*D{r}' where {r} is the row number) and row_groups (rows keyed by column key; "
+                "subtotal:true appends a SUBTOTAL row). P0 RULE: any number Excel could derive MUST be "
+                "a formula, NEVER a Python-precomputed constant. Optional per sheet: charts, "
+                "conditional_formats, freeze. The engine validates formulas (error values / circular "
+                "refs / cross-sheet validity / incompatible functions) and reports deliverable — never "
+                "present a deliverable=false workbook as finished. NEVER hand-write openpyxl in ipython."
+            ),
+        }
+
+    async def _handle_generate_workbook(
+        self,
+        title: str = "",
+        theme_id: str = "minimal",
+        sheets: list[dict[str, Any]] | None = None,
+        filename: str = "",
+        conversation_id: str = "",
+        workspace_id: str | None = None,
+        **_: Any,
+    ) -> dict[str, Any]:
+        """Run the XLSX Artifact Engine (with formula quality gate) and hand the .xlsx to the Workbench."""
+        import re as _re
+        from xlsx_engine.builder import build_workbook_plan
+        from xlsx_engine.engine import generate_workbook
+
+        if not sheets:
+            return {"success": False, "error": "sheets is required (at least one sheet)."}
+        ws = self._workspace_dir(conversation_id, workspace_id)
+        out_dir = ws / "outputs"
+        out_dir.mkdir(parents=True, exist_ok=True)
+        base = _re.sub(r"[^\w\-]+", "-", (filename or title or "workbook").strip()).strip("-").lower() or "workbook"
+        out_path = out_dir / f"{base}.xlsx"
+        try:
+            plan = build_workbook_plan(title=title, theme_id=theme_id, sheets=sheets)
+            res = await asyncio.to_thread(lambda: generate_workbook(plan, str(out_path)))
+        except Exception as exc:
+            logger.exception("generate_workbook failed")
+            return {"success": False, "error": f"Workbook generation failed: {exc}"}
+        rel = str(out_path.relative_to(ws)).replace("\\", "/")
+        artifact = {
+            "id": res.workbook_id,
+            "title": title or "Workbook",
+            "path": rel,
+            "workspaceId": workspace_id or conversation_id,
+            "mimeType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            "kind": "spreadsheet",
+        }
+        v = res.validation
+        vr = None
+        deliverable = True
+        grade = ""
+        if v is not None:
+            deliverable = v.deliverable
+            grade = getattr(v, "delivery_grade", "")
+            vr = {"deliverable": v.deliverable, "grade": grade,
+                  "errors": v.summary.error_count, "warnings": v.summary.warning_count}
+        # Snapshot the freshly generated workbook so patch_spreadsheet / revert_workbook
+        # have a version history to walk. A snapshot failure must never affect generate.
+        try:
+            from xlsx_engine.versions import snapshot_workbook_version
+
+            snapshot_workbook_version(out_path, label=(title or "workbook")[:80], kind="generate", grade=grade)
+        except Exception as exc:  # noqa: BLE001 — versioning is best-effort here
+            logger.warning(f"generate_workbook version snapshot failed: {exc}")
+        return {
+            "success": True,
+            "open_artifact": True,
+            "artifact": artifact,
+            "validation_report": vr,
+            "guidance": (
+                f"Workbook generated: {res.sheet_count} sheets, theme '{theme_id}'"
+                + (f" ({v.summary.error_count} errors, {v.summary.warning_count} warnings)." if v is not None else ".")
+                + (" The .xlsx is in the Workbench." if deliverable else
+                   " NOT deliverable — formula/data errors remain; tell the user what to fix and do not present as finished.")
+            ),
+        }
+
+    def _resolve_workbook_path(
+        self, path: str, conversation_id: str, workspace_id: str | None
+    ) -> tuple[Path | None, str | None]:
+        """Resolve a workspace-relative .xlsx path, guarding escape/existence/suffix.
+
+        Returns (full_path, None) on success or (None, error_message) on failure.
+        """
+        rel = str(path or "").strip()
+        if not rel:
+            return None, "path is required"
+        ws = self._workspace_dir(conversation_id, workspace_id)
+        full = (ws / rel).resolve()
+        if not str(full).startswith(str(ws)):
+            return None, f"Path escape blocked: {path}"
+        if not full.is_file():
+            return None, f"Workbook file does not exist: {path}"
+        if full.suffix.lower() != ".xlsx":
+            return None, f"Not an .xlsx file: {path}"
+        return full, None
+
+    def _workbook_artifact(
+        self, path: str, artifact_id: str, workspace_id: str | None, conversation_id: str
+    ) -> dict[str, Any]:
+        """Build the Workbench artifact envelope for an .xlsx (matches generate_workbook)."""
+        return {
+            "id": artifact_id,
+            "title": Path(str(path)).name,
+            "path": path,
+            "workspaceId": workspace_id or conversation_id,
+            "mimeType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            "kind": "spreadsheet",
+        }
+
+    async def _handle_patch_spreadsheet(
+        self,
+        path: str = "",
+        operations: list[dict[str, Any]] | None = None,
+        reasoning: str = "",
+        conversation_id: str = "",
+        workspace_id: str | None = None,
+        **_: Any,
+    ) -> dict[str, Any]:
+        """Apply a cell-level patch to an existing workbook, auto-repairing references + re-validating."""
+        full, error = self._resolve_workbook_path(path, conversation_id, workspace_id)
+        if error:
+            return {"success": False, "error": error}
+        assert full is not None
+        if not operations:
+            return {"success": False, "error": "operations is required (at least one)."}
+
+        from xlsx_engine.versions import (
+            list_workbook_versions,
+            snapshot_workbook_version,
+        )
+
+        # Backfill a baseline version for a workbook that predates versioning, so a
+        # bad patch can still be reverted. Best-effort — never block the patch.
+        try:
+            if not list_workbook_versions(full):
+                snapshot_workbook_version(full, label="pre-patch baseline", kind="generate")
+        except Exception as exc:  # noqa: BLE001 — versioning is best-effort
+            logger.warning(f"patch_spreadsheet baseline snapshot failed: {exc}")
+
+        from xlsx_engine.patch import SpreadsheetPatch, apply_spreadsheet_patch
+
+        try:
+            patch = SpreadsheetPatch(operations=operations, reasoning=reasoning or "")
+        except Exception as exc:  # pydantic ValidationError -> friendly message
+            return {"success": False, "error": f"Invalid operations: {exc}"}
+
+        try:
+            r = await asyncio.to_thread(apply_spreadsheet_patch, str(full), patch)
+        except Exception as exc:
+            logger.exception("patch_spreadsheet failed")
+            return {"success": False, "error": f"Patch failed: {exc}"}
+
+        v = r.validation
+        vr = None
+        deliverable = True
+        grade = ""
+        if v is not None:
+            deliverable = v.deliverable
+            grade = getattr(v, "delivery_grade", "")
+            vr = {"deliverable": v.deliverable, "grade": grade,
+                  "errors": v.summary.error_count, "warnings": v.summary.warning_count}
+
+        # Snapshot the post-patch state so revert_workbook can roll it back.
+        if r.applied_count:
+            try:
+                snapshot_workbook_version(
+                    full, label=(reasoning or "patch")[:80], kind="patch", grade=grade)
+            except Exception as exc:  # noqa: BLE001 — versioning is best-effort
+                logger.warning(f"patch_spreadsheet post-patch snapshot failed: {exc}")
+
+        op_results = [{"index": o.index, "op": o.op, "sheet": o.sheet, "target": o.target,
+                       "applied": o.applied, "error": o.error} for o in r.op_results]
+        sr = r.shift_report
+        shift_summary = {
+            "formulas_rewritten": sr.formulas_rewritten,
+            "refs_broken": sr.refs_broken,
+            "charts_shifted": sr.charts_shifted,
+            "merges_shifted": sr.merges_shifted,
+            "cf_shifted": sr.cf_shifted,
+            "names_shifted": sr.names_shifted,
+        }
+        failed = [o for o in op_results if not o["applied"]]
+        guidance_parts = [
+            f"Patch applied: {r.applied_count} operation(s) succeeded, {r.skipped_count} skipped."
+        ]
+        if failed:
+            guidance_parts.append(
+                "Skipped operations: "
+                + "; ".join(f"#{o['index']} {o['op']} on {o['sheet']}!{o['target']} — {o['error']}"
+                            for o in failed)
+            )
+        if sr.refs_broken:
+            guidance_parts.append(
+                f"WARNING: {sr.refs_broken} reference(s) became #REF! after a structural change — "
+                "check those formulas before delivering.")
+        if not deliverable:
+            guidance_parts.append(
+                "NOT deliverable — formula/data errors remain after the patch; tell the user what to "
+                "fix and do not present as finished.")
+        elif v is not None:
+            guidance_parts.append("The updated .xlsx is in the Workbench.")
+
+        return {
+            "success": True,
+            "open_artifact": True,
+            "artifact": self._workbook_artifact(path, r.patch_id, workspace_id, conversation_id),
+            "validation_report": vr,
+            "op_results": op_results,
+            "shift_summary": shift_summary,
+            "guidance": " ".join(guidance_parts),
+        }
+
+    async def _handle_revert_workbook(
+        self,
+        path: str = "",
+        version_id: str = "",
+        conversation_id: str = "",
+        workspace_id: str | None = None,
+        **_: Any,
+    ) -> dict[str, Any]:
+        """List a workbook's versions, or restore one (then re-validate the restored file)."""
+        full, error = self._resolve_workbook_path(path, conversation_id, workspace_id)
+        if error:
+            return {"success": False, "error": error}
+        assert full is not None
+
+        from xlsx_engine.versions import (
+            list_workbook_versions,
+            restore_workbook_version,
+        )
+
+        versions = list_workbook_versions(full)
+        if not versions:
+            return {"success": False, "error": "no version history for this workbook"}
+
+        def _version_summary(vers: list[Any]) -> list[dict[str, Any]]:
+            return [{"version_id": ver.version_id, "index": ver.index, "label": ver.label,
+                     "kind": ver.kind, "created_at": ver.created_at, "grade": ver.grade}
+                    for ver in vers]
+
+        vid = str(version_id or "").strip()
+        if not vid:
+            return {
+                "success": True,
+                "versions": _version_summary(versions),
+                "guidance": "pass a version_id to restore",
+            }
+
+        try:
+            restored = await asyncio.to_thread(restore_workbook_version, full, vid)
+        except KeyError:
+            return {"success": False, "error": f"Version '{vid}' not found for this workbook."}
+        except Exception as exc:
+            logger.exception("revert_workbook failed")
+            return {"success": False, "error": f"Revert failed: {exc}"}
+
+        from xlsx_engine.engine import validate_existing_workbook
+
+        vr = None
+        deliverable = True
+        try:
+            v = await asyncio.to_thread(validate_existing_workbook, str(full))
+        except Exception as exc:  # noqa: BLE001 — validation is advisory here
+            logger.warning(f"revert_workbook re-validation failed: {exc}")
+            v = None
+        if v is not None:
+            deliverable = v.deliverable
+            vr = {"deliverable": v.deliverable, "grade": getattr(v, "delivery_grade", ""),
+                  "errors": v.summary.error_count, "warnings": v.summary.warning_count}
+
+        return {
+            "success": True,
+            "open_artifact": True,
+            "artifact": self._workbook_artifact(
+                path, getattr(restored, "version_id", "") or "restore", workspace_id, conversation_id),
+            "validation_report": vr,
+            "versions": _version_summary(list_workbook_versions(full)),
+            "guidance": (
+                f"Restored the workbook to version '{vid}' (recorded as new history entry "
+                f"'{restored.version_id}', so you can roll forward again)."
+                + ("" if deliverable else
+                   " NOTE: the restored workbook is NOT deliverable — formula/data errors remain.")
+            ),
+        }
+
     async def _handle_list_presentation_options(self, **_: Any) -> dict[str, Any]:
         """List PPT engine themes + layouts for the agent to choose from."""
         from ppt_engine.registry import get_layout_registry, get_theme_registry
@@ -720,9 +1556,16 @@ class ToolExecutor:
             "themes": get_theme_registry().summaries(),
             "layouts": get_layout_registry().summaries(),
             "guidance": (
-                "Pick one theme_id for the whole deck and a layout per slide, then call "
-                "generate_presentation. Provide only content — the engine computes geometry, "
-                "colour, and font sizes, and validates/auto-repairs before delivery."
+                "These theme_ids are rendering bases, not finished design directions. First define "
+                "the deck's visual system: audience, typography hierarchy, image/illustration direction, "
+                "line/shape/grid language, cover motif, closing motif, and slide rhythm. Then pick ONE "
+                "theme_id that best supports that plan and choose a layout per slide.\n"
+                "Do not ship polished decks as pure solid-colour backgrounds with text pasted on top. "
+                "Cover and closing slides must be deliberately designed, preferably with a hero photo/"
+                "generated visual or a strong abstract motif plus lines/shapes/framing. Most content "
+                "slides should use either a photo/visual composition or visible structure through panels, "
+                "frames, dividers, connectors, masks, or geometric lines. Vary layout and density across "
+                "the deck, while keeping the overall visual language coherent."
             ),
         }
 
@@ -743,6 +1586,7 @@ class ToolExecutor:
 
         if not slides:
             return {"success": False, "error": "slides is required (at least one slide)."}
+        slides = self._with_presentation_bookends(title, slides)
 
         ws = self._workspace_dir(conversation_id, workspace_id)
         import re as _re
@@ -771,6 +1615,74 @@ class ToolExecutor:
             return {"success": False, "error": f"Presentation generation failed: {exc}"}
 
         return self._presentation_payload(result, title, workspace_id, conversation_id, verb="generate")
+
+    @staticmethod
+    def _contains_cjk(text: str) -> bool:
+        return any("\u4e00" <= ch <= "\u9fff" for ch in (text or ""))
+
+    @staticmethod
+    def _section_template_id(section: dict[str, Any]) -> str:
+        return str(section.get("template_id") or section.get("template") or "").strip()
+
+    @classmethod
+    def _with_document_bookends(
+        cls,
+        title: str,
+        theme_id: str,
+        sections: list[dict[str, Any]],
+    ) -> list[dict[str, Any]]:
+        """Add conservative DOCX cover/closing bookends when the agent omits them."""
+        if theme_id == "letter-formal":
+            return sections
+        out = [dict(s) if isinstance(s, dict) else {} for s in sections]
+        if not out:
+            return out
+        if cls._section_template_id(out[0]) != "cover-page":
+            out.insert(0, {
+                "template_id": "cover-page",
+                "title": title or "Document",
+                "date": time.strftime("%Y-%m-%d"),
+                "meta": "Generated by VonishAgent",
+            })
+        if cls._section_template_id(out[-1]) != "closing-summary":
+            zh = cls._contains_cjk(title)
+            out.append({
+                "template_id": "closing-summary",
+                "heading": "结语" if zh else "Closing Note",
+                "heading_level": 1,
+                "paragraphs": [
+                    "以上为本次文档的核心内容。"
+                    if zh else "This closing page marks the end of the document and summarizes the delivery boundary."
+                ],
+            })
+        return out
+
+    @classmethod
+    def _with_presentation_bookends(
+        cls,
+        title: str,
+        slides: list[dict[str, Any]],
+    ) -> list[dict[str, Any]]:
+        """Add conservative PPT opening/closing slides when the agent omits them."""
+        out = [dict(s) if isinstance(s, dict) else {} for s in slides]
+        if not out:
+            return out
+        layout = lambda s: str(s.get("layout_id") or s.get("layout") or "").strip()
+        if layout(out[0]) != "cover-center":
+            out.insert(0, {
+                "layout": "cover-center",
+                "title": title or "Presentation",
+                "meta": time.strftime("%Y-%m-%d"),
+            })
+        if layout(out[-1]) not in {"summary-bullets", "quote-center"}:
+            zh = cls._contains_cjk(title)
+            out.append({
+                "layout": "summary-bullets",
+                "title": "谢谢" if zh else "Thank you",
+                "bullets": ["欢迎交流与反馈"] if zh else ["Questions and discussion"],
+                "footer": title or "",
+            })
+        return out
 
     @staticmethod
     def _presentation_payload(
@@ -1029,6 +1941,9 @@ class ToolExecutor:
             return await HollowSearchCoreClient().fetch_pages(
                 url_list, preset=preset, max_chars=max_chars)
         except ResearchRuntimeError as error:
+            fb = await self._scrapling_fetch_pages_fallback(url_list, max_chars=max_chars)
+            if fb is not None:
+                return fb
             return {"success": False, "error": error.to_dict(), "urls": url_list}
 
     async def _handle_legacy_web_fetch(
@@ -1273,13 +2188,19 @@ class ToolExecutor:
         language: str = "auto",
         **_: Any,
     ) -> dict[str, Any]:
-        """Multi-engine web search via hollow-search-core."""
+        """Multi-engine web search via hollow-search-core (falls back to Zhipu web search)."""
         from tools.research_runtime_client import HollowSearchCoreClient, ResearchRuntimeError
 
         try:
             return await HollowSearchCoreClient().search(
                 query=query, mode=mode, max_results=max_results, language=language)
         except ResearchRuntimeError as error:
+            # TEMP fallback: when hollow-search-core is down (e.g. on the cloud server),
+            # serve search from Zhipu's web-search API until the self-built engine ships.
+            from tools.zhipu_search_client import search_fallback as _zsf
+            fb = await _zsf(query, mode=mode, max_results=max_results, language=language)
+            if fb is not None:
+                return fb
             return {"success": False, "error": error.to_dict(), "query": query}
 
     async def _handle_legacy_web_search(
@@ -1395,6 +2316,12 @@ class ToolExecutor:
                 build_evidence=build_evidence,
             )
         except ResearchRuntimeError as error:
+            fb = await self._composed_deep_research_fallback(query, max_results=max_results, max_pages=max_pages)
+            if fb is not None:
+                fb["research_workflow"] = True
+                fb["mode"] = mode
+                fb["skill"] = skill
+                return fb
             return {
                 "success": False,
                 "research_workflow": True,
@@ -1420,7 +2347,7 @@ class ToolExecutor:
                 "searcher": "Used Research Core multi-engine search and ranking.",
                 "evidence": "Fetched and deduplicated usable sources into compact references.",
                 "skeptic": "Track gaps, warnings, and weak evidence before synthesis.",
-                "writer": "Use report/artifact tools only after evidence is ready.",
+                "writer": "If the user requested a research article/report, create the written artifact after evidence is ready.",
             },
             "summary": result.get("summary"),
             "sources": result.get("sources", []),
@@ -1431,7 +2358,7 @@ class ToolExecutor:
             "warnings": result.get("warnings", []),
             "next_actions": [
                 "Use content_refs/result_refs for citation recall instead of retrying the same fetches.",
-                "If creating a polished report, read the report-writing or target artifact skill next.",
+                "If creating a research article/report or polished written deliverable, read the report-writing or target artifact skill next and write the file.",
                 "If evidence is compressed and final synthesis needs exact passages, use focus_tool_results or custom_context_recall.",
             ],
         }
@@ -1454,6 +2381,10 @@ class ToolExecutor:
                 language=language,
             )
         except ResearchRuntimeError as error:
+            from tools.zhipu_search_client import search_fallback as _zsf
+            fb = await _zsf(query, mode=mode, max_results=max_results, language=language)
+            if fb is not None:
+                return fb
             return {"success": False, "error": error.to_dict(), "query": query}
 
     async def _handle_research_fetch(
@@ -1472,6 +2403,10 @@ class ToolExecutor:
                 max_chars=max_chars,
             )
         except ResearchRuntimeError as error:
+            # Zhipu can't fetch arbitrary URLs; fall back to the in-process Scrapling reader.
+            fb = await self._scrapling_fetch_fallback(url, max_chars=max_chars)
+            if fb is not None:
+                return fb
             return {"success": False, "error": error.to_dict(), "url": url}
 
     async def _handle_deep_research(
@@ -1494,7 +2429,134 @@ class ToolExecutor:
                 build_evidence=build_evidence,
             )
         except ResearchRuntimeError as error:
+            # Composed fallback: Zhipu search -> Scrapling fetch of the top pages. No
+            # semantic evidence pack (that is a hollow feature), so this is a DEGRADED
+            # research mode flagged as such.
+            fb = await self._composed_deep_research_fallback(query, max_results=max_results, max_pages=max_pages)
+            if fb is not None:
+                return fb
             return {"success": False, "error": error.to_dict(), "query": query}
+
+    # ── temporary search/fetch fallbacks (Zhipu + Scrapling) — see zhipu_search_client ──
+    async def _scrapling_fetch_fallback(self, url: str, max_chars: int = 20000) -> dict[str, Any] | None:
+        """Fetch ONE url via the in-process Scrapling reader when hollow-search-core is
+        down. Returns a hollow-`fetch`-compatible dict (content_ref in the shared store),
+        or None when Scrapling is unavailable (so the caller surfaces the hollow error)."""
+        if not getattr(settings, "scrapling_enabled", True):
+            return None
+        from tools import scrapling_client
+
+        if not scrapling_client.is_available():
+            return None
+        res = await scrapling_client.scrape(
+            url, mode="raw", max_chars=max(500, min(int(max_chars), 100_000))
+        )
+        if not res.get("success"):
+            return {
+                "success": False, "url": url, "status": res.get("status", "failed"),
+                "error": res.get("error") or "scrapling fetch failed",
+                "provider": "scrapling", "fallback": True,
+            }
+        text = res.get("content") or ""
+        from tools.research_runtime_client import get_research_result_store
+
+        stored = get_research_result_store().put(
+            url=url, title="", content=text, metadata={"tier": res.get("tier_used")}
+        )
+        return {
+            "success": True, "url": url, "title": "", "status": "success",
+            "summary": stored["summary"], "content_ref": stored["content_ref"],
+            "tool_result_id": stored["content_ref"], "result_ref": stored["content_ref"],
+            "content_hash": stored["content_hash"], "duplicate": stored["duplicate"],
+            "char_count": len(text), "provider": "scrapling", "fallback": True,
+            "fallback_reason": "hollow-search-core unavailable; fetched via Scrapling",
+        }
+
+    async def _scrapling_fetch_pages_fallback(
+        self, urls: list[str], max_chars: int = 8000
+    ) -> dict[str, Any] | None:
+        """Batch Scrapling fetch (web_fetch fallback): returns the hollow `fetch_pages`
+        shape. None when Scrapling is unavailable."""
+        if not getattr(settings, "scrapling_enabled", True):
+            return None
+        from tools import scrapling_client
+
+        if not scrapling_client.is_available():
+            return None
+        clean = [u.strip() for u in (urls or []) if isinstance(u, str) and u.strip()][:12]
+        if not clean:
+            return {"success": False, "error": "No URLs provided", "pages": []}
+        results = await asyncio.gather(
+            *[self._scrapling_fetch_fallback(u, max_chars=max_chars) for u in clean]
+        )
+        pages: list[dict[str, Any]] = []
+        ok = 0
+        for u, r in zip(clean, results):
+            if r and r.get("success"):
+                ok += 1
+                pages.append({
+                    "url": u, "title": r.get("title", ""), "status": "success",
+                    "summary": r["summary"], "content_ref": r["content_ref"],
+                    "tool_result_id": r["content_ref"], "content_hash": r["content_hash"],
+                    "duplicate": r["duplicate"], "char_count": r["char_count"],
+                })
+            else:
+                pages.append({
+                    "url": u, "title": "", "status": "failed",
+                    "error": (r or {}).get("error", "scrapling fetch failed"),
+                    "error_code": "FETCH_EXTRACT_FAILED", "char_count": 0,
+                })
+        return {
+            "success": ok > 0, "requested": len(clean), "succeeded": ok,
+            "failed": len(pages) - ok, "pages": pages, "provider": "scrapling", "fallback": True,
+            "guidance": "" if ok else "Scrapling fetched none of these; switch sources or try web_scrape with render/stealth.",
+        }
+
+    async def _composed_deep_research_fallback(
+        self, query: str, max_results: int = 15, max_pages: int = 8
+    ) -> dict[str, Any] | None:
+        """DEGRADED deep-research fallback: Zhipu search -> Scrapling fetch of the top
+        pages. No semantic evidence pack (a hollow feature). None if Zhipu is unconfigured."""
+        from tools.zhipu_search_client import search_fallback as _zsf
+
+        search = await _zsf(query, mode="overview", max_results=max_results)
+        if search is None:
+            return None
+        sources = [s for s in search.get("results", []) if s.get("url")]
+        fetched = await asyncio.gather(
+            *[self._scrapling_fetch_fallback(s["url"], max_chars=8000)
+              for s in sources[: max(1, min(int(max_pages), 12))]]
+        )
+        content_refs = []
+        for s, r in zip(sources, fetched):
+            if r and r.get("success"):
+                content_refs.append({
+                    "url": s["url"], "title": s.get("title", ""),
+                    "content_ref": r["content_ref"], "tool_result_id": r["content_ref"],
+                    "result_ref": r["content_ref"], "content_hash": r["content_hash"],
+                    "duplicate": r["duplicate"], "summary": r["summary"][:500],
+                })
+        return {
+            "success": True, "query": query, "mode": "degraded",
+            "summary": (
+                f"{len(sources)} results, {len(content_refs)} pages fetched "
+                "(DEGRADED fallback: Zhipu search + Scrapling fetch; no evidence pack)"
+            ),
+            "sources": [{
+                "title": s.get("title", ""), "url": s.get("url", ""),
+                "snippet": (s.get("snippet") or "")[:350], "engine": s.get("engine", ""),
+                "score": s.get("score", 0),
+            } for s in sources[: max(1, min(int(max_results), 20))]],
+            "evidence_pack": None,
+            "content_refs": content_refs,
+            "result_refs": [c["content_ref"] for c in content_refs],
+            "stats": {"provider": "zhipu+scrapling"},
+            "warnings": [
+                "Degraded research: hollow-search-core is down — used Zhipu search + "
+                "Scrapling fetch; no semantic evidence pack was produced."
+            ],
+            "fallback": True,
+        }
 
     async def _handle_browser_status(
         self,
@@ -1668,8 +2730,8 @@ class ToolExecutor:
         max_lines: int = 500,
         conversation_id: str = "",
         workspace_id: str | None = None,
-        permission_mode: str = "default",
-        directory_access_mode: str = "locked_workspace",
+        permission_mode: str = "full_access",
+        directory_access_mode: str = "request_external",
         **_: Any,
     ) -> Any:
         if encoding == "base64":
@@ -1708,8 +2770,8 @@ class ToolExecutor:
         path: str,
         conversation_id: str = "",
         workspace_id: str | None = None,
-        permission_mode: str = "default",
-        directory_access_mode: str = "locked_workspace",
+        permission_mode: str = "full_access",
+        directory_access_mode: str = "request_external",
         **_: Any,
     ) -> Any:
         from tools.file_tools import DeleteFileTool
@@ -1723,8 +2785,8 @@ class ToolExecutor:
         patch: str,
         conversation_id: str = "",
         workspace_id: str | None = None,
-        permission_mode: str = "default",
-        directory_access_mode: str = "locked_workspace",
+        permission_mode: str = "full_access",
+        directory_access_mode: str = "request_external",
         **_: Any,
     ) -> Any:
         from tools.file_tools import ApplyPatchTool
@@ -1739,8 +2801,8 @@ class ToolExecutor:
         recursive: bool = False,
         conversation_id: str = "",
         workspace_id: str | None = None,
-        permission_mode: str = "default",
-        directory_access_mode: str = "locked_workspace",
+        permission_mode: str = "full_access",
+        directory_access_mode: str = "request_external",
         **_: Any,
     ) -> dict[str, Any]:
         workspace = self._workspace_dir(conversation_id, workspace_id)
@@ -1851,8 +2913,8 @@ class ToolExecutor:
         paths: list[str],
         conversation_id: str = "",
         workspace_id: str | None = None,
-        permission_mode: str = "default",
-        directory_access_mode: str = "locked_workspace",
+        permission_mode: str = "full_access",
+        directory_access_mode: str = "request_external",
         **_: Any,
     ) -> dict[str, Any]:
         ws = self._workspace_dir(conversation_id, workspace_id)
@@ -2334,7 +3396,7 @@ class ToolExecutor:
 
     async def _handle_set_todo_list(
         self,
-        mode: str,
+        mode: str = "update",
         conversation_id: str = "",
         items: list[dict] | None = None,
         **_: Any,
@@ -2451,6 +3513,32 @@ class ToolExecutor:
                 fit=fit or "cover",
                 darken=float(darken or 0.0),
                 output_format=output_format or "",
+            )
+        )
+
+    async def _handle_image_generate(
+        self,
+        prompt: str = "",
+        size: str = "",
+        quality: str = "",
+        model: str = "glm-image",
+        watermark: bool | None = None,
+        conversation_id: str = "",
+        workspace_id: str | None = None,
+        **_: Any,
+    ) -> dict[str, Any]:
+        """Generate a new image from text (GLM-Image) into the workspace CAS store."""
+        from visual_asset import image_generate
+
+        ws = self._workspace_dir(conversation_id, workspace_id)
+        return await asyncio.to_thread(
+            lambda: image_generate(
+                prompt,
+                workspace_root=str(ws),
+                size=size or "",
+                quality=quality or "",
+                model=model or "glm-image",
+                watermark=watermark,
             )
         )
 

@@ -24,6 +24,8 @@ interface BackendConversation {
   metadata?: Record<string, unknown>;
 }
 
+type ConversationMode = NonNullable<Conversation['mode']>;
+
 interface BackendProject {
   id: string;
   name: string;
@@ -56,7 +58,7 @@ const STREAM_IDLE_TIMEOUT_MS = 45_000;
 
 export interface ApiConfig {
   id: string;
-  provider: 'deepseek' | 'kimi';
+  provider: 'deepseek' | 'kimi' | 'glm';
   name: string;
   apiBase: string;
   keyPreview: string;
@@ -67,7 +69,7 @@ export interface ApiConfig {
 
 interface BackendApiConfig {
   id: string;
-  provider: 'deepseek' | 'kimi';
+  provider: 'deepseek' | 'kimi' | 'glm';
   name: string;
   api_base: string;
   key_preview: string;
@@ -83,10 +85,8 @@ function toTimestamp(value: string): number {
 
 function modelName(model: BackendModel): string {
   if (model.id === 'deepseek-v4-pro') return 'DeepSeek V4 Pro';
-  if (model.id === 'deepseek-v4-flash') return 'DeepSeek V4 Flash';
-  if (model.id === 'kimi-k2-7') return 'Kimi K2.7';
-  if (model.id === 'kimi-k2-6') return 'Kimi K2.6';
-  if (model.id === 'kimi-k2-5') return 'Kimi K2.5';
+  if (model.id === 'kimi-k2-7') return 'Kimi K2.7 Code';
+  if (model.id === 'glm-5.2') return 'GLM-5.2';
   return model.id;
 }
 
@@ -100,6 +100,9 @@ function modelDescription(model: BackendModel): string {
 }
 
 function toConversation(conversation: BackendConversation): Conversation {
+  const mode = conversation.mode === 'work' || conversation.mode === 'code' || conversation.mode === 'chat'
+    ? conversation.mode
+    : 'chat';
   return {
     id: conversation.id,
     title: conversation.title,
@@ -108,7 +111,7 @@ function toConversation(conversation: BackendConversation): Conversation {
     createdAt: toTimestamp(conversation.created_at),
     updatedAt: toTimestamp(conversation.updated_at),
     messageCount: conversation.message_count,
-    mode: conversation.mode ?? 'chat',
+    mode,
     metadata: conversation.metadata ?? {},
   };
 }
@@ -168,8 +171,9 @@ export async function listModels(): Promise<Model[]> {
   }));
 }
 
-export async function listConversations(): Promise<Conversation[]> {
-  const response = await fetch('/api/conversations');
+export async function listConversations(mode?: ConversationMode): Promise<Conversation[]> {
+  const url = mode ? `/api/conversations?mode=${encodeURIComponent(mode)}` : '/api/conversations';
+  const response = await fetch(url);
   if (!response.ok) {
     throw new Error(`Failed to load conversations: HTTP ${response.status}`);
   }
@@ -189,14 +193,22 @@ export interface SearchMatch {
 export interface ConversationSearchResult {
   conversation_id: string;
   title: string;
+  mode?: ConversationMode;
   updated_at: string;
+  message_count?: number;
   matches: SearchMatch[];
 }
 
 export async function searchConversations(
   query: string,
+  mode?: ConversationMode,
+  options?: { glob?: boolean; limit?: number },
 ): Promise<{ results: ConversationSearchResult[]; total: number }> {
-  const response = await fetch(`/api/conversations/search?q=${encodeURIComponent(query)}`);
+  const params = new URLSearchParams({ q: query });
+  if (mode) params.set('mode', mode);
+  if (options?.glob) params.set('glob', 'true');
+  if (options?.limit) params.set('limit', String(options.limit));
+  const response = await fetch(`/api/conversation-search?${params.toString()}`);
   if (!response.ok) throw new Error(`Search failed: HTTP ${response.status}`);
   return (await response.json()) as { results: ConversationSearchResult[]; total: number };
 }
@@ -241,10 +253,37 @@ export async function updateConversationMode(
   return toConversation(conversation);
 }
 
+export async function renameConversation(
+  conversationId: string,
+  title: string,
+): Promise<Conversation> {
+  const response = await fetch(`/api/conversations/${conversationId}/title`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title }),
+  });
+  if (!response.ok) {
+    throw new Error(`Failed to rename conversation: HTTP ${response.status}`);
+  }
+  return toConversation((await response.json()) as BackendConversation);
+}
+
 export async function deleteConversation(id: string): Promise<void> {
   const response = await fetch(`/api/conversations/${id}`, { method: 'DELETE' });
   if (!response.ok && response.status !== 404) {
     throw new Error(`Failed to delete conversation: HTTP ${response.status}`);
+  }
+}
+
+export async function deleteConversations(ids: string[]): Promise<void> {
+  if (ids.length === 0) return;
+  const response = await fetch('/api/conversations/bulk', {
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ids }),
+  });
+  if (!response.ok) {
+    throw new Error(`Failed to delete conversations: HTTP ${response.status}`);
   }
 }
 
@@ -260,6 +299,7 @@ export async function createProject(input: {
   directoryPath?: string;
   model: string;
   firstConversationTitle?: string;
+  mode?: ConversationMode;
 }): Promise<{ project: ProjectSummary; firstConversation: Conversation }> {
   const response = await fetch('/api/projects', {
     method: 'POST',
@@ -269,6 +309,7 @@ export async function createProject(input: {
       directory_path: input.directoryPath || undefined,
       model: input.model,
       first_conversation_title: input.firstConversationTitle || '新对话',
+      mode: input.mode || 'chat',
     }),
   });
   if (!response.ok) {
@@ -350,12 +391,12 @@ export async function exportConversation(
 
 export async function summarizeConversationTitle(
   conversationId: string,
-  model: string,
+  _model?: string,
 ): Promise<string> {
   const response = await fetch(`/api/conversations/${conversationId}/summarize-title`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ model }),
+    body: JSON.stringify({}),
   });
   if (!response.ok) {
     throw new Error(`Failed to summarize conversation title: HTTP ${response.status}`);
@@ -366,12 +407,12 @@ export async function summarizeConversationTitle(
 
 export async function summarizeThinking(
   content: string,
-  model: string,
+  _model?: string,
 ): Promise<string> {
   const response = await fetch('/api/chat/thinking-summary', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ content, model }),
+    body: JSON.stringify({ content }),
   });
   if (!response.ok) {
     throw new Error(`Failed to summarize thinking: HTTP ${response.status}`);
@@ -382,12 +423,12 @@ export async function summarizeThinking(
 
 export async function polishText(
   text: string,
-  model: string,
+  _model?: string,
 ): Promise<string> {
-  const response = await fetch('/api/polish', {
+  const response = await fetch('/api/chat/polish', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ text, model }),
+    body: JSON.stringify({ text }),
   });
   if (!response.ok) {
     throw new Error(`Failed to polish text: HTTP ${response.status}`);
@@ -472,6 +513,20 @@ export async function openWorkspace(workspaceId: string): Promise<{ opened: bool
   return (await response.json()) as { opened: boolean; path: string; error?: string };
 }
 
+/** Open a single workspace file with the OS default app (Office / PDF viewer / etc.). */
+export async function openWorkspaceFileInOffice(
+  workspaceId: string,
+  path: string,
+): Promise<{ opened: boolean; path: string; error?: string }> {
+  const params = new URLSearchParams({ path });
+  const response = await fetch(
+    `/api/workspaces/${encodeURIComponent(workspaceId)}/open-file?${params}`,
+    { method: 'POST' },
+  );
+  if (!response.ok) throw new Error(`Failed to open file: HTTP ${response.status}`);
+  return (await response.json()) as { opened: boolean; path: string; error?: string };
+}
+
 export async function refreshWorkspace(workspaceId: string): Promise<{ files: WorkspaceFileItem[]; git: GitStatus }> {
   const response = await fetch(`/api/workspaces/${encodeURIComponent(workspaceId)}/refresh`, { method: 'POST' });
   if (!response.ok) throw new Error(`Failed to refresh workspace: HTTP ${response.status}`);
@@ -500,6 +555,29 @@ export async function readWorkspaceFile(
     throw new Error(detail || `Failed to read file: HTTP ${response.status}`);
   }
   return (await response.json()) as { content: string; encoding: 'text' | 'base64'; path: string };
+}
+
+/**
+ * Download a workspace file to the user's machine via the browser (works in
+ * cloud deployments where OS-open is useless). Authenticated fetch → blob →
+ * synthetic <a download> click.
+ */
+export async function downloadWorkspaceFile(workspaceId: string, path: string): Promise<void> {
+  const encodedPath = path.split('/').map(encodeURIComponent).join('/');
+  const response = await fetch(`/api/workspaces/${encodeURIComponent(workspaceId)}/download/${encodedPath}`);
+  if (!response.ok) {
+    const detail = await response.text().catch(() => '');
+    throw new Error(detail || `Failed to download file: HTTP ${response.status}`);
+  }
+  const blob = await response.blob();
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = path.split('/').pop() || 'download';
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(url);
 }
 
 /** Write (save) text content to a workspace file, creating parent dirs as needed. */
@@ -793,6 +871,30 @@ export async function stopBrowserRuntime(): Promise<void> {
   if (!response.ok) throw new Error(`Failed to stop browser runtime: HTTP ${response.status}`);
 }
 
+export interface BrowserRuntimeOpenResult {
+  success: boolean;
+  session_id?: string | null;
+  page_id?: string | null;
+  url?: string;
+  title?: string | null;
+  snapshot?: unknown;
+  error?: unknown;
+}
+
+/** Open a URL in the in-app browser runtime and return session + snapshot for a Browser tab. */
+export async function openInBrowserRuntime(url: string): Promise<BrowserRuntimeOpenResult> {
+  const response = await fetch('/api/browser-runtime/open', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ url }),
+  });
+  if (!response.ok) {
+    const detail = await response.text().catch(() => '');
+    return { success: false, error: detail || `HTTP ${response.status}` };
+  }
+  return (await response.json()) as BrowserRuntimeOpenResult;
+}
+
 export async function uploadConversationFiles(
   conversationId: string,
   files: File[],
@@ -840,6 +942,7 @@ export async function streamChat(
     directoryAccessMode?: string;
     references?: Array<Record<string, unknown>>;
     chatMode?: string;
+    modes?: string[];
   },
 ): Promise<void> {
   const response = await fetch(`/api/chat/${conversationId}/stream`, {
@@ -850,11 +953,13 @@ export async function streamChat(
       model,
       context_profile: contextProfile,
       enable_thinking: true,
+      thinking_effort: 'max',
       internal_continue: Boolean(options?.internalContinue),
       workspace_id: options?.workspaceId || null,
-      permission_mode: options?.permissionMode || 'default',
-      directory_access_mode: options?.directoryAccessMode || 'locked_workspace',
+      permission_mode: options?.permissionMode || 'full_access',
+      directory_access_mode: options?.directoryAccessMode || 'request_external',
       chat_mode: options?.chatMode || 'chat',
+      modes: options?.modes ?? [],
       references: options?.references ?? [],
       resources: resources.map((file) => ({
         uri: file.resourceUri,
@@ -931,6 +1036,84 @@ export async function streamChat(
   }
 }
 
+export interface ChatRunStatus {
+  conversation_id: string;
+  running: boolean;
+  status: 'idle' | 'running' | 'completed' | 'failed' | 'cancelled' | string;
+  event_count: number;
+  subscriber_count?: number;
+  started_at?: number | null;
+  ended_at?: number | null;
+  error?: string | null;
+}
+
+export async function getChatRunStatus(conversationId: string): Promise<ChatRunStatus> {
+  const response = await fetch(`/api/chat/${conversationId}/status`);
+  if (!response.ok) {
+    throw new Error(`Failed to load chat runtime status: HTTP ${response.status}`);
+  }
+  return (await response.json()) as ChatRunStatus;
+}
+
+export async function subscribeChatRun(
+  conversationId: string,
+  onEvent: (event: StreamEvent) => void,
+  signal?: AbortSignal,
+  after = 0,
+): Promise<void> {
+  const response = await fetch(`/api/chat/${conversationId}/events?after=${encodeURIComponent(after)}`, {
+    method: 'GET',
+    signal,
+  });
+  if (!response.ok) {
+    const detail = await response.text().catch(() => '');
+    throw new Error(
+      detail
+        ? `Chat runtime subscription failed: HTTP ${response.status}: ${detail.slice(0, 1000)}`
+        : `Chat runtime subscription failed: HTTP ${response.status}`,
+    );
+  }
+  if (!response.body) throw new Error('Chat runtime subscription did not return a response body.');
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+
+  const readWithTimeout = async () => {
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
+    try {
+      return await Promise.race([
+        reader.read(),
+        new Promise<ReadableStreamReadResult<Uint8Array>>((_, reject) => {
+          timeoutId = setTimeout(() => {
+            void reader.cancel().catch(() => {});
+            reject(new Error('Chat runtime subscription stalled: no data received for 45 seconds.'));
+          }, STREAM_IDLE_TIMEOUT_MS);
+        }),
+      ]);
+    } finally {
+      if (timeoutId) clearTimeout(timeoutId);
+    }
+  };
+
+  while (true) {
+    const { value, done } = await readWithTimeout();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const chunks = buffer.split(/\r?\n\r?\n/);
+    buffer = chunks.pop() ?? '';
+    for (const chunk of chunks) {
+      const parsed = parseSseChunk(chunk);
+      if (parsed) onEvent(parsed);
+    }
+  }
+  buffer += decoder.decode();
+  if (buffer.trim()) {
+    const parsed = parseSseChunk(buffer);
+    if (parsed) onEvent(parsed);
+  }
+}
+
 export async function ensureWorkspace(
   workspaceId: string,
   initGit = true,
@@ -965,7 +1148,7 @@ export async function listApiConfigs(): Promise<ApiConfig[]> {
 }
 
 export async function createApiConfig(input: {
-  provider: 'deepseek' | 'kimi';
+  provider: 'deepseek' | 'kimi' | 'glm';
   name: string;
   apiBase: string;
   apiKey: string;
@@ -1083,7 +1266,7 @@ export async function switchContextProfile(
 export async function compactContext(
   conversationId: string,
   profileName = 'balanced',
-  modelId = 'deepseek-chat',
+  modelId = 'deepseek-v4-pro',
   level = 'medium',
 ): Promise<{ status: string; compression_level: string; tokens_saved: number; warnings: string[] }> {
   const params = new URLSearchParams({ profile_name: profileName, model_id: modelId, level });

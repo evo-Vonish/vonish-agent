@@ -34,9 +34,11 @@ function languageExtension(language?: string): Extension[] {
 }
 
 const baseTheme = EditorView.theme({
-  '&': { height: '100%', backgroundColor: 'transparent', fontSize: '12.5px' },
-  '.cm-scroller': { fontFamily: MONO, lineHeight: '1.6' },
-  '.cm-gutters': { backgroundColor: 'transparent', borderRight: '1px solid rgba(255,255,255,0.05)' },
+  '&': { height: '100%', backgroundColor: 'transparent', fontSize: '11.5px' },
+  '.cm-scroller': { fontFamily: MONO, lineHeight: '1.85' },
+  '.cm-gutters': { backgroundColor: 'transparent', borderRight: '1px solid rgba(235,230,220,0.08)', color: '#4E4A42' },
+  '.cm-activeLineGutter': { backgroundColor: 'rgba(227,164,85,0.08)', color: '#E3A455' },
+  '.cm-activeLine': { backgroundColor: 'rgba(227,164,85,0.05)' },
   '&.cm-focused': { outline: 'none' },
 });
 

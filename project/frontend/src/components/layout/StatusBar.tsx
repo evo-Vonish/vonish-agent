@@ -33,16 +33,16 @@ function langShortLabel(code: Locale): string {
   return map[code] ?? code;
 }
 
-const PANEL_BG = '#252423';
-const PANEL_BORDER = '1px solid rgba(255,255,255,0.07)';
-const PANEL_SHADOW = '0 18px 48px rgba(0,0,0,0.50)';
-const ITEM_HOVER_BG = 'rgba(255,255,255,0.05)';
-const TEXT_PRIMARY = '#e2e0dd';
-const TEXT_SECONDARY = '#a6a4a1';
-const TEXT_MUTED = '#6f6d6b';
-const ICON_COLOR = '#9d9b98';
-const DIVIDER_COLOR = 'rgba(255,255,255,0.06)';
-const DOT_COLOR = '#4795e6';
+const PANEL_BG = '#101113';
+const PANEL_BORDER = '1px solid rgba(235,230,220,0.14)';
+const PANEL_SHADOW = '0 22px 50px rgba(0,0,0,0.55)';
+const ITEM_HOVER_BG = 'rgba(227,164,85,0.08)';
+const TEXT_PRIMARY = '#EAE5DA';
+const TEXT_SECONDARY = '#B9B3A6';
+const TEXT_MUTED = '#6E6960';
+const ICON_COLOR = '#8B8578';
+const DIVIDER_COLOR = 'rgba(235,230,220,0.08)';
+const DOT_COLOR = '#E3A455';
 
 export function StatusBar({ className }: StatusBarProps) {
   const { isMobile, toggleRightPanel } = useUIStore();

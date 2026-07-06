@@ -2,6 +2,7 @@ import { useState, useRef } from 'react';
 import {
   FileText,
   Globe,
+  Image,
   FolderOpen,
   Terminal,
   Code2,
@@ -14,7 +15,7 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { ToolDefinition, ApprovalLevel } from '@/types/tools';
-import { APPROVAL_LEVEL_COLORS, APPROVAL_LEVEL_LABELS } from '@/types/tools';
+import { APPROVAL_LEVEL_LABELS } from '@/types/tools';
 import { ToolToggle } from './ToolToggle';
 import { useToolStore } from '@/stores/useToolStore';
 import { useI18n } from '@/i18n';
@@ -26,6 +27,7 @@ const CATEGORY_ICON_MAP: Record<string, React.ComponentType<any>> = {
   web_search: Globe,
   web_ops: Globe,
   research: Globe,
+  visual_asset: Image,
   browser: MousePointerClick,
   shell_ops: Terminal,
   system: Terminal,
@@ -72,45 +74,50 @@ export function ToolCard({ tool }: ToolCardProps) {
     setTimeout(() => setCopied(false), 2000);
   };
 
-  const approvalColor = APPROVAL_LEVEL_COLORS[tool.approvalLevel as ApprovalLevel];
+  const approvalDotColor =
+    tool.approvalLevel === 'auto' ? '#4be6a0' : tool.approvalLevel === 'suggest' ? '#E3A455' : '#FF6B7D';
   const approvalLabel = APPROVAL_LEVEL_LABELS[tool.approvalLevel as ApprovalLevel];
 
   return (
     <div
       className={cn(
-        'rounded-lg border border-border bg-surface transition-all duration-200',
-        'hover:border-border-hover hover:shadow-sm'
+        'rounded-[11px] border transition-colors duration-200',
+        tool.isEnabled ? 'border-white/[0.09] bg-white/[0.02]' : 'border-white/[0.06] bg-transparent',
+        'hover:bg-white/[0.03]'
       )}
     >
       {/* Main row — use grid instead of flex to prevent squeeze-overlap */}
       <div
-        className="grid items-center gap-2 px-3 py-2.5 cursor-pointer"
-        style={{ gridTemplateColumns: '32px 1fr auto auto auto 20px' }}
+        className="grid items-center gap-3 px-3.5 py-2.5 cursor-pointer"
+        style={{ gridTemplateColumns: '14px 1fr auto auto auto 18px' }}
         onClick={() => setExpanded(!expanded)}
       >
-        {/* Icon */}
-        <div className="w-8 h-8 rounded-md bg-primary/10 flex items-center justify-center">
-          <IconComponent className="w-4 h-4 text-primary flex-shrink-0" />
+        {/* Status glyph (diamond = enabled, hollow square = disabled) */}
+        <div className="flex items-center justify-center">
+          {tool.isEnabled ? (
+            <span className="h-[6px] w-[6px] rotate-45 bg-primary" />
+          ) : (
+            <span className="h-[6px] w-[6px] border border-white/30" />
+          )}
         </div>
 
         {/* Name + Description — truncates to prevent overflow */}
-        <div className="min-w-0">
-          <div className="flex items-center gap-1.5">
-            <span className="text-sm font-semibold text-foreground truncate">{tool.name}</span>
-            {tool.supportsParallel && (
-              <Zap className="w-3 h-3 text-warning flex-shrink-0" />
-            )}
+        <div className="min-w-0 flex items-center gap-2">
+          <IconComponent className={cn('h-4 w-4 shrink-0', tool.isEnabled ? 'text-foreground-muted' : 'text-foreground-subtle')} />
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5">
+              <span className={cn('truncate font-mono-code text-[12px]', tool.isEnabled ? 'text-foreground' : 'text-foreground-subtle')}>{tool.name}</span>
+              {tool.supportsParallel && (
+                <Zap className="w-3 h-3 text-warning flex-shrink-0" />
+              )}
+            </div>
+            <p className="truncate text-[10.5px] text-foreground-subtle">{tool.description}</p>
           </div>
-          <p className="text-xs text-foreground-muted truncate">{tool.description}</p>
         </div>
 
         {/* Approval Level Badge */}
-        <span
-          className={cn(
-            'px-1.5 py-0.5 text-[10px] font-medium rounded-full border whitespace-nowrap',
-            approvalColor
-          )}
-        >
+        <span className="hidden items-center gap-1.5 whitespace-nowrap text-[11px] text-foreground-muted sm:inline-flex">
+          <span className="h-2 w-2 rounded-[2px]" style={{ background: approvalDotColor }} />
           {approvalLabel}
         </span>
 
@@ -132,16 +139,16 @@ export function ToolCard({ tool }: ToolCardProps) {
           expanded ? 'max-h-[500px] opacity-100' : 'max-h-0 opacity-0'
         )}
       >
-        <div className="px-4 pb-3 border-t border-border">
+        <div className="border-t border-white/[0.07] px-4 pb-3">
           <div className="flex items-center justify-between py-2">
-            <span className="text-xs font-medium text-foreground-muted">{t('tool.schema')}</span>
+            <span className="font-mono-code text-[9.5px] tracking-[1.5px] text-foreground-subtle">{t('tool.schema')}</span>
             <button
               onClick={handleCopySchema}
               className={cn(
-                'flex items-center gap-1 px-2 py-1 rounded-md text-[10px] font-medium transition-colors',
+                'flex items-center gap-1 rounded-md px-2 py-1 text-[10px] font-medium transition-colors',
                 copied
                   ? 'bg-success/20 text-success'
-                  : 'bg-surface-hover text-foreground-muted hover:text-foreground hover:bg-surface-elevated'
+                  : 'bg-white/[0.05] text-foreground-muted hover:bg-white/[0.08] hover:text-foreground'
               )}
             >
               {copied ? (
@@ -159,12 +166,12 @@ export function ToolCard({ tool }: ToolCardProps) {
           </div>
           <pre
             ref={schemaRef}
-            className="bg-[#0f0f0f] border border-border rounded-md p-3 overflow-x-auto text-[11px] leading-relaxed text-foreground-muted font-mono max-h-64 overflow-y-auto"
+            className="max-h-64 overflow-x-auto overflow-y-auto rounded-md border border-white/10 bg-[var(--v-panel)] p-3 font-mono-code text-[11px] leading-relaxed text-foreground-muted"
           >
             {JSON.stringify(tool.schema, null, 2)}
           </pre>
           {/* Tool metadata */}
-          <div className="flex flex-wrap gap-3 mt-2 text-[10px] text-foreground-subtle">
+          <div className="mt-2 flex flex-wrap gap-3 text-[10px] text-foreground-subtle">
             <span className="flex items-center gap-1">
               <span className="text-foreground-muted">Risk:</span>
               <span className={cn(tool.riskLevel === 'high' && 'text-error', tool.riskLevel === 'medium' && 'text-warning')}>

@@ -52,6 +52,13 @@ EXPECTED_THEMES = {
     "business-bluegray",
     "vonish-agent",
     "vonish-ocr",
+    "ivory-lookbook",
+    "noir-atelier",
+    "dark-neon-aurora-signal",
+    "morandi-terracotta",
+    "regal-blue-gold",
+    "mono-bento-paper",
+    "mono-bento-noir",
 }
 
 EXPECTED_LAYOUTS = {

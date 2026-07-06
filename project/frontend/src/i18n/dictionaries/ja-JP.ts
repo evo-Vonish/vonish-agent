@@ -120,6 +120,7 @@ const jaJP: I18nDictionary = {
   "toolCategory.web_search": "Web検索",
   "toolCategory.web_ops": "ウェブ",
   "toolCategory.research": "Research",
+  "toolCategory.visual_asset": "Image Assets",
   "toolCategory.shell_ops": "シェル",
   "toolCategory.system": "システム",
 

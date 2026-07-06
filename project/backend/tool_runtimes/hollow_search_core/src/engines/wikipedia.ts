@@ -17,81 +17,27 @@ const WIKIPEDIA_CONFIG: EngineConfig = {
   categories: ['general'],
 };
 
-/**
- * Build the Wikipedia REST API URL for a given title and language.
- *
- * The title needs to be URL-encoded. If the query is all lowercase,
- * capitalize the first letter (Wikipedia convention).
- */
-function buildWikiUrl(title: string, language: string): string {
-  const lang = language || 'en';
-  const wikiNetloc = `${lang}.wikipedia.org`;
-
-  // If query is all lowercase, apply title case (Python str.title() equivalent)
-  let pageTitle = title;
-  if (pageTitle === pageTitle.toLowerCase()) {
-    pageTitle = pageTitle.replace(/\b\w/g, (c) => c.toUpperCase());
-  }
-
-  // URL-encode the title (spaces -> underscores, then encode)
-  pageTitle = pageTitle.replace(/\s+/g, '_');
-  const encodedTitle = encodeURIComponent(pageTitle);
-
-  return `https://${wikiNetloc}/api/rest_v1/page/summary/${encodedTitle}`;
-}
-
-/**
- * Wikipedia Summary API response shape (partial).
- */
-interface WikiSummaryResponse {
-  title?: string;
-  titles?: {
-    canonical?: string;
-    normalized?: string;
-    display?: string;
+interface WikiSearchResponse {
+  query?: {
+    search?: Array<{
+      title: string;
+      snippet?: string;
+      timestamp?: string;
+    }>;
   };
-  description?: string;
-  extract?: string;
-  thumbnail?: {
-    source?: string;
-    width?: number;
-    height?: number;
+  error?: {
+    code?: string;
+    info?: string;
   };
-  content_urls?: {
-    desktop?: {
-      page?: string;
-      revisions?: string;
-      edit?: string;
-      talk?: string;
-    };
-    mobile?: {
-      page?: string;
-      revisions?: string;
-      edit?: string;
-      talk?: string;
-    };
-  };
-  type?: string;
-  detail?: string;
 }
 
 /**
  * Wikipedia search engine adapter.
  *
- * Uses the Wikipedia REST API (Summary endpoint) rather than HTML scraping.
+ * Uses the Wikipedia search API rather than exact-title summary lookup.
  *
- * Request: GET https://{lang}.wikipedia.org/api/rest_v1/page/summary/{title}
+ * Request: GET https://{lang}.wikipedia.org/w/api.php?action=query&list=search...
  * Response: JSON
- *
- * Field mapping:
- *   - title: titles.display or title
- *   - content: description or extract
- *   - url: content_urls.desktop.page
- *   - thumbnail: thumbnail.source
- *
- * Error handling:
- *   - 404 -> return empty results (page not found)
- *   - 400 -> return empty results (bad request)
  */
 export class WikipediaEngine extends EngineAdapter {
   readonly name = 'wikipedia';
@@ -103,8 +49,15 @@ export class WikipediaEngine extends EngineAdapter {
   }
 
   buildRequest(query: string, req: SearchRequest): RequestParams {
-    const language = req.language ?? 'en';
-    const url = buildWikiUrl(query, language);
+    const language = req.language && req.language !== 'auto' ? req.language : 'en';
+    const params = new URLSearchParams({
+      action: 'query',
+      list: 'search',
+      srsearch: query,
+      srlimit: String(req.limit ?? 10),
+      format: 'json',
+      origin: '*',
+    });
 
     return {
       query,
@@ -121,11 +74,11 @@ export class WikipediaEngine extends EngineAdapter {
       },
       cookies: {},
       method: 'GET',
-      url,
+      url: `https://${language}.wikipedia.org/w/api.php?${params.toString()}`,
     };
   }
 
-  async parseResponse(resp: EngineResponse, _params: RequestParams): Promise<RawResult[]> {
+  async parseResponse(resp: EngineResponse, params: RequestParams): Promise<RawResult[]> {
     // Handle 404 and 400 gracefully -> return empty results
     if (resp.status === 404 || resp.status === 400) {
       return [];
@@ -136,37 +89,27 @@ export class WikipediaEngine extends EngineAdapter {
       throw new Error(`Wikipedia API returned status ${resp.status}`);
     }
 
-    const body = await resp.json() as WikiSummaryResponse;
+    const body = await resp.json() as WikiSearchResponse;
 
     // If the API returned a detail error message
-    if (body.detail) {
+    if (body.error) {
       return [];
     }
 
-    // Determine title: prefer titles.display, fallback to title
-    const title = cheerio.load(body.titles?.display ?? body.title ?? '').text();
-
-    // Determine content: prefer description, fallback to extract
-    const content = body.description ?? body.extract ?? '';
-
-    // Determine URL
-    const url = body.content_urls?.desktop?.page ?? '';
-
-    // Thumbnail
-    const thumbnail = body.thumbnail?.source;
-
-    if (!title || !url) {
-      return [];
-    }
-
-    return [
-      {
-        title,
-        url,
-        content: content || undefined,
-        thumbnail: thumbnail || undefined,
-        position: 1,
-      },
-    ];
+    const language = params.language && params.language !== 'auto' ? params.language : 'en';
+    const pages = body.query?.search || [];
+    return pages
+      .map((page, index) => {
+        const title = cheerio.load(page.title || '').text();
+        const snippet = cheerio.load(page.snippet || '').text();
+        return {
+          title,
+          url: `https://${language}.wikipedia.org/wiki/${encodeURIComponent(title.replace(/\s+/g, '_'))}`,
+          content: snippet || undefined,
+          publishedDate: page.timestamp,
+          position: index + 1,
+        };
+      })
+      .filter((r) => r.title && r.url);
   }
 }

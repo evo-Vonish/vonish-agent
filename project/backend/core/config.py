@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 from typing import Any
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
@@ -60,6 +60,13 @@ class Settings(BaseSettings):
         default="https://open.bigmodel.cn/api/paas/v4",
         alias="GLM_API_BASE",
     )
+    # Zhipu Web Search — a TEMPORARY fallback for the search tools when hollow-search-core
+    # is unavailable (e.g. on the cloud server where the Node runtime is off), until the
+    # self-built search engine ships. Reuses glm_api_key/glm_api_base. Engine tiers:
+    # search_std (¥0.01) / search_pro (¥0.03, advanced/高阶) / search_pro_sogou|quark (¥0.05).
+    zhipu_search_enabled: bool = Field(default=True, alias="ZHIPU_SEARCH_ENABLED")
+    zhipu_search_engine: str = Field(default="search_pro", alias="ZHIPU_SEARCH_ENGINE")
+    zhipu_search_content_size: str = Field(default="medium", alias="ZHIPU_SEARCH_CONTENT_SIZE")
     openai_api_key: str = Field(default="", alias="OPENAI_API_KEY")
 
     # Official AI gateway (Vonish gateway proxy). In "official" mode the client
@@ -112,7 +119,41 @@ class Settings(BaseSettings):
     auth_admin_email: str = Field(default="", alias="AUTH_ADMIN_EMAIL")
     auth_token_algorithm: str = Field(default="HS256", alias="AUTH_TOKEN_ALGORITHM")
     cloud_workspace_isolation: bool = Field(default=False, alias="CLOUD_WORKSPACE_ISOLATION")
+    # SECURITY: must default False — True would neutralize the auth_required guard in
+    # ToolExecutor._full_access for cloud deployments (workspace escape for all users).
+    # Local desktop (auth_required=False) is unaffected either way.
     allow_cloud_full_access: bool = Field(default=False, alias="ALLOW_CLOUD_FULL_ACCESS")
+    # Cloud multi-tenant deployments MUST set IS_CLOUD=true; the validator below
+    # then HARD-ASSERTS the isolation invariants at startup (fail-closed) so a
+    # single mis-set flag can't silently open the whole DB to cross-user reads —
+    # the #1 tenancy risk flagged in the cloud research. Local desktop leaves it False.
+    is_cloud: bool = Field(default=False, alias="IS_CLOUD")
+
+    @model_validator(mode="after")
+    def _enforce_cloud_isolation_invariants(self) -> "Settings":
+        if self.is_cloud:
+            if not self.auth_required:
+                raise ValueError(
+                    "IS_CLOUD=true requires AUTH_REQUIRED=true — refusing to boot a "
+                    "multi-tenant cloud build with authentication disabled."
+                )
+            if self.allow_cloud_full_access:
+                raise ValueError(
+                    "IS_CLOUD=true forbids ALLOW_CLOUD_FULL_ACCESS=true — it neutralizes "
+                    "per-user workspace isolation. Refusing to boot."
+                )
+        return self
+
+    # Unified account authority (the standalone account-service). When set, the app
+    # proxies login/refresh/logout/me to it and requires an account login (AUTH_REQUIRED).
+    # The account-service signs access tokens with the SAME SECRET_KEY, so this app's
+    # get_current_user validates them directly. website_url points users at the
+    # account-center site to register (the desktop client is login-only).
+    account_service_base: str = Field(default="", alias="ACCOUNT_SERVICE_BASE")
+    account_website_url: str = Field(default="", alias="ACCOUNT_WEBSITE_URL")
+    # Set false when the account service sits behind a self-signed cert (e.g. the
+    # 小窝 deployment on https://39.105.132.24:34443). Default true = verify certs.
+    account_tls_verify: bool = Field(default=True, alias="ACCOUNT_TLS_VERIFY")
 
     # Server
     host: str = Field(default="127.0.0.1", alias="HOST")
@@ -247,8 +288,12 @@ class ModelConfig(BaseModel):
     supports_json_mode: bool
     supports_thinking: bool
     supports_context_cache: bool
-    default_thinking_effort: str = "high"
+    default_thinking_effort: str = "max"
 
+
+# Going forward we keep exactly three models: deepseek-v4-pro, kimi-k2-7
+# (wire id kimi-k2.7-code), and glm-5.2. All are thinking-locked to max effort.
+DEFAULT_HELPER_MODEL_ID = "deepseek-v4-pro"
 
 MODEL_CONFIGS: dict[str, ModelConfig] = {
     "deepseek-v4-pro": ModelConfig(
@@ -261,16 +306,6 @@ MODEL_CONFIGS: dict[str, ModelConfig] = {
         supports_context_cache=True,
         default_thinking_effort="max",
     ),
-    "deepseek-v4-flash": ModelConfig(
-        provider="deepseek",
-        context_window=256_000,
-        max_output_tokens=8192,
-        supports_vision=False,
-        supports_json_mode=True,
-        supports_thinking=True,
-        supports_context_cache=True,
-        default_thinking_effort="high",
-    ),
     "kimi-k2-7": ModelConfig(
         provider="kimi",
         context_window=256_000,
@@ -279,27 +314,18 @@ MODEL_CONFIGS: dict[str, ModelConfig] = {
         supports_json_mode=True,
         supports_thinking=True,
         supports_context_cache=True,
-        default_thinking_effort="high",
+        default_thinking_effort="max",
     ),
-    "kimi-k2-6": ModelConfig(
-        provider="kimi",
-        context_window=256_000,
-        max_output_tokens=8192,
+    # GLM / Zhipu AI
+    "glm-5.2": ModelConfig(
+        provider="glm",
+        context_window=1_000_000,
+        max_output_tokens=128_000,
         supports_vision=True,
         supports_json_mode=True,
         supports_thinking=True,
         supports_context_cache=True,
-        default_thinking_effort="high",
-    ),
-    "kimi-k2-5": ModelConfig(
-        provider="kimi",
-        context_window=256_000,
-        max_output_tokens=8192,
-        supports_vision=True,
-        supports_json_mode=True,
-        supports_thinking=True,
-        supports_context_cache=True,
-        default_thinking_effort="high",
+        default_thinking_effort="max",
     ),
 }
 

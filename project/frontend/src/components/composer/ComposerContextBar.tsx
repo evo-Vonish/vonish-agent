@@ -46,19 +46,25 @@ export function ComposerContextBar({ attachments, onRemoveAttachment, className 
   if (attachments.length === 0 && references.length === 0) return null;
 
   return (
-    <div className={cn('flex flex-wrap gap-1.5 overflow-x-auto px-3 py-2', className)}>
+    <div className={cn('flex flex-wrap gap-1.5 overflow-x-auto rounded-t-[13px] px-3.5 py-2.5', className)}>
       {attachments.map((att) => {
         const Icon = fileIcon(att.type);
         return (
-          <div key={att.id} className="group flex max-w-[260px] items-center gap-1.5 rounded-md border border-white/10 bg-white/[0.045] py-1 pl-2 pr-1 text-[11.5px]">
-            <Icon className="h-3.5 w-3.5 shrink-0 text-[#c66a38]" />
-            <span className="min-w-0 truncate text-[#e8e6e3]">{att.name}</span>
-            <span className="shrink-0 text-[#5c5855]">{formatBytes(att.size)}</span>
+          <div
+            key={att.id}
+            className={cn(
+              'group flex max-w-[260px] flex-shrink-0 items-center gap-1.5 rounded-full border py-1 pl-2.5 pr-1 font-mono text-[10px]',
+              att.uploading ? 'border-dashed border-border text-foreground-muted' : 'border-border text-foreground-subtle',
+            )}
+          >
+            <Icon className="h-3.5 w-3.5 shrink-0" />
+            <span className="min-w-0 truncate text-foreground">{att.name}</span>
+            <span className="shrink-0">{att.uploading ? '上传中' : formatBytes(att.size)}</span>
             <button
               type="button"
               onClick={() => onRemoveAttachment(att.id)}
               disabled={att.uploading}
-              className="shrink-0 rounded p-0.5 text-[#5c5855] transition-colors hover:bg-white/10 hover:text-[#e8e6e3] disabled:opacity-30"
+              className="shrink-0 rounded-full p-0.5 opacity-70 transition-opacity hover:bg-white/10 hover:opacity-100 disabled:cursor-not-allowed disabled:opacity-30"
               title="移除文件"
             >
               <X className="h-3 w-3" />
@@ -66,24 +72,27 @@ export function ComposerContextBar({ attachments, onRemoveAttachment, className 
           </div>
         );
       })}
-      {references.map((ref) => {
+      {references.map((ref, index) => {
         const Icon = refIcon(ref.sourceType);
         return (
-          <div key={ref.id} className="group flex max-w-[280px] items-center gap-1.5 rounded-md border border-white/10 bg-white/[0.045] py-1 pl-2 pr-1 text-[11.5px]">
-            <Icon className="h-3.5 w-3.5 shrink-0 text-[#c66a38]" />
+          <div
+            key={ref.id}
+            className="group flex max-w-[280px] flex-shrink-0 items-center gap-1.5 rounded-full border border-primary/30 bg-primary/[0.08] py-1 pl-2.5 pr-1 text-[10.5px] text-primary"
+          >
+            <Icon className="h-3.5 w-3.5 shrink-0" />
             <button
               type="button"
               onClick={() => focusSource(ref.id)}
               title={ref.instruction ? `${ref.instruction}\n\n${ref.preview}` : ref.preview}
-              className="min-w-0 flex-1 truncate text-left text-[#e8e6e3] transition-colors hover:text-white"
+              className="min-w-0 flex-1 truncate text-left transition-colors hover:text-white"
             >
-              {ref.title}
+              [{index + 1}] {ref.title}
             </button>
-            {ref.instruction && <span className="shrink-0 rounded bg-[#c66a38]/20 px-1 py-px text-[9px] font-medium text-[#e0a072]">指令</span>}
+            {ref.instruction && <span className="shrink-0 rounded-full bg-primary/20 px-1.5 py-px text-[9px] font-medium text-primary-hover">指令</span>}
             <button
               type="button"
               onClick={() => removeReference(ref.id)}
-              className="shrink-0 rounded p-0.5 text-[#5c5855] transition-colors hover:bg-white/10 hover:text-[#e8e6e3]"
+              className="shrink-0 rounded-full p-0.5 opacity-70 transition-opacity hover:bg-white/10 hover:opacity-100"
               title="移除引用"
             >
               <X className="h-3 w-3" />
@@ -95,7 +104,7 @@ export function ComposerContextBar({ attachments, onRemoveAttachment, className 
         <button
           type="button"
           onClick={clearReferences}
-          className="rounded-md px-2 py-1 text-[11px] text-[#5c5855] transition-colors hover:bg-white/[0.06] hover:text-[#9a9590]"
+          className="flex-shrink-0 rounded-md px-2 py-1 font-mono text-[10px] text-foreground-subtle transition-colors hover:bg-white/[0.06] hover:text-foreground-muted"
         >
           清除引用
         </button>

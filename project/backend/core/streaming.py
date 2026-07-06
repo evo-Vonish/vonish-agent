@@ -54,6 +54,7 @@ SSE_EVENT_TYPES = {
     "step_delta",
     "step_end",
     "workflow_error",
+    "runtime_status",
 }
 
 

@@ -96,22 +96,31 @@ export function HtmlRenderer({ tab }: { tab: WorkbenchTab }) {
   const pos = selected ? actionPos() : { left: 0, top: 0 };
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <div className="flex shrink-0 items-center gap-1 border-b border-white/[0.06] px-3 py-1.5">
-        {(['rendered', 'source'] as const).map((m) => (
-          <button
-            key={m}
-            onClick={() => setMode(m)}
-            className={cn(
-              'flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[11.5px] transition-colors',
-              mode === m ? 'bg-white/[0.07] text-[#e8e6e3]' : 'text-[#5c5855] hover:text-[#9a9590]',
-            )}
-          >
-            {m === 'rendered' ? <Eye className="h-3.5 w-3.5" /> : <Code2 className="h-3.5 w-3.5" />}
-            {m === 'rendered' ? 'Rendered' : 'Source'}
-          </button>
-        ))}
-        {mode === 'rendered' && <span className="ml-2 text-[10.5px] text-[#5c5855]">悬停高亮 · 点击元素以选择</span>}
+    <div className="flex h-full min-h-0 flex-col bg-surface">
+      <div className="flex h-[42px] shrink-0 items-center gap-2.5 border-b border-border px-3.5">
+        <span className="truncate text-[12px] font-medium text-foreground">{tab.title}</span>
+        <div className="h-4 w-px shrink-0 bg-border" />
+        <div className="flex gap-0.5 rounded-[7px] bg-white/[0.05] p-0.5">
+          {(['rendered', 'source'] as const).map((m) => (
+            <button
+              key={m}
+              onClick={() => setMode(m)}
+              className={cn(
+                'flex items-center gap-1.5 rounded-[5px] px-2.5 py-1 text-[11px] transition-colors',
+                mode === m ? 'bg-white/[0.11] font-semibold text-foreground' : 'text-foreground-muted hover:text-foreground',
+              )}
+            >
+              {m === 'rendered' ? <Eye className="h-3.5 w-3.5" /> : <Code2 className="h-3.5 w-3.5" />}
+              {m === 'rendered' ? '渲染' : '源码'}
+            </button>
+          ))}
+        </div>
+        <div className="ml-auto" />
+        {mode === 'rendered' ? (
+          <span className="text-[10.5px] text-foreground-subtle">悬停高亮 · 点击元素以选择</span>
+        ) : (
+          <span className="font-mono-code text-[9.5px] tracking-wide text-foreground-subtle">HTML</span>
+        )}
       </div>
 
       <div className="relative min-h-0 flex-1 overflow-hidden">
@@ -135,23 +144,23 @@ export function HtmlRenderer({ tab }: { tab: WorkbenchTab }) {
 
         {mode === 'rendered' && selected && (
           <div
-            className="fixed z-[70] flex items-center gap-1 rounded-lg border border-white/[0.12] bg-[#1d1d1d] p-1 shadow-[0_10px_30px_rgba(0,0,0,0.45)]"
+            className="fixed z-[70] flex items-center gap-1 rounded-lg border border-border bg-surface p-1 shadow-[0_10px_30px_rgba(0,0,0,0.45)]"
             style={{ left: pos.left, top: pos.top }}
           >
-            <span className="px-1.5 font-mono-code text-[10.5px] text-[#9a9590]">
+            <span className="px-1.5 font-mono-code text-[10.5px] text-foreground-muted">
               {selected.tagName}{selected.id ? `#${selected.id}` : ''}
             </span>
             <button
               onClick={() => { addReference(buildDraft(selected)); setSelected(null); }}
-              className="flex items-center gap-1 rounded-md px-2 py-1 text-[11.5px] text-[#e8e6e3] transition-colors hover:bg-white/[0.08]"
+              className="flex items-center gap-1 rounded-md px-2 py-1 text-[11.5px] text-foreground transition-colors hover:bg-white/[0.08]"
             >
               <MessageSquareQuote className="h-3.5 w-3.5" /> 引用
             </button>
             <button
               onClick={() => { openPrompt(buildDraft(selected), actionPos()); setSelected(null); }}
-              className="flex items-center gap-1 rounded-md px-2 py-1 text-[11.5px] text-[#e8e6e3] transition-colors hover:bg-white/[0.08]"
+              className="flex items-center gap-1 rounded-md px-2 py-1 text-[11.5px] text-foreground transition-colors hover:bg-white/[0.08]"
             >
-              <Sparkles className="h-3.5 w-3.5 text-[#c66a38]" /> 问 AI
+              <Sparkles className="h-3.5 w-3.5 text-primary" /> 回复
             </button>
           </div>
         )}

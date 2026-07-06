@@ -9,13 +9,13 @@ function TokenGauge({ used, budget }: { used: number; budget: number }) {
   const radius = 38;
   const circumference = 2 * Math.PI * radius;
   const offset = circumference - (pct / 100) * circumference;
-  const color = pct < 50 ? '#22c55e' : pct < 80 ? '#f59e0b' : '#ef4444';
+  const color = pct < 50 ? 'var(--v-accent)' : pct < 80 ? '#D7A04A' : '#FF6B7D';
 
   return (
     <div className="flex flex-col items-center py-2">
-      <div className="relative w-24 h-24">
-        <svg className="w-full h-full -rotate-90" viewBox="0 0 100 100">
-          <circle cx="50" cy="50" r={radius} fill="none" stroke="#2a2a2a" strokeWidth="7" />
+      <div className="relative h-24 w-24">
+        <svg className="h-full w-full -rotate-90" viewBox="0 0 100 100">
+          <circle cx="50" cy="50" r={radius} fill="none" stroke="rgba(235,230,220,0.1)" strokeWidth="7" />
           <circle
             cx="50" cy="50" r={radius}
             fill="none" stroke={color} strokeWidth="7"
@@ -86,10 +86,10 @@ export function ContextButton({ className }: { className?: string }) {
       <button
         onClick={() => setOpen(!open)}
         className={cn(
-          'flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs transition-colors',
+          'flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1.5 font-mono text-[11px] transition-colors',
           open
             ? 'bg-surface-hover text-foreground'
-            : 'text-foreground-muted hover:text-foreground hover:bg-surface-hover'
+            : 'text-foreground-muted hover:border-primary/40 hover:text-foreground'
         )}
         title={t('context.title')}
       >
@@ -102,9 +102,9 @@ export function ContextButton({ className }: { className?: string }) {
 
       {/* Popover */}
       {open && (
-        <div className="absolute left-0 bottom-full mb-2 w-72 bg-surface-elevated border border-border rounded-xl shadow-2xl z-50 animate-in fade-in slide-in-from-bottom-2 duration-150 overflow-hidden">
+        <div className="absolute left-0 bottom-full mb-2 w-72 overflow-hidden rounded-[13px] border border-border bg-surface shadow-[0_22px_50px_rgba(0,0,0,0.6)] z-50 animate-in fade-in slide-in-from-bottom-2 duration-150">
           {/* Header */}
-          <div className="flex items-center justify-between px-3 py-2 border-b border-border">
+          <div className="flex items-center justify-between border-b border-border px-3 py-2">
             <span className="text-xs font-semibold text-foreground">{t('context.title')}</span>
             <button
               onClick={handleRefresh}

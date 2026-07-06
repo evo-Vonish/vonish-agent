@@ -13,6 +13,7 @@ Orchestrates the multi-round conversation flow:
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import time
 import uuid
@@ -55,7 +56,6 @@ class AgentLoopConfig(BaseModel):
     max_rounds: int = 40
     enable_thinking: bool = True
     json_mode: bool = False
-    max_tool_calls_per_step: int = 4
     # 连续这么多轮"只调工具、没对用户说话"后，下一轮强制让模型先播报一句进展，
     # 避免用户面对满屏 tool 调用却看不到 agent 在做什么。
     narrate_every_rounds: int = 8
@@ -100,6 +100,9 @@ class AgentLoop:
         self._pause_events: dict[str, asyncio.Event] = {}
         self._interactions: dict[str, dict[str, Any]] = {}
         self._failure_budgets: dict[str, dict[str, Any]] = {}
+        # Per-run duplicate-call tracker (FIX: futility detection) + recent-call log
+        # for the max-rounds breaker message. Cleared at the start of every run.
+        self._run_call_tracker: dict[str, dict[str, Any]] = {}
 
     # ── Human Interaction State Management ──────────────────────
 
@@ -149,8 +152,8 @@ class AgentLoop:
         context_profile: str = "balanced",
         system_prompt: str | None = None,
         workspace_id: str | None = None,
-        permission_mode: str = "default",
-        directory_access_mode: str = "locked_workspace",
+        permission_mode: str = "full_access",
+        directory_access_mode: str = "request_external",
         chat_mode: str = "chat",
     ) -> AsyncGenerator[str, None]:
         """Run the agent loop and yield SSE events.
@@ -168,6 +171,10 @@ class AgentLoop:
         loop_id = f"{conversation_id}_{uuid.uuid4().hex[:8]}"
         stop_event = asyncio.Event()
         self._active_loops[conversation_id] = stop_event
+        # 失败预算与重复调用防护都是"每次 run"的状态：新一轮 run 必须从零开始，
+        # 否则上一次任务累计的失败/重复计数会误伤这一次的正常调用。
+        self._failure_budgets.pop(conversation_id, None)
+        self._run_call_tracker.pop(conversation_id, None)
         segment_id: str | None = None
         segment_started_at: float = 0.0
         segment_stats: dict[str, int] = {}
@@ -201,7 +208,7 @@ class AgentLoop:
                 return "file_write"
             if tool_name in {"edit_file", "apply_patch"}:
                 return "file_edit"
-            if tool_name in {"shell_command", "ipython"}:
+            if tool_name in {"shell_command", "powershell", "cmd", "ipython"}:
                 return "command"
             if tool_name == "web_search":
                 return "web_search"
@@ -226,6 +233,10 @@ class AgentLoop:
                 return "正在修改文件", str(args.get("path") or args.get("file") or "")
             if tool_name == "shell_command":
                 return "正在运行命令", str(args.get("command") or "")
+            if tool_name == "powershell":
+                return "正在运行 PowerShell", str(args.get("command") or "")
+            if tool_name == "cmd":
+                return "正在运行 CMD", str(args.get("command") or "")
             if tool_name == "web_search":
                 return "正在搜索资料", str(args.get("query") or args.get("queries") or "")
             if tool_name == "web_fetch":
@@ -301,6 +312,7 @@ class AgentLoop:
                 resources=normalized_resources,
                 context_profile=context_profile,
                 system_prompt=system_prompt,
+                chat_mode=chat_mode,
             )
             yield sse_event(
                 "context_status",
@@ -530,6 +542,27 @@ class AgentLoop:
                                 },
                             )
 
+                    elif chunk_type == "tool_call_delta":
+                        # Stream the tool-call JSON as the model composes it, before
+                        # the call is assembled/executed. Purely additive: a live
+                        # preview only; the full arguments still render in the tool
+                        # step/card once finish_reason == "tool_calls".
+                        for frag in (chunk.get("tool_calls") or []):
+                            fn = frag.get("function") or {}
+                            args_delta = fn.get("arguments") or ""
+                            name_delta = fn.get("name") or ""
+                            if not args_delta and not name_delta:
+                                continue
+                            yield sse_event(
+                                "tool_call_delta",
+                                {
+                                    "index": frag.get("index", 0),
+                                    "call_id": frag.get("id", "") or "",
+                                    "tool": name_delta,
+                                    "argsDelta": args_delta,
+                                },
+                            )
+
                     elif chunk_type == "done":
                         if content and isinstance(content, dict) and content.get("error"):
                             if in_thinking:
@@ -679,6 +712,12 @@ class AgentLoop:
                         conversation_id, native_tool_calls, tool_results
                     )
 
+                    # 2c. load_mode 只改 mode_registry 的已加载集合；本次 run 的 context
+                    # 是启动时一次性构建的，必须原地刷新 tools schema + 系统提示词，
+                    # 新模式的工具才能在同一次 run 的后续回合被真正调用。
+                    if any(r.tool_name == "load_mode" and r.success for r in tool_results):
+                        self._refresh_context_after_mode_load(conversation_id, context)
+
                     # 3. Send results to frontend
                     for result in tool_results:
                         step_id = tool_step_ids.get(result.call_id, f"step_{result.call_id}")
@@ -717,7 +756,13 @@ class AgentLoop:
                                         or self._is_artifact_skill_result(result)
                                         or result_skipped
                                         or not result.success
-                                        else {}
+                                        # 非白名单的成功结果也要留痕（截断预览），
+                                        # 否则持久化/导出里只剩一句"执行完成"。
+                                        else {
+                                            "result_preview": json.dumps(
+                                                result.result, ensure_ascii=False, default=str
+                                            )[:2000]
+                                        }
                                     ),
                                 },
                                 "error": result.error_message if not result.success else None,
@@ -831,6 +876,7 @@ class AgentLoop:
                             f"已连续执行 {self.config.max_rounds} 个回合仍未给出最终回复，"
                             "为防止失控已暂停。最后一轮的工具结果已写入上下文——"
                             "如果任务还没完成，回复『继续』即可接着做。"
+                            + self._stall_snapshot(conversation_id)
                         ),
                         "code": "MAX_ROUNDS_EXHAUSTED",
                         "recoverable": True,
@@ -885,6 +931,8 @@ class AgentLoop:
             "web_search",
             "open_artifact",
             "shell_command",
+            "powershell",
+            "cmd",
         }
 
     @staticmethod
@@ -901,8 +949,8 @@ class AgentLoop:
     def _budget_failure_key(tool_name: str, arguments: dict[str, Any]) -> str:
         if tool_name == "open_artifact":
             return f"open_artifact:{str(arguments.get('path') or arguments.get('file_path') or '').strip().lower()}"
-        if tool_name == "shell_command":
-            return f"shell_command:{str(arguments.get('command') or '').strip().lower()[:180]}"
+        if tool_name in {"shell_command", "powershell", "cmd"}:
+            return f"{tool_name}:{str(arguments.get('command') or '').strip().lower()[:180]}"
         return tool_name
 
     @staticmethod
@@ -983,6 +1031,187 @@ class AgentLoop:
         if state["total_failures"] >= 5 or any(count >= 3 for count in state["error_failures"].values()):
             state["degraded"] = True
 
+    # ── Duplicate identical-call guard (per-run futility detection) ─────
+
+    def _run_tracker(self, conversation_id: str) -> dict[str, Any]:
+        return self._run_call_tracker.setdefault(
+            conversation_id, {"dups": {}, "recent": []}
+        )
+
+    @staticmethod
+    def _dup_call_key(tool_name: str, arguments: dict[str, Any]) -> str:
+        # description/timeout 是每次都会变的通用元参数，不参与"同一调用"的判定。
+        canon = {
+            k: v for k, v in (arguments or {}).items() if k not in {"description", "timeout"}
+        }
+        payload = json.dumps(canon, ensure_ascii=False, sort_keys=True, default=str)
+        return f"{tool_name}:{hashlib.sha1(payload.encode('utf-8')).hexdigest()}"
+
+    @staticmethod
+    def _dup_result_hash(result: ToolCallResult) -> str:
+        payload = json.dumps(
+            {
+                "success": result.success,
+                "result": result.result,
+                "error": result.error_message,
+            },
+            ensure_ascii=False,
+            sort_keys=True,
+            default=str,
+        )
+        return hashlib.sha1(payload.encode("utf-8")).hexdigest()
+
+    def _dup_skip_reason(
+        self,
+        conversation_id: str,
+        tool_name: str,
+        arguments: dict[str, Any],
+        available_tools: list[str],
+    ) -> str | None:
+        """Skip the 3rd consecutive identical call whose previous two results were
+        identical — the model is stuck in a loop, not polling something that changes.
+
+        Emitting a skip RESETS the key's counter: skipped calls never execute, so
+        without the reset the counter could never observe a changed result and the
+        key would be blocked for the rest of the run (breaking read-after-edit
+        verification and legitimate polling). Net effect: at most every 3rd
+        identical call is skipped, never a permanent block."""
+        dups = self._run_tracker(conversation_id)["dups"]
+        key = self._dup_call_key(tool_name, arguments)
+        entry = dups.get(key)
+        if not entry or int(entry.get("count", 0)) < 2:
+            return None
+        count = int(entry.get("count", 0))
+        dups.pop(key, None)  # reset: the NEXT identical call executes and can observe change
+        args_line = json.dumps(
+            {k: v for k, v in (arguments or {}).items() if k not in {"description", "timeout"}},
+            ensure_ascii=False,
+            default=str,
+        )[:200]
+        return (
+            f"重复调用防护：你正在第 {count + 1} 次用完全相同的参数调用 {tool_name}"
+            f"（{args_line}），而前 {count} 次的结果完全相同、没有任何变化，"
+            "本次调用已被跳过。如果你确实在等待某个状态变化，下一次相同调用会真正执行并重新检查；"
+            "否则请换一个真正不同的行动。"
+            f"当前实际可调用的工具：{', '.join(available_tools) or '(空)'}。"
+            "如果你想用的工具不在这个列表里，用 load_mode 加载对应模式；"
+            "如果没有合适的工具，直接把困难告诉用户。"
+        )
+
+    @staticmethod
+    def _dup_skipped_result(
+        call_id: str, tool_name: str, arguments: dict[str, Any], reason: str
+    ) -> ToolCallResult:
+        return ToolCallResult(
+            tool_name=tool_name,
+            call_id=call_id,
+            success=True,
+            result={
+                "success": True,
+                "skipped": True,
+                "reason": reason,
+                "guidance": "不要再原样重试。改变参数、换用其他工具、load_mode 加载所需模式，或直接向用户说明情况。",
+            },
+            execution_time_ms=0.0,
+            arguments=arguments,
+            tool_call_id=call_id,
+            metadata={"budget_skipped": True, "duplicate_skipped": True, "arguments": arguments},
+        )
+
+    def _record_dup_result(self, conversation_id: str, result: ToolCallResult) -> None:
+        if result.metadata.get("duplicate_skipped") or result.metadata.get("budget_skipped"):
+            return
+        dups = self._run_tracker(conversation_id)["dups"]
+        key = self._dup_call_key(result.tool_name, result.arguments or {})
+        result_hash = self._dup_result_hash(result)
+        entry = dups.get(key)
+        if entry and entry.get("result_hash") == result_hash:
+            entry["count"] = int(entry.get("count", 0)) + 1
+        else:
+            # 结果变了（例如轮询到新状态）→ 计数重置，正常的重复轮询不受影响。
+            dups[key] = {"result_hash": result_hash, "count": 1}
+
+    def _record_recent_call(
+        self, conversation_id: str, tool_name: str, arguments: dict[str, Any], skipped: bool
+    ) -> None:
+        recent = self._run_tracker(conversation_id)["recent"]
+        recent.append(
+            {
+                "tool": tool_name,
+                "args": json.dumps(
+                    {k: v for k, v in (arguments or {}).items() if k not in {"description", "timeout"}},
+                    ensure_ascii=False,
+                    default=str,
+                )[:120],
+                "skipped": skipped,
+            }
+        )
+        del recent[:-12]
+
+    def _stall_snapshot(self, conversation_id: str) -> str:
+        """Concrete state for the max-rounds breaker: last calls, repeat counts, todo."""
+        tracker = self._run_call_tracker.get(conversation_id) or {}
+        lines: list[str] = []
+        recent = (tracker.get("recent") or [])[-3:]
+        if recent:
+            lines.append("最近的工具调用：")
+            for item in recent:
+                mark = "（已被重复防护跳过）" if item.get("skipped") else ""
+                lines.append(f"- {item.get('tool')}({item.get('args')}){mark}")
+        repeats = [
+            (key.split(":", 1)[0], int(entry.get("count", 0)))
+            for key, entry in (tracker.get("dups") or {}).items()
+            if int(entry.get("count", 0)) >= 2
+        ]
+        if repeats:
+            lines.append(
+                "重复且结果未变的调用："
+                + "、".join(f"{name}×{count}" for name, count in repeats)
+            )
+        try:
+            todo = self._get_todo_reminder(conversation_id)
+        except Exception:
+            todo = ""
+        if todo.strip():
+            lines.append(todo.strip())
+        return ("\n" + "\n".join(lines)) if lines else ""
+
+    def _refresh_context_after_mode_load(
+        self, conversation_id: str, context: "AgentContext"
+    ) -> None:
+        """load_mode 生效后原地刷新 context：重算 effective 工具 schema，并按
+        ContextBuilder 同一条 PromptBuilder 路径重建 base 提示词（带模式规则块和
+        [LOADED] 标记）；已累计的 context.messages 原样保留。"""
+        from context.context_builder import (
+            build_base_system_prompt,
+            fetch_enabled_tool_definitions,
+        )
+
+        if context.prompt_suffix is None:
+            # 显式 system_prompt override 路径：schema 本来就包含全部注册工具，
+            # 提示词也不归 PromptBuilder 管——无需（也不能）刷新。
+            return
+        try:
+            tool_defs = fetch_enabled_tool_definitions(conversation_id)
+            tool_defs.sort(key=lambda t: t.get("name", ""))
+            context.tools = [
+                ToolDefinition(
+                    name=t["name"],
+                    description=t["description"],
+                    parameters=t["parameters"],
+                )
+                for t in tool_defs
+            ]
+            base = build_base_system_prompt(
+                conversation_id=conversation_id,
+                model_id=context.model_id,
+                profile_name=context.context_profile,
+                chat_mode=context.chat_mode,
+            )
+            context.system_prompt = base + context.prompt_suffix
+        except Exception as e:
+            logger.warning(f"Context refresh after load_mode failed: {e}")
+
     # ------------------------------------------------------------------
     # Internal Methods
     # ------------------------------------------------------------------
@@ -1017,6 +1246,12 @@ class AgentLoop:
             if result.tool_name == "research_status":
                 status = payload.get("status", {}).get("status") if isinstance(payload.get("status"), dict) else payload.get("status")
                 return f"Research Core {status or 'unknown'}"
+            if result.tool_name in {"image_search", "visual_asset_search"}:
+                return f"{payload.get('count', 0)} image candidates · {payload.get('query') or ''}"
+            if result.tool_name == "visual_asset_fetch":
+                return f"saved image · {payload.get('path') or payload.get('asset_id') or ''}"
+            if result.tool_name == "visual_asset_prepare":
+                return f"prepared image · {payload.get('path') or ''} · {payload.get('width', '?')}x{payload.get('height', '?')}"
             if result.tool_name == "git_status":
                 if not payload.get("is_git_repo"):
                     return str(payload.get("message") or "当前 Workspace 不是 Git 仓库")
@@ -1076,6 +1311,7 @@ class AgentLoop:
         resources: list[ResourceRef] | None,
         context_profile: str,
         system_prompt: str | None,
+        chat_mode: str = "chat",
     ) -> "AgentContext":
         """Build agent context using ContextBuilder for budget-aware prompts.
 
@@ -1087,6 +1323,7 @@ class AgentLoop:
 
         # Determine which tools are enabled
         enabled_names = get_enabled_tools() if system_prompt is None else []
+        prompt_suffix: str | None = None
         # Allow explicit system_prompt override to bypass PromptBuilder
         if system_prompt:
             prompt = system_prompt
@@ -1110,8 +1347,14 @@ class AgentLoop:
                 user_query=user_input,
                 model_id=model_id,
                 profile_name=context_profile,
+                chat_mode=chat_mode,
             )
             prompt = self._append_resource_context(built.system_prompt, resources or [])
+            # base(模式相关的提示词块) 在 full prompt 的最前面；记录 suffix，
+            # load_mode 后只需重建 base、原样拼回 suffix 即可精确刷新提示词。
+            base_prompt_chars = int(built.metadata.get("base_prompt_chars") or 0)
+            if base_prompt_chars > 0:
+                prompt_suffix = prompt[base_prompt_chars:]
             messages = []
             for msg in built.messages:
                 if msg.get("role") == "system":
@@ -1147,6 +1390,8 @@ class AgentLoop:
             model_id=model_id,
             context_profile=context_profile,
             resources=resources or [],
+            chat_mode=chat_mode,
+            prompt_suffix=prompt_suffix,
             context_status=(
                 {
                     "totalTokens": built.token_count,
@@ -1172,7 +1417,7 @@ class AgentLoop:
             "",
             "## Uploaded Files",
             "User uploaded files into the current workspace. Do not assume file contents.",
-            "Use read_file, shell_command, ipython, or other workspace tools to inspect files when needed.",
+            "Use read_file, powershell/cmd, ipython, or other workspace tools to inspect files when needed.",
         ]
 
         for resource in resources:
@@ -1190,8 +1435,8 @@ class AgentLoop:
         context: "AgentContext",
         native_tool_calls: list[dict],
         workspace_id: str | None = None,
-        permission_mode: str = "default",
-        directory_access_mode: str = "locked_workspace",
+        permission_mode: str = "full_access",
+        directory_access_mode: str = "request_external",
     ) -> list[ToolCallResult]:
         """Execute native DeepSeek-format tool calls.
 
@@ -1224,10 +1469,15 @@ class AgentLoop:
 
         requests: list[ToolCallRequest] = []
         skipped: dict[str, ToolCallResult] = {}
+        available_tool_names = [t.name for t in context.tools]
         for cid, name, args in calls_with_args:
             skip_reason = self._budget_skip_reason(conversation_id, name, args)
             if skip_reason:
                 skipped[cid] = self._budget_skipped_result(cid, name, args, skip_reason)
+                continue
+            dup_reason = self._dup_skip_reason(conversation_id, name, args, available_tool_names)
+            if dup_reason:
+                skipped[cid] = self._dup_skipped_result(cid, name, args, dup_reason)
                 continue
             requests.append(
                 ToolCallRequest(
@@ -1255,6 +1505,13 @@ class AgentLoop:
             r.arguments = arg_map.get(r.call_id, {})
             r.tool_call_id = r.call_id
             self._record_budget_result(conversation_id, r)
+            self._record_dup_result(conversation_id, r)
+            self._record_recent_call(
+                conversation_id,
+                r.tool_name,
+                r.arguments,
+                skipped=bool(r.metadata.get("budget_skipped")),
+            )
 
         return results
 
@@ -1638,3 +1895,8 @@ class AgentContext(BaseModel):
     context_profile: str = "balanced"
     resources: list[ResourceRef] = Field(default_factory=list)
     context_status: dict[str, Any] = Field(default_factory=dict)
+    # Prompt-refresh anchors (mid-run load_mode): chat_mode is what the original
+    # build used; prompt_suffix is everything after the base (mode-dependent)
+    # prompt block. None => built via explicit system_prompt override, no refresh.
+    chat_mode: str = "chat"
+    prompt_suffix: str | None = None

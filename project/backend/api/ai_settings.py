@@ -18,10 +18,10 @@ from core.auth import User, get_current_user
 from core.config import settings
 from db.session import get_db
 from services.ai_settings_service import (
+    fetch_official_status,
     get_effective_mode,
     has_custom_config,
     issue_gateway_token,
-    official_status_mock,
     set_mode,
 )
 
@@ -49,9 +49,11 @@ class OfficialStatusResponse(BaseModel):
     daily_limit_tokens: int
     daily_used_tokens: int
     rate_limit_per_minute: int
-    daily_cost_limit_cents: int
-    daily_cost_used_cents: int
+    daily_cost_limit_cents: float
+    daily_cost_used_cents: float
     limits_mocked: bool
+    source: str = "mock"  # 'gateway' (real) | 'mock' (gateway unreachable)
+    meter_backend: str | None = None
 
 
 class OfficialTokenResponse(BaseModel):
@@ -90,8 +92,10 @@ async def get_official_status(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    # MOCK for the internal-test phase (limits_mocked=true).
-    return OfficialStatusResponse(**official_status_mock(user.id))
+    # Real usage from the gateway when reachable; otherwise the mock (limits_mocked=true).
+    data = await fetch_official_status(user.id)
+    fields = OfficialStatusResponse.model_fields
+    return OfficialStatusResponse(**{k: v for k, v in data.items() if k in fields})
 
 
 @router.post("/ai-official/token", response_model=OfficialTokenResponse)

@@ -9,6 +9,13 @@ engine, so what the validator sees is what the renderer drew.
 """
 from __future__ import annotations
 
+from artifact_engine_shared.colors import (
+    color_distance,
+    contrast_ratio,
+    nearest_theme_color,
+    rgb as _rgb,
+)
+
 from .schema import (
     BBox,
     ElementRole,
@@ -37,47 +44,13 @@ _HEADING_ROLES = {ElementRole.TITLE, ElementRole.SUBTITLE, ElementRole.CARD_TITL
 
 
 # ---------------------------------------------------------------------------
-# colour utilities
+# colour utilities — re-exported from artifact_engine_shared.colors (pure
+# functions, zero-risk share; see that module's docstring). Kept importable
+# from here (``from .validator import contrast_ratio`` etc.) for the other
+# ppt_engine modules that already depend on this module as their source.
 # ---------------------------------------------------------------------------
-def _rgb(hex_color: str) -> tuple[int, int, int]:
-    h = (hex_color or "#000000").lstrip("#")
-    if len(h) == 3:
-        h = "".join(c * 2 for c in h)
-    if len(h) != 6:
-        return (0, 0, 0)
-    try:
-        return (int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16))
-    except ValueError:
-        return (0, 0, 0)
 
 
-def _rel_luminance(hex_color: str) -> float:
-    def chan(c: int) -> float:
-        s = c / 255.0
-        return s / 12.92 if s <= 0.03928 else ((s + 0.055) / 1.055) ** 2.4
-    r, g, b = _rgb(hex_color)
-    return 0.2126 * chan(r) + 0.7152 * chan(g) + 0.0722 * chan(b)
-
-
-def contrast_ratio(fg: str, bg: str) -> float:
-    l1, l2 = _rel_luminance(fg), _rel_luminance(bg)
-    hi, lo = max(l1, l2), min(l1, l2)
-    return (hi + 0.05) / (lo + 0.05)
-
-
-def color_distance(a: str, b: str) -> float:
-    ra, ga, ba = _rgb(a)
-    rb, gb, bb = _rgb(b)
-    return ((ra - rb) ** 2 + (ga - gb) ** 2 + (ba - bb) ** 2) ** 0.5
-
-
-def nearest_theme_color(color: str, palette: list[str]) -> str:
-    if not palette:
-        return color
-    return min(palette, key=lambda c: color_distance(color, c))
-
-
-# ---------------------------------------------------------------------------
 class PptValidator:
     def __init__(self, theme: Theme, workspace_root=None):
         self.theme = theme
@@ -316,11 +289,14 @@ class PptValidator:
                 suggested_fix=SuggestedFix(action="add_content")))
 
     def _check_font_chaos(self, ir, fonts_seen, out):
-        if len(fonts_seen) > 2:
+        # Allow up to 3 font ROLES per slide (heading / body / code) — editorial &
+        # bento themes legitimately pair a serif/heavy heading with a sans body plus
+        # a mono code font. 4+ distinct families is still chaos.
+        if len(fonts_seen) > 3:
             out.append(self._issue(
                 type=IssueType.FONT_CHAOS, severity=Severity.WARNING,
                 slide_id=ir.slide_id, slide_index=ir.slide_index,
-                message=f"{len(fonts_seen)} font families on one slide (max 2)",
+                message=f"{len(fonts_seen)} font families on one slide (max 3: heading/body/code)",
                 current_value={"fonts": sorted(fonts_seen)},
                 fixable=True, fix_strategy=FixStrategy.AUTO,
                 suggested_fix=SuggestedFix(action="unify_fonts")))

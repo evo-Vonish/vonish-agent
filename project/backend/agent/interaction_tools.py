@@ -31,12 +31,16 @@ def _todo_path(workspace_root: str, conversation_id: str) -> Path:
 
 
 async def handle_set_todo_list(
-    mode: str,
+    mode: str = "update",
     conversation_id: str = "",
     items: list[dict] | None = None,
     **_: Any,
 ) -> dict[str, Any]:
-    """Create, update, or read the conversation todo list."""
+    """Create, update, or read the conversation todo list.
+
+    mode defaults to 'update' (merge by id; unknown ids are inserted). Updating
+    with items when no list exists yet behaves like 'replace'.
+    """
     ws_root = settings.workspace_root
     todo_dir = _todo_dir(ws_root, conversation_id)
     todo_dir.mkdir(parents=True, exist_ok=True)
@@ -55,6 +59,17 @@ async def handle_set_todo_list(
         items_list = list(existing.values())
         items_list.sort(key=lambda x: x.get("updated_at", ""))
         return {"success": True, "mode": "read", "items": items_list, "count": len(items_list)}
+
+    # Defensive: never KeyError on id-less items — derive an id from position/title
+    # so they append cleanly instead of crashing the call.
+    for idx, it in enumerate(items or []):
+        if not str(it.get("id") or "").strip():
+            slug = str(it.get("title") or "").strip()[:24] or f"item{idx + 1}"
+            it["id"] = f"auto_{idx + 1}_{slug}"
+
+    # 'update' with no existing list is effectively a first write — treat as replace.
+    if mode == "update" and items and not existing:
+        mode = "replace"
 
     if mode == "replace":
         result_items = items or []

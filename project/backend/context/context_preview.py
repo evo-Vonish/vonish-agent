@@ -95,7 +95,7 @@ class ContextPreview:
         conversation_id: str,
         builder,
         user_query: str = "[preview mode — no query]",
-        model_id: str = "deepseek-chat",
+        model_id: str = "deepseek-v4-pro",
         profile_name: str = "balanced",
     ) -> ContextPreviewResponse:
         """Generate a context preview for a conversation.
@@ -309,7 +309,7 @@ class ContextPreview:
 
 async def generate_context_preview(
     conversation_id: str,
-    model_id: str = "deepseek-chat",
+    model_id: str = "deepseek-v4-pro",
     profile_name: str = "balanced",
 ) -> ContextPreviewResponse:
     """Generate a context preview without requiring a builder instance.

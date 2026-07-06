@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
-import { ListTodo, AlertTriangle } from 'lucide-react';
+import { AlertTriangle, Check } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useChatStore } from '@/stores/chatStore';
 import { useToolStore } from '@/stores/useToolStore';
@@ -45,32 +45,45 @@ export function TodoIndicator({ className }: { className?: string }) {
     cancelled: '#9ca3af',
   };
 
+  const isComplete = total > 0 && done === total;
+
   return (
     <div ref={ref} className={cn('relative', className)}>
       <button
         onClick={() => setOpen(!open)}
         className={cn(
-          'flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs transition-colors',
-          open
-            ? 'bg-surface-hover text-foreground'
-            : 'text-foreground-muted hover:text-foreground hover:bg-surface-hover'
+          'flex h-[30px] items-center gap-1.5 rounded-lg border px-2.5 font-mono text-[11px] transition-colors',
+          isComplete
+            ? 'border-success/35 text-success'
+            : open
+            ? 'border-primary/40 text-foreground'
+            : 'border-border text-foreground-muted hover:border-primary/40 hover:text-foreground',
         )}
         title={t('todo.title')}
       >
-        <ListTodo className="w-3.5 h-3.5" />
+        {isComplete ? (
+          <Check className="h-3.5 w-3.5" />
+        ) : (
+          <span className={cn(
+            'grid h-3.5 w-3.5 place-items-center rounded border text-[8px]',
+            total > 0 ? 'border-primary/85 bg-primary/85 text-[#241708]' : 'border-white/25 text-foreground-subtle',
+          )}>
+            {total > 0 ? done : ''}
+          </span>
+        )}
         {total > 0 ? (
           <span className="tabular-nums">
-            {done}/{total}
+            {isComplete ? `全部完成 · ${done}/${total}` : `进行中 · 第 ${done}/${total} 步`}
           </span>
         ) : todoToolEnabled ? (
-          <span className="text-[10px]">{t('todo.empty')}</span>
+          <span>{t('todo.empty')}</span>
         ) : (
           <AlertTriangle className="w-3.5 h-3.5 text-warning" />
         )}
       </button>
 
       {open && (
-        <div className="absolute left-0 bottom-full mb-2 w-64 bg-surface-elevated border border-border rounded-xl shadow-2xl z-50 animate-in fade-in slide-in-from-bottom-2 duration-150 overflow-hidden">
+        <div className="absolute left-0 bottom-full mb-2 w-64 overflow-hidden rounded-[13px] border border-border bg-surface shadow-[0_22px_50px_rgba(0,0,0,0.6)] z-50 animate-in fade-in slide-in-from-bottom-2 duration-150">
           <div className="px-3 py-2 border-b border-border">
             <span className="text-xs font-semibold text-foreground">{t('todo.title')}</span>
           </div>

@@ -27,7 +27,7 @@ interface InteractionCardProps {
   resolvedChoice?: string;
 }
 
-const RISK_COLORS: Record<string, string> = { low: 'bg-success/10 text-success border-success/20', medium: 'bg-warning/10 text-warning border-warning/20', high: 'bg-error/10 text-error border-error/20' };
+const RISK_COLORS: Record<string, string> = { low: 'bg-success/10 text-success border-success/20', medium: 'bg-primary/10 text-primary border-primary/20', high: 'bg-error/10 text-error border-error/20' };
 
 export function InteractionCard({ payload, conversationId, onRespond, resolved, resolvedChoice }: InteractionCardProps) {
   const [customText, setCustomText] = useState('');
@@ -46,36 +46,41 @@ export function InteractionCard({ payload, conversationId, onRespond, resolved, 
   };
 
   return (
-    <div className="rounded-xl border border-border bg-surface mb-2 overflow-hidden animate-in fade-in slide-in-from-bottom-2 duration-200">
+    <div
+      className={cn(
+        'mb-2 overflow-hidden rounded-xl border bg-surface/60 duration-200 animate-in fade-in slide-in-from-bottom-2',
+        isApproval ? 'border-primary/40' : 'border-border',
+      )}
+    >
       {/* Header */}
-      <div className={cn('flex items-center gap-2 px-4 py-3 border-b border-border', isApproval ? 'bg-warning/5' : 'bg-primary/5')}>
-        {isApproval ? <ShieldAlert className="w-4 h-4 text-warning" /> : <HelpCircle className="w-4 h-4 text-primary" />}
-        <div>
-          <p className="text-xs font-semibold text-foreground">{payload.title}</p>
-          {payload.risk_level && (
-            <span className={cn('text-[10px] px-1.5 py-0.5 rounded-full border mt-0.5 inline-block', RISK_COLORS[payload.risk_level])}>
-              Risk: {payload.risk_level}
-            </span>
-          )}
+      <div className={cn('flex items-center gap-2.5 border-b border-white/[0.06] px-3.5 py-2.5', isApproval ? 'bg-primary/[0.06]' : 'bg-white/[0.02]')}>
+        {isApproval ? <ShieldAlert className="h-4 w-4 shrink-0 text-primary" /> : <HelpCircle className="h-4 w-4 shrink-0 text-foreground-subtle" />}
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-xs font-semibold text-foreground">{payload.title}</p>
         </div>
+        {payload.risk_level && (
+          <span className={cn('inline-block shrink-0 rounded-full border px-1.5 py-0.5 font-mono-code text-[9.5px]', RISK_COLORS[payload.risk_level])}>
+            risk:{payload.risk_level}
+          </span>
+        )}
       </div>
 
       {/* Description */}
       {payload.description && (
-        <p className="px-4 py-2 text-xs text-foreground-muted border-b border-border">{payload.description}</p>
+        <p className="border-b border-border px-3.5 py-2 text-xs leading-relaxed text-foreground-muted">{payload.description}</p>
       )}
 
       {/* Plan (approval only) */}
       {isApproval && payload.plan && payload.plan.length > 0 && (
-        <div className="px-4 py-2 border-b border-border space-y-1">
+        <div className="space-y-1 border-b border-dashed border-border px-3.5 py-2">
           {payload.plan.map((step) => (
             <div key={step.id} className="flex items-start gap-2 text-xs">
-              <span className="text-foreground-subtle mt-0.5">•</span>
+              <span className="mt-0.5 text-primary">·</span>
               <div>
                 <span className="text-foreground">{step.title}</span>
-                {step.description && <span className="text-foreground-subtle ml-1">{step.description}</span>}
+                {step.description && <span className="ml-1 text-foreground-subtle">{step.description}</span>}
                 {step.risk && (
-                  <span className={cn('text-[10px] px-1 py-0 rounded ml-1.5', RISK_COLORS[step.risk])}>{step.risk}</span>
+                  <span className={cn('ml-1.5 rounded px-1 py-0 text-[10px]', RISK_COLORS[step.risk])}>{step.risk}</span>
                 )}
               </div>
             </div>
@@ -84,22 +89,22 @@ export function InteractionCard({ payload, conversationId, onRespond, resolved, 
       )}
 
       {/* Options */}
-      <div className="p-3 space-y-1.5">
+      <div className="space-y-1.5 p-3">
         {payload.options.filter(o => o.id !== 'custom').map((opt) => (
           <button
             key={opt.id}
             onClick={() => handleChoice(opt.id)}
             disabled={resolved || submitting}
             className={cn(
-              'w-full text-left px-3 py-2 rounded-lg text-xs transition-colors border border-transparent',
+              'w-full rounded-lg border border-transparent px-3 py-2 text-left text-xs transition-colors',
               resolved && resolvedChoice === opt.id
-                ? 'bg-primary/10 border-primary/20 text-primary font-medium'
-                : 'hover:bg-surface-hover text-foreground-muted hover:text-foreground',
-              submitting && 'opacity-50 cursor-not-allowed',
+                ? 'border-primary/25 bg-primary/10 font-medium text-primary'
+                : 'text-foreground-muted hover:bg-white/[0.04] hover:text-foreground',
+              submitting && 'cursor-not-allowed opacity-50',
             )}
           >
             {opt.label}
-            {opt.description && <span className="block text-[10px] text-foreground-subtle mt-0.5">{opt.description}</span>}
+            {opt.description && <span className="mt-0.5 block text-[10px] text-foreground-subtle">{opt.description}</span>}
           </button>
         ))}
 
@@ -110,21 +115,21 @@ export function InteractionCard({ payload, conversationId, onRespond, resolved, 
               type="text"
               value={customText}
               onChange={(e) => setCustomText(e.target.value)}
-              placeholder="Custom response…"
-              className="flex-1 px-3 py-1.5 text-xs rounded-lg bg-background border border-border text-foreground placeholder:text-foreground-subtle focus:outline-none focus:border-primary/50"
+              placeholder="自定义回复…"
+              className="flex-1 rounded-lg border border-border bg-black/20 px-3 py-1.5 text-xs text-foreground placeholder:text-foreground-subtle focus:border-primary/50 focus:outline-none"
               onKeyDown={(e) => { if (e.key === 'Enter' && customText.trim()) handleChoice('custom'); }}
             />
             <button
               onClick={() => handleChoice('custom')}
               disabled={!customText.trim() || submitting}
               className={cn(
-                'px-3 py-1.5 rounded-lg text-xs font-medium transition-colors',
+                'rounded-lg px-3 py-1.5 text-xs font-medium transition-colors',
                 customText.trim() && !submitting
-                  ? 'bg-primary text-white hover:bg-primary-hover'
-                  : 'bg-surface-hover text-foreground-muted cursor-not-allowed',
+                  ? 'bg-primary text-[#241708] hover:bg-primary-hover'
+                  : 'cursor-not-allowed bg-white/5 text-foreground-subtle',
               )}
             >
-              <Send className="w-3.5 h-3.5" />
+              <Send className="h-3.5 w-3.5" />
             </button>
           </div>
         )}
@@ -132,9 +137,9 @@ export function InteractionCard({ payload, conversationId, onRespond, resolved, 
 
       {/* Resolved state */}
       {resolved && (
-        <div className="px-4 py-2 border-t border-border bg-surface-hover/30 flex items-center gap-2 text-[10px] text-foreground-muted">
-          <RefreshCw className="w-3 h-3" />
-          Awaiting agent response…
+        <div className="flex items-center gap-2 border-t border-border bg-white/[0.02] px-3.5 py-2 font-mono-code text-[10px] text-foreground-subtle">
+          <RefreshCw className="h-3 w-3" />
+          等待 agent 响应…
         </div>
       )}
     </div>

@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  Briefcase,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -9,23 +8,26 @@ import {
   Download,
   Folder,
   FolderPlus,
+  History,
+  ListChecks,
   Loader2,
   MessageSquare,
+  Package,
   Pencil,
   Plus,
   Search,
-  Settings,
+  SlidersHorizontal,
   Trash2,
+  Wrench,
   X,
 } from 'lucide-react';
-import { cn } from '@/lib/utils';
+import { cn, formatTime } from '@/lib/utils';
 import { useUIStore, type AppMode } from '@/stores/uiStore';
 import { useChatStore, latestConversationForMode } from '@/stores/chatStore';
 import { useSessionDraftStore } from '@/stores/sessionDraftStore';
 import { useWorkspaceStore } from '@/stores/workspaceStore';
 import { useI18n } from '@/i18n';
 import type { Conversation } from '@/types';
-import { formatTime } from '@/lib/utils';
 import { Tooltip } from '@/components/ui/Tooltip';
 import {
   exportConversation,
@@ -34,6 +36,7 @@ import {
   type ExportConversationOptions,
 } from '@/services/api';
 import { useWorkbenchStore } from '@/stores/workbenchStore';
+import { AccountMenu } from '@/components/layout/AccountMenu';
 
 interface SidebarProps {
   className?: string;
@@ -41,17 +44,17 @@ interface SidebarProps {
 
 const modeTabs = [
   { id: 'chat' as const, label: 'Chat', icon: MessageSquare },
-  { id: 'work' as const, label: 'Work', icon: Briefcase },
+  { id: 'work' as const, label: 'Work', icon: ListChecks },
   { id: 'code' as const, label: 'Code', icon: Code2 },
 ];
 
 const modeCopy = {
   chat: {
     newLabel: 'New chat',
-    projectTitle: 'Projects',
+    projectTitle: '',
     conversationTitle: 'Recents',
     searchPlaceholder: 'Search chats',
-    clearLabel: 'Clear all projects and chats',
+    clearLabel: 'Clear all chats',
   },
   work: {
     newLabel: 'New task',
@@ -108,40 +111,6 @@ function HighlightSnippet({ snippet, ranges }: { snippet: string; ranges: [numbe
   return <>{parts}</>;
 }
 
-function SectionHeader({
-  icon,
-  title,
-  count,
-  expanded,
-  onToggle,
-  action,
-}: {
-  icon: React.ReactNode;
-  title: string;
-  count?: number;
-  expanded: boolean;
-  onToggle: () => void;
-  action?: React.ReactNode;
-}) {
-  return (
-    <div className="group flex h-8 items-center gap-1 px-3">
-      <button
-        type="button"
-        onClick={onToggle}
-        className="flex min-w-0 flex-1 items-center gap-2 rounded px-0.5 py-1 text-left text-[12px] font-medium text-foreground-muted transition-colors hover:text-foreground"
-      >
-        <span className="grid h-4 w-4 place-items-center text-foreground-subtle">
-          {expanded ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
-        </span>
-        <span className="grid h-4 w-4 place-items-center">{icon}</span>
-        <span className="min-w-0 flex-1 truncate">{title}</span>
-        {count !== undefined && <span className="text-[11px] text-foreground-subtle">{count}</span>}
-      </button>
-      {action}
-    </div>
-  );
-}
-
 function SidebarIconButton({
   title,
   onClick,
@@ -159,11 +128,39 @@ function SidebarIconButton({
       onClick={onClick}
       title={title}
       className={cn(
-        'grid h-6 w-6 place-items-center rounded text-foreground-subtle opacity-0 transition-all hover:bg-white/[0.08] group-hover:opacity-100',
-        danger ? 'hover:text-error' : 'hover:text-foreground',
+        'grid h-6 w-6 place-items-center rounded text-foreground-subtle opacity-0 transition-all hover:bg-primary/10 group-hover:opacity-100',
+        danger ? 'hover:text-error' : 'hover:text-primary',
       )}
     >
       {children}
+    </button>
+  );
+}
+
+/** Flat nav row in the Claude-Desktop style: 16px icon + 13px label, 34px tall. */
+function NavRow({
+  icon,
+  label,
+  onClick,
+  title,
+  trailing,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  onClick: () => void;
+  title?: string;
+  trailing?: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      title={title}
+      className="flex h-[34px] w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-[13px] font-medium text-foreground-muted transition-colors hover:bg-white/[0.055] hover:text-foreground"
+    >
+      <span className="grid h-4 w-4 shrink-0 place-items-center">{icon}</span>
+      <span className="min-w-0 flex-1 truncate">{label}</span>
+      {trailing}
     </button>
   );
 }
@@ -192,6 +189,7 @@ function ConversationRow({
   isRunning?: boolean;
 }) {
   const moveLabel = moveTarget === 'work' ? '移到 Work' : moveTarget === 'chat' ? '移到 Chat' : '';
+  const matches = searchResult?.matches ?? [];
   return (
     <div
       role="button"
@@ -199,41 +197,40 @@ function ConversationRow({
       onClick={onSelect}
       onKeyDown={(event) => event.key === 'Enter' && onSelect()}
       className={cn(
-        'group flex min-h-9 cursor-pointer items-start gap-3 rounded-md px-3 py-1.5 text-left transition-colors',
-        nested ? 'ml-8' : 'ml-0',
+        'group flex cursor-pointer items-center gap-2 rounded-[10px] border px-2.5 text-left transition-colors',
+        matches.length ? 'min-h-[34px] py-1.5' : 'h-[34px]',
+        nested && 'ml-6',
         active
-          ? 'bg-white/[0.105] text-foreground'
-          : 'text-foreground-muted hover:bg-white/[0.055] hover:text-foreground',
+          ? 'border-primary/30 bg-primary/[0.09] text-foreground'
+          : 'border-transparent text-foreground-muted hover:bg-white/[0.04] hover:text-foreground',
       )}
     >
-      <span
-        className={cn(
-          'mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full border border-foreground-subtle',
-          active && 'border-foreground-muted bg-foreground-muted',
-          isRunning && 'border-primary bg-primary',
-        )}
-      />
+      {!isRunning ? (
+        <span className={cn('h-1.5 w-1.5 shrink-0 rounded-full', active ? 'bg-primary' : 'bg-white/20')} />
+      ) : (
+        <span className="h-1.5 w-1.5 shrink-0 animate-spin rounded-full border-[1.5px] border-primary/80 border-t-transparent" />
+      )}
       <div className="min-w-0 flex-1">
-        <div className="truncate text-[13px] font-medium leading-4">{conversation.title}</div>
-        {searchResult?.matches.length ? (
+        <div className="truncate text-[12.5px] leading-4">{conversation.title}</div>
+        {matches.length > 0 && (
           <div className="mt-1 space-y-0.5">
-            {searchResult.matches.slice(0, 2).map((match) => (
+            {matches.slice(0, 2).map((match) => (
               <div key={match.message_id} className="text-[11px] leading-tight text-foreground-subtle">
                 <HighlightSnippet snippet={match.snippet} ranges={match.highlight_ranges} />
               </div>
             ))}
           </div>
-        ) : (
-          <div className="mt-0.5 truncate text-[11px] text-foreground-subtle">
-            {isRunning ? '运行中 · 后台继续' : `${conversation.messageCount} 条消息 · ${formatTime(conversation.updatedAt)}`}
-          </div>
         )}
       </div>
       <div className="flex shrink-0 items-center gap-0.5">
-        {isRunning && <Loader2 className="mr-1 mt-0.5 h-3.5 w-3.5 animate-spin text-foreground-muted" />}
+        {isRunning && (
+          <span className="grid h-6 w-6 place-items-center" title="运行中 · 后台继续">
+            <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
+          </span>
+        )}
         {onMove && moveTarget && (
           <SidebarIconButton title={moveLabel} onClick={(event) => { event.stopPropagation(); onMove(); }}>
-            {moveTarget === 'work' ? <Briefcase className="h-3.5 w-3.5" /> : <MessageSquare className="h-3.5 w-3.5" />}
+            {moveTarget === 'work' ? <ListChecks className="h-3.5 w-3.5" /> : <MessageSquare className="h-3.5 w-3.5" />}
           </SidebarIconButton>
         )}
         <SidebarIconButton title="导出" onClick={(event) => { event.stopPropagation(); onExport(); }}>
@@ -327,10 +324,10 @@ function ExportModal({
       <div className="fixed inset-0 z-[90] bg-black/55 backdrop-blur-sm" onClick={onClose} />
       <div className="fixed inset-0 z-[91] grid place-items-center p-3 sm:p-4" onClick={onClose}>
         <div
-          className="flex max-h-[calc(100vh-24px)] w-[min(720px,calc(100vw-24px))] min-w-0 flex-col overflow-hidden rounded-md border border-white/10 bg-[#1d1d1d] shadow-[0_24px_80px_rgba(0,0,0,0.55)]"
+          className="flex max-h-[calc(100vh-24px)] w-[min(720px,calc(100vw-24px))] min-w-0 flex-col overflow-hidden rounded-xl border border-white/[0.12] bg-surface shadow-[0_24px_80px_rgba(0,0,0,0.55)]"
           onClick={(event) => event.stopPropagation()}
         >
-          <div className="shrink-0 border-b border-white/10 bg-[#202020] px-5 py-4">
+          <div className="shrink-0 border-b border-white/10 px-5 py-4">
             <div className="flex items-start justify-between gap-4">
               <div className="min-w-0">
                 <div className="text-sm font-semibold text-foreground">导出会话模板</div>
@@ -353,7 +350,7 @@ function ExportModal({
                       onClick={() => setOption('format', format)}
                       className={cn(
                         'rounded px-2 py-1.5 text-xs font-medium transition-colors',
-                        options.format === format ? 'bg-white/12 text-foreground' : 'text-foreground-muted hover:text-foreground',
+                        options.format === format ? 'bg-primary/15 text-primary' : 'text-foreground-muted hover:text-foreground',
                       )}
                     >
                       {format.toUpperCase()}
@@ -418,11 +415,393 @@ function ExportModal({
               type="button"
               onClick={saveBlob}
               disabled={exporting}
-              className="inline-flex items-center gap-2 rounded-md bg-white/[0.12] px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-white/[0.18] disabled:opacity-60"
+              className="inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-semibold text-[#241708] transition-colors hover:bg-primary-hover disabled:opacity-60"
             >
               <Download className="h-4 w-4" />
               {exporting ? '导出中' : '导出'}
             </button>
+          </div>
+        </div>
+      </div>
+    </>,
+    document.body,
+  );
+}
+
+type ConversationManagerScope = 'all' | AppMode;
+
+function ConversationManagerModal({
+  initialScope,
+  initialQuery = '',
+  onClose,
+  onExport,
+}: {
+  initialScope: AppMode;
+  /** Seed the search box (e.g. carried over from the sidebar quick-search on Enter). */
+  initialQuery?: string;
+  onClose: () => void;
+  onExport: (conversationId: string) => void;
+}) {
+  const {
+    conversations,
+    currentConversationId,
+    selectConversation,
+    deleteConversations,
+    renameConversation,
+    moveConversationMode,
+  } = useChatStore();
+  const [scope, setScope] = useState<ConversationManagerScope>(initialScope);
+  const [query, setQuery] = useState(initialQuery);
+  const [rows, setRows] = useState<Conversation[]>([]);
+  const [matches, setMatches] = useState<Record<string, ConversationSearchResult>>({});
+  const [selected, setSelected] = useState<Set<string>>(() => new Set());
+  const [loading, setLoading] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const searchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const scopeMode = scope === 'all' ? undefined : scope;
+  const selectedIds = Array.from(selected);
+  const visibleIds = rows.map((row) => row.id);
+  const allVisibleSelected = visibleIds.length > 0 && visibleIds.every((id) => selected.has(id));
+
+  useEffect(() => {
+    if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
+    setLoading(true);
+    searchTimerRef.current = setTimeout(async () => {
+      const raw = query.trim();
+      const effectiveQuery = raw || '*';
+      const glob = !raw || /[*?]/.test(raw);
+      try {
+        const data = await searchConversations(effectiveQuery, scopeMode, { glob, limit: 120 });
+        const byId: Record<string, ConversationSearchResult> = {};
+        const mapped = data.results.map((result) => {
+          byId[result.conversation_id] = result;
+          const local = conversations.find((conversation) => conversation.id === result.conversation_id);
+          if (local) {
+            return {
+              ...local,
+              title: result.title || local.title,
+              updatedAt: Date.parse(result.updated_at) || local.updatedAt,
+              messageCount: result.message_count ?? local.messageCount,
+              mode: result.mode ?? local.mode ?? 'chat',
+            };
+          }
+          return {
+            id: result.conversation_id,
+            title: result.title,
+            messages: [],
+            model: '',
+            createdAt: Date.parse(result.updated_at) || Date.now(),
+            updatedAt: Date.parse(result.updated_at) || Date.now(),
+            messageCount: result.message_count ?? result.matches.length,
+            mode: result.mode ?? scopeMode ?? 'chat',
+            metadata: {},
+          } satisfies Conversation;
+        });
+        setMatches(byId);
+        setRows(mapped);
+        setSelected((current) => new Set(Array.from(current).filter((id) => mapped.some((row) => row.id === id))));
+      } catch {
+        const fallback = conversations
+          .filter((conversation) => !scopeMode || conversation.mode === scopeMode)
+          .sort((a, b) => b.updatedAt - a.updatedAt)
+          .slice(0, 120);
+        setMatches({});
+        setRows(fallback);
+      } finally {
+        setLoading(false);
+      }
+    }, 140);
+    return () => {
+      if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
+    };
+  }, [conversations, query, scopeMode]);
+
+  const toggleSelected = (id: string) => {
+    setSelected((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const toggleAllVisible = () => {
+    setSelected((current) => {
+      const next = new Set(current);
+      if (allVisibleSelected) visibleIds.forEach((id) => next.delete(id));
+      else visibleIds.forEach((id) => next.add(id));
+      return next;
+    });
+  };
+
+  const openConversation = (conversation: Conversation) => {
+    if (!conversations.some((item) => item.id === conversation.id)) {
+      useChatStore.setState((state) => ({
+        conversations: [conversation, ...state.conversations.filter((item) => item.id !== conversation.id)],
+      }));
+    }
+    void selectConversation(conversation.id);
+    onClose();
+  };
+
+  const renameOne = async () => {
+    if (selectedIds.length !== 1) return;
+    const target = rows.find((row) => row.id === selectedIds[0]);
+    const nextTitle = window.prompt('编辑会话标题', target?.title || '');
+    if (!nextTitle?.trim()) return;
+    setBusy(true);
+    try {
+      await renameConversation(selectedIds[0], nextTitle.trim());
+      setRows((current) =>
+        current.map((row) => (row.id === selectedIds[0] ? { ...row, title: nextTitle.trim(), updatedAt: Date.now() } : row)),
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const deleteSelected = async () => {
+    if (selectedIds.length === 0) return;
+    if (!window.confirm(`删除选中的 ${selectedIds.length} 个会话？此操作不可撤销。`)) return;
+    setBusy(true);
+    try {
+      await deleteConversations(selectedIds);
+      setRows((current) => current.filter((row) => !selected.has(row.id)));
+      setSelected(new Set());
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const moveSelected = async (mode: AppMode) => {
+    if (selectedIds.length === 0) return;
+    setBusy(true);
+    try {
+      for (const id of selectedIds) {
+        await moveConversationMode(id, mode);
+      }
+      if (scope !== 'all' && scope !== mode) {
+        setRows((current) => current.filter((row) => !selected.has(row.id)));
+      } else {
+        setRows((current) => current.map((row) => (selected.has(row.id) ? { ...row, mode } : row)));
+      }
+      setSelected(new Set());
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const scopeItems: Array<{ id: ConversationManagerScope; label: string }> = [
+    { id: 'all', label: '全部' },
+    { id: 'chat', label: 'Chat' },
+    { id: 'work', label: 'Work' },
+    { id: 'code', label: 'Code' },
+  ];
+
+  return createPortal(
+    <>
+      <div className="fixed inset-0 z-[92] bg-black/60 backdrop-blur-sm" onClick={onClose} />
+      <div className="fixed inset-0 z-[93] flex items-center justify-center p-3 sm:p-5" onClick={onClose}>
+        <div
+          className="flex h-[min(820px,calc(100vh-40px))] w-[min(1180px,calc(100vw-32px))] flex-col overflow-hidden rounded-2xl border border-white/[0.12] bg-surface shadow-[0_28px_90px_rgba(0,0,0,0.65)]"
+          onClick={(event) => event.stopPropagation()}
+        >
+          <div className="flex shrink-0 items-center gap-3 border-b border-white/[0.08] px-5 py-4">
+            <span className="h-2.5 w-2.5 shrink-0 rotate-45 rounded-[2px] bg-primary" />
+            <div className="min-w-0 flex-1">
+              <div className="text-[15px] font-semibold text-foreground">历史管理器</div>
+              <div className="mt-0.5 text-xs text-foreground-subtle">搜索标题和对话正文，支持 * 和 ? glob；可多选后批量编辑。</div>
+            </div>
+            <span className="hidden shrink-0 font-mono text-[11px] text-foreground-subtle sm:inline">
+              共 {rows.length} 项{selectedIds.length > 0 ? ` · 已选 ${selectedIds.length}` : ''}
+            </span>
+            <button className="rounded p-1.5 text-foreground-muted hover:bg-white/[0.08] hover:text-foreground" onClick={onClose}>
+              <X className="h-5 w-5" />
+            </button>
+          </div>
+
+          {/* Scope tabs */}
+          <div className="flex shrink-0 gap-5 border-b border-white/[0.08] px-5">
+            {scopeItems.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  setScope(item.id);
+                  setSelected(new Set());
+                }}
+                className={cn(
+                  '-mb-px border-b-2 py-2.5 text-[12.5px] transition-colors',
+                  scope === item.id
+                    ? 'border-primary font-semibold text-foreground'
+                    : 'border-transparent text-foreground-subtle hover:text-foreground-muted',
+                )}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex shrink-0 items-center gap-2.5 border-b border-white/[0.06] px-5 py-3.5">
+            <span className="font-mono text-[11px] text-foreground-subtle">glob</span>
+            <div className="relative min-w-0 flex-1">
+              <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-foreground-subtle" />
+              <input
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="按名称匹配，支持通配符 * ?"
+                className="h-9 w-full rounded-lg border border-white/[0.10] bg-white/[0.05] pl-9 pr-3 font-mono text-[12.5px] text-foreground outline-none placeholder:text-foreground-subtle placeholder:font-sans focus:border-primary/50"
+                autoFocus
+              />
+            </div>
+          </div>
+
+          <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-white/[0.06] px-5 py-2.5">
+            <button
+              type="button"
+              onClick={toggleAllVisible}
+              className="rounded-md border border-white/[0.10] px-3 py-1.5 text-xs text-foreground-muted hover:border-primary/40 hover:text-foreground"
+            >
+              {allVisibleSelected ? '取消全选' : '选择当前结果'}
+            </button>
+            <button
+              type="button"
+              disabled={selectedIds.length !== 1 || busy}
+              onClick={() => void renameOne()}
+              className="rounded-md border border-white/[0.10] px-3 py-1.5 text-xs text-foreground-muted hover:border-primary/40 hover:text-foreground disabled:opacity-40"
+            >
+              编辑标题
+            </button>
+            <button
+              type="button"
+              disabled={selectedIds.length === 0 || busy}
+              onClick={() => void moveSelected('chat')}
+              className="rounded-md border border-white/[0.10] px-3 py-1.5 text-xs text-foreground-muted hover:border-primary/40 hover:text-foreground disabled:opacity-40"
+            >
+              移到 Chat
+            </button>
+            <button
+              type="button"
+              disabled={selectedIds.length === 0 || busy}
+              onClick={() => void moveSelected('work')}
+              className="rounded-md border border-white/[0.10] px-3 py-1.5 text-xs text-foreground-muted hover:border-primary/40 hover:text-foreground disabled:opacity-40"
+            >
+              移到 Work
+            </button>
+            <button
+              type="button"
+              disabled={selectedIds.length === 0 || busy}
+              onClick={() => void moveSelected('code')}
+              className="rounded-md border border-white/[0.10] px-3 py-1.5 text-xs text-foreground-muted hover:border-primary/40 hover:text-foreground disabled:opacity-40"
+            >
+              移到 Code
+            </button>
+            <button
+              type="button"
+              disabled={selectedIds.length === 0 || busy}
+              onClick={() => void deleteSelected()}
+              className="rounded-md border border-error/35 px-3 py-1.5 text-xs text-error hover:bg-error/10 disabled:opacity-40"
+            >
+              删除
+            </button>
+            <div className="ml-auto text-xs text-foreground-subtle">
+              {loading ? '搜索中...' : `${rows.length} 条结果`}
+              {selectedIds.length > 0 ? ` · 已选 ${selectedIds.length}` : ''}
+            </div>
+          </div>
+
+          <div className="min-h-0 flex-1 overflow-y-auto px-5 py-3">
+            <div className="mx-auto max-w-4xl space-y-1">
+              {rows.map((conversation) => {
+                const result = matches[conversation.id];
+                const checked = selected.has(conversation.id);
+                const active = currentConversationId === conversation.id;
+                return (
+                  <div
+                    key={conversation.id}
+                    className={cn(
+                      'group grid grid-cols-[28px_minmax(0,1fr)_auto] gap-3 rounded-md px-3 py-3 transition-colors',
+                      active ? 'bg-primary/[0.07]' : 'hover:bg-white/[0.03]',
+                    )}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => toggleSelected(conversation.id)}
+                      className={cn(
+                        'mt-0.5 grid h-5 w-5 place-items-center rounded-full border text-[10px]',
+                        checked ? 'border-primary/60 text-primary' : 'border-white/[0.20] text-foreground',
+                      )}
+                      aria-label="选择会话"
+                    >
+                      {checked ? '✓' : ''}
+                    </button>
+                    <button type="button" onClick={() => openConversation(conversation)} className="min-w-0 text-left">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <span className={cn('truncate text-sm', checked ? 'font-medium text-foreground' : 'text-foreground-muted')}>
+                          {conversation.title}
+                        </span>
+                      </div>
+                      <div className="mt-1 font-mono text-[10.5px] text-foreground-subtle">
+                        {conversation.mode ?? 'chat'} · {formatTime(conversation.updatedAt)} · {conversation.messageCount} 条消息
+                      </div>
+                      {result?.matches.length ? (
+                        <div className="mt-2 space-y-1">
+                          {result.matches.slice(0, 2).map((match) => (
+                            <div key={match.message_id} className="line-clamp-2 text-xs leading-relaxed text-foreground-muted">
+                              <HighlightSnippet snippet={match.snippet} ranges={match.highlight_ranges as [number, number][]} />
+                            </div>
+                          ))}
+                        </div>
+                      ) : null}
+                    </button>
+                    <div className="flex items-start gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+                      <button
+                        type="button"
+                        title="导出"
+                        onClick={() => onExport(conversation.id)}
+                        className="rounded p-1.5 text-foreground-subtle hover:bg-white/[0.08] hover:text-foreground"
+                      >
+                        <Download className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        title="重命名"
+                        onClick={async () => {
+                          const nextTitle = window.prompt('编辑会话标题', conversation.title);
+                          if (!nextTitle?.trim()) return;
+                          setBusy(true);
+                          try {
+                            await renameConversation(conversation.id, nextTitle.trim());
+                            setRows((current) =>
+                              current.map((row) =>
+                                row.id === conversation.id
+                                  ? { ...row, title: nextTitle.trim(), updatedAt: Date.now() }
+                                  : row,
+                              ),
+                            );
+                          } finally {
+                            setBusy(false);
+                          }
+                        }}
+                        className="rounded p-1.5 text-foreground-subtle hover:bg-white/[0.08] hover:text-foreground"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+              {!loading && rows.length === 0 && (
+                <div className="flex flex-col items-center gap-2.5 rounded-md border border-white/[0.08] bg-white/[0.02] px-4 py-12 text-center">
+                  <span className="grid h-9 w-9 place-items-center rounded-lg border border-dashed border-white/20 text-foreground-subtle">
+                    <Search className="h-4 w-4" />
+                  </span>
+                  <div className="text-[12.5px] text-foreground-muted">没有匹配「{query || '*'}」的会话</div>
+                  <div className="text-[11px] text-foreground-subtle">换一个更宽泛的通配符，或清空搜索查看全部</div>
+                </div>
+              )}
+            </div>
           </div>
         </div>
       </div>
@@ -477,10 +856,10 @@ function CreateProjectModal({
       <div className="fixed inset-0 z-50 bg-black/55 backdrop-blur-sm" onClick={onClose} />
       <div className="fixed inset-0 z-50 flex items-center justify-center p-4" onClick={onClose}>
         <div
-          className="w-full max-w-lg overflow-hidden rounded-md border border-white/10 bg-[#1d1d1d] shadow-[0_24px_80px_rgba(0,0,0,0.55)]"
+          className="w-full max-w-lg overflow-hidden rounded-xl border border-white/[0.12] bg-surface shadow-[0_24px_80px_rgba(0,0,0,0.55)]"
           onClick={(event) => event.stopPropagation()}
         >
-          <div className="border-b border-white/10 bg-[#202020] px-5 py-4">
+          <div className="border-b border-white/10 px-5 py-4">
             <div className="flex items-center justify-between">
               <div>
                 <div className="text-sm font-semibold text-foreground">创建项目 Workspace</div>
@@ -513,7 +892,7 @@ function CreateProjectModal({
                 <button
                   type="button"
                   onClick={chooseDirectory}
-                  className="inline-flex items-center gap-1.5 rounded-md border border-white/10 px-3 py-2 text-sm text-foreground-muted transition-colors hover:bg-white/[0.07] hover:text-foreground"
+                  className="inline-flex items-center gap-1.5 rounded-md border border-white/10 px-3 py-2 text-sm text-foreground-muted transition-colors hover:border-primary/40 hover:text-primary"
                 >
                   <Folder className="h-4 w-4" />
                   选择
@@ -530,7 +909,7 @@ function CreateProjectModal({
               取消
             </button>
             <button
-              className="inline-flex items-center gap-2 rounded-md bg-white/[0.12] px-4 py-2 text-sm font-medium text-foreground hover:bg-white/[0.18] disabled:opacity-60"
+              className="inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-semibold text-[#241708] hover:bg-primary-hover disabled:opacity-60"
               onClick={submit}
               disabled={creating}
             >
@@ -575,13 +954,14 @@ export function Sidebar({ className }: SidebarProps) {
   const loadWorkspaceList = useWorkspaceStore((state) => state.loadWorkspaceList);
   const setDraftWorkspaceId = useSessionDraftStore((state) => state.setWorkspaceId);
   const { t } = useI18n();
+  // Quick-search box is a LAUNCHER only: Enter opens the full history manager
+  // seeded with the query (the old inline result list is gone).
   const [searchQuery, setSearchQuery] = useState('');
-  const [searchResults, setSearchResults] = useState<ConversationSearchResult[]>([]);
-  const [searchLoading, setSearchLoading] = useState(false);
   const [projectsExpanded, setProjectsExpanded] = useState(true);
   const [conversationsExpanded, setConversationsExpanded] = useState(true);
   const [expandedProjects, setExpandedProjects] = useState<Set<string>>(() => new Set());
   const [createProjectOpen, setCreateProjectOpen] = useState(false);
+  const [managerOpen, setManagerOpen] = useState(false);
   const [exportConversationId, setExportConversationId] = useState<string | null>(null);
   const [renameProjectId, setRenameProjectId] = useState<string | null>(null);
   const [renameProjectText, setRenameProjectText] = useState('');
@@ -593,57 +973,12 @@ export function Sidebar({ className }: SidebarProps) {
     void loadWorkspaceList();
   }, [loadWorkspaceList]);
 
-  useEffect(() => {
-    if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
-    const query = searchQuery.trim();
-    if (!query) {
-      setSearchResults([]);
-      setSearchLoading(false);
-      return;
-    }
-    setSearchLoading(true);
-    searchTimerRef.current = setTimeout(async () => {
-      try {
-        const data = await searchConversations(query);
-        setSearchResults(data.results);
-      } catch {
-        setSearchResults([]);
-      } finally {
-        setSearchLoading(false);
-      }
-    }, 220);
-    return () => {
-      if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
-    };
-  }, [searchQuery]);
-
-  const isSearching = searchQuery.trim().length > 0;
-  // Conversations belonging to the currently active mode (missing mode => 'chat').
+  // Conversations belonging to the currently active mode.
   // `code` naturally yields an empty list.
   const modeConversations = useMemo(
-    () => conversations.filter((conversation) => (conversation.mode ?? 'chat') === activeMode),
+    () => conversations.filter((conversation) => conversation.mode === activeMode),
     [conversations, activeMode],
   );
-  const displayConversations: Conversation[] = isSearching
-    ? searchResults
-        // Search results carry no mode; look it up from the loaded conversations
-        // (default 'chat') so results stay scoped to the active mode.
-        .filter((result) => {
-          const loaded = conversations.find((c) => c.id === result.conversation_id);
-          return (loaded?.mode ?? 'chat') === activeMode;
-        })
-        .map((result) => ({
-          id: result.conversation_id,
-          title: result.title,
-          messages: [],
-          model: '',
-          createdAt: new Date(result.updated_at).getTime(),
-          updatedAt: new Date(result.updated_at).getTime(),
-          messageCount: result.matches.length,
-          mode: activeMode,
-          metadata: {},
-        }))
-    : modeConversations;
 
   const projectGroups = useMemo(() => {
     return modeConversations
@@ -666,9 +1001,13 @@ export function Sidebar({ className }: SidebarProps) {
       .sort((a, b) => Math.max(...b.conversations.map((c) => c.updatedAt)) - Math.max(...a.conversations.map((c) => c.updatedAt)));
   }, [modeConversations]);
 
-  const looseConversations = isSearching ? displayConversations : displayConversations.filter((conversation) => !conversation.metadata?.project_id);
+  const looseConversations =
+    activeMode === 'chat'
+      ? modeConversations
+      : modeConversations.filter((conversation) => !conversation.metadata?.project_id);
   const exportTarget = exportConversationId ? conversations.find((conversation) => conversation.id === exportConversationId) : undefined;
   const copy = modeCopy[activeMode];
+  const showProjects = activeMode !== 'chat';
 
   const handleMouseDown = useCallback(
     (event: React.MouseEvent) => {
@@ -730,271 +1069,319 @@ export function Sidebar({ className }: SidebarProps) {
     setExpandedProjects((current) => new Set(current).add(projectId));
   };
 
+  const switchMode = (mode: AppMode) => {
+    setActiveMode(mode);
+    setSearchQuery('');
+    // Land on the most recent conversation of the target mode, if any.
+    // `code` has none, so this clears the selection into the placeholder.
+    const latest = latestConversationForMode(conversations, mode);
+    if (latest) {
+      setDraftWorkspaceId(
+        mode === 'chat'
+          ? null
+          : String(latest.metadata?.project_id || latest.metadata?.workspace_id || '') || null,
+      );
+      void selectConversation(latest.id);
+    } else {
+      setDraftWorkspaceId(null);
+      clearMessages();
+    }
+  };
+
+  const promptClearAll = () => {
+    const token = 'CLEAR_ALL_CONVERSATIONS';
+    const typed = window.prompt(
+      activeMode === 'chat'
+        ? `清空所有会话？此操作不可撤销。\n请输入 ${token} 确认。`
+        : `清空所有项目、会话和工作目录？此操作不可撤销。\n请输入 ${token} 确认。`,
+    );
+    if (typed === token) void clearAll(token);
+  };
+
   const sidebarBody = (
-    <>
-      <div className="flex items-center justify-between px-3 pb-2 pt-3">
-        <div className="min-w-0 font-mono-code text-[11px] font-semibold uppercase tracking-[0.16em] text-foreground-subtle">
-          Vonish
-        </div>
+    <div className="flex h-full min-h-0 flex-col px-3 pb-3 pt-3.5">
+      {/* Collapse control, top-right */}
+      <div className="mb-2.5 flex items-center justify-end">
         <Tooltip content="收起">
-          <button className="rounded p-1.5 text-foreground-muted transition-colors hover:bg-white/[0.08] hover:text-foreground" onClick={toggleSidebar}>
-            <ChevronLeft className="h-4 w-4" />
+          <button
+            type="button"
+            onClick={toggleSidebar}
+            className="grid h-6 w-6 place-items-center rounded text-foreground-subtle transition-colors hover:bg-white/[0.08] hover:text-foreground"
+          >
+            <ChevronLeft className="h-3.5 w-3.5" />
           </button>
         </Tooltip>
       </div>
 
-      <div className="px-2">
-        <div className="grid grid-cols-3 gap-1 rounded-md bg-white/[0.055] p-1">
-          {modeTabs.map((tab) => (
+      {/* Dashed amber "new" button, matching the design's newBtn atom */}
+      <button
+        type="button"
+        onClick={() => {
+          setDraftWorkspaceId(null);
+          void createConversation();
+        }}
+        className="flex h-[38px] flex-none items-center justify-center gap-2 rounded-[10px] border border-dashed border-primary/45 text-[12.5px] font-semibold text-primary transition-colors hover:bg-primary/[0.08]"
+      >
+        <Plus className="h-3.5 w-3.5" />
+        {copy.newLabel}
+      </button>
+
+      {/* Three-mode switch */}
+      <div className="mt-3 flex flex-none rounded-[9px] bg-white/[0.05] p-[3px]">
+        {modeTabs.map((tab) => {
+          const on = activeMode === tab.id;
+          return (
             <button
               key={tab.id}
               type="button"
-              onClick={() => {
-                setActiveMode(tab.id);
-                setSearchQuery('');
-                // Land on the most recent conversation of the target mode, if any.
-                // `code` has none, so this clears the selection into the placeholder.
-                const latest = latestConversationForMode(conversations, tab.id);
-                if (latest) {
-                  setDraftWorkspaceId(
-                    String(latest.metadata?.project_id || latest.metadata?.workspace_id || '') || null,
-                  );
-                  void selectConversation(latest.id);
-                } else {
-                  setDraftWorkspaceId(null);
-                  clearMessages();
-                }
-              }}
+              onClick={() => switchMode(tab.id)}
               className={cn(
-                'flex items-center justify-center gap-1.5 rounded px-2 py-1.5 text-[12px] font-semibold transition-colors',
-                activeMode === tab.id
-                  ? 'bg-white/[0.18] text-foreground shadow-[inset_0_0_0_1px_rgba(255,255,255,0.08)]'
-                  : 'text-foreground-muted hover:bg-white/[0.07] hover:text-foreground',
+                'flex flex-1 items-center justify-center gap-1.5 rounded-[7px] px-2 py-[6px] text-[11.5px] font-medium transition-colors',
+                on
+                  ? tab.id === 'work'
+                    ? 'bg-primary/[0.12] font-semibold text-primary'
+                    : tab.id === 'code'
+                      ? 'bg-[#AFC8E8]/10 font-semibold text-[#AFC8E8]'
+                      : 'bg-white/10 font-semibold text-foreground'
+                  : 'text-foreground-subtle hover:text-foreground',
               )}
             >
               <tab.icon className="h-3.5 w-3.5" />
               {tab.label}
             </button>
-          ))}
+          );
+        })}
+      </div>
+
+      {/* Nav list */}
+      <div className="mt-1 space-y-0.5">
+        <NavRow
+          icon={<History className="h-4 w-4" />}
+          label="History"
+          title="打开历史会话管理"
+          onClick={() => setManagerOpen(true)}
+        />
+
+        {showProjects && (
+          <>
+            <div className="group flex h-[34px] items-center rounded-lg pr-1 transition-colors hover:bg-white/[0.055]">
+              <button
+                type="button"
+                onClick={() => setProjectsExpanded((value) => !value)}
+                className="flex h-full min-w-0 flex-1 items-center gap-2.5 px-2.5 text-left text-[13px] font-medium text-foreground-muted transition-colors hover:text-foreground"
+              >
+                <Folder className="h-4 w-4 shrink-0" />
+                <span className="min-w-0 flex-1 truncate">{copy.projectTitle}</span>
+                <span className="grid h-4 w-4 place-items-center text-foreground-subtle opacity-0 transition-opacity group-hover:opacity-100">
+                  {projectsExpanded ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+                </span>
+              </button>
+              <SidebarIconButton title="新建项目" onClick={() => setCreateProjectOpen(true)}>
+                <FolderPlus className="h-3.5 w-3.5" />
+              </SidebarIconButton>
+            </div>
+
+            {projectsExpanded && projectGroups.length > 0 && (
+              <div className="space-y-0.5">
+                {projectGroups.map((project) => {
+                  const expanded = expandedProjects.has(project.id);
+                  return (
+                    <div key={project.id}>
+                      <div className="group flex h-[34px] items-center gap-1 rounded-lg pl-2.5 pr-1 text-[13px] text-foreground-muted transition-colors hover:bg-white/[0.055] hover:text-foreground">
+                        <button className="flex h-full min-w-0 flex-1 items-center gap-2 text-left" onClick={() => toggleProject(project.id)}>
+                          <span className="grid h-4 w-4 shrink-0 place-items-center text-foreground-subtle">
+                            {expanded ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+                          </span>
+                          <span className="h-2 w-2 shrink-0 rotate-45 rounded-[1px] bg-primary" />
+                          {renameProjectId === project.id ? (
+                            <input
+                              value={renameProjectText}
+                              onChange={(event) => setRenameProjectText(event.target.value)}
+                              onClick={(event) => event.stopPropagation()}
+                              onKeyDown={(event) => {
+                                if (event.key === 'Enter') {
+                                  void renameProject(project.id, renameProjectText.trim() || project.name);
+                                  setRenameProjectId(null);
+                                }
+                                if (event.key === 'Escape') setRenameProjectId(null);
+                              }}
+                              onBlur={() => {
+                                void renameProject(project.id, renameProjectText.trim() || project.name);
+                                setRenameProjectId(null);
+                              }}
+                              className="min-w-0 flex-1 rounded-md border border-white/15 bg-black/30 px-1.5 py-0.5 text-xs text-foreground outline-none"
+                              autoFocus
+                            />
+                          ) : (
+                            <span className="min-w-0 flex-1 truncate">{project.name}</span>
+                          )}
+                          <span className="text-[11px] text-foreground-subtle">{project.conversations.length}</span>
+                        </button>
+                        <SidebarIconButton
+                          title="新建项目会话"
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            setDraftWorkspaceId(project.id);
+                            void createConversation();
+                            setExpandedProjects((current) => new Set(current).add(project.id));
+                          }}
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                        </SidebarIconButton>
+                        <SidebarIconButton
+                          title="重命名项目"
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            setRenameProjectId(project.id);
+                            setRenameProjectText(project.name);
+                          }}
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </SidebarIconButton>
+                        <SidebarIconButton
+                          title="删除项目"
+                          danger
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            if (window.confirm(`删除项目“${project.name}”及其所有会话和文件？`)) void deleteProject(project.id);
+                          }}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </SidebarIconButton>
+                      </div>
+                      {expanded && (
+                        <div className="space-y-0.5">
+                          {project.conversations.map((conversation) => (
+                            <ConversationRow
+                              key={conversation.id}
+                              conversation={conversation}
+                              active={currentConversationId === conversation.id}
+                              isRunning={Boolean(conversationRuntimes[conversation.id]?.isStreaming)}
+                              nested
+                              onSelect={() => selectProjectConversation(conversation)}
+                              onExport={() => setExportConversationId(conversation.id)}
+                              onDelete={() => {
+                                if (window.confirm('删除该会话？')) void deleteConversation(conversation.id);
+                              }}
+                              moveTarget="chat"
+                              onMove={() => void moveConversationMode(conversation.id, 'chat')}
+                            />
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </>
+        )}
+
+        {activeMode !== 'chat' && (
+          <NavRow
+            icon={<Package className="h-4 w-4" />}
+            label="Artifacts"
+            title="打开 Workspace 工件面板"
+            onClick={() => useWorkbenchStore.getState().openSpecialTab('workspace')}
+          />
+        )}
+        <NavRow
+          icon={<SlidersHorizontal className="h-4 w-4" />}
+          label="Customize"
+          title="打开设置"
+          onClick={() => useWorkbenchStore.getState().openSpecialTab('settings')}
+        />
+
+        <div className="relative !mt-2">
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-foreground-subtle" />
+          <input
+            type="text"
+            placeholder={copy.searchPlaceholder || t('chat.search')}
+            value={searchQuery}
+            onChange={(event) => setSearchQuery(event.target.value)}
+            onKeyDown={(event) => {
+              // Enter launches the full history-manager search seeded with the query.
+              if (event.key === 'Enter') {
+                event.preventDefault();
+                setManagerOpen(true);
+              }
+            }}
+            className="h-8 w-full rounded-lg bg-white/[0.045] pl-8 pr-2.5 text-[13px] text-foreground outline-none transition-colors placeholder:text-foreground-subtle focus:bg-white/[0.075]"
+          />
         </div>
       </div>
 
-      <>
-          <div className="space-y-1 px-2 py-3">
-            <button
-              onClick={() => {
-                setDraftWorkspaceId(null);
-                void createConversation();
-              }}
-              className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-[13px] font-semibold text-foreground-muted transition-colors hover:bg-white/[0.075] hover:text-foreground"
-            >
-              <Plus className="h-4 w-4" />
-              {copy.newLabel}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                useWorkbenchStore.getState().openSpecialTab('workspace');
-              }}
-              className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-[13px] font-semibold text-foreground-muted transition-colors hover:bg-white/[0.075] hover:text-foreground"
-            >
-              <Folder className="h-4 w-4" />
-              Files
-            </button>
-            <button
-              type="button"
-              onClick={() => useWorkbenchStore.getState().openSpecialTab('settings')}
-              className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-[13px] font-semibold text-foreground-muted transition-colors hover:bg-white/[0.075] hover:text-foreground"
-            >
-              <Settings className="h-4 w-4" />
-              Settings
-            </button>
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-foreground-subtle" />
-              <input
-                type="text"
-                placeholder={searchLoading ? '搜索中...' : copy.searchPlaceholder || t('chat.search')}
-                value={searchQuery}
-                onChange={(event) => setSearchQuery(event.target.value)}
-                className="mt-2 w-full rounded-md border border-white/[0.09] bg-black/15 py-2 pl-9 pr-3 text-[13px] text-foreground outline-none transition-colors placeholder:text-foreground-subtle focus:border-white/[0.18] focus:bg-black/25"
-              />
-            </div>
-          </div>
-
-          {!isSearching && (
-            <div className="px-2">
-              <SectionHeader
-                icon={<Folder className="h-3.5 w-3.5" />}
-                title={copy.projectTitle}
-                count={projectGroups.length}
-                expanded={projectsExpanded}
-                onToggle={() => setProjectsExpanded((value) => !value)}
-                action={
-                  <button
-                    type="button"
-                    title="新建项目"
-                    onClick={() => setCreateProjectOpen(true)}
-                    className="grid h-7 w-7 place-items-center rounded-lg text-foreground-subtle transition-colors hover:bg-white/[0.07] hover:text-foreground"
-                  >
-                    <FolderPlus className="h-4 w-4" />
-                  </button>
+      {/* Recents — grouped under a mono section label, matching design's secLabel/convItem atoms */}
+      <div className="min-h-0 flex-1 overflow-y-auto pt-3">
+        <div className="group flex h-6 items-center gap-1 px-1.5">
+          <button
+            type="button"
+            onClick={() => setConversationsExpanded((value) => !value)}
+            className="flex min-w-0 flex-1 items-center text-left font-mono text-[9px] uppercase tracking-[2px] text-foreground-subtle transition-colors hover:text-foreground-muted"
+          >
+            <span className="truncate">{copy.conversationTitle}</span>
+          </button>
+          {conversations.length > 0 && (
+            <SidebarIconButton title={copy.clearLabel} danger onClick={promptClearAll}>
+              <Trash2 className="h-3.5 w-3.5" />
+            </SidebarIconButton>
+          )}
+        </div>
+        {conversationsExpanded && (
+          <div className="mt-1.5 space-y-1">
+            {looseConversations.map((conversation) => (
+              <ConversationRow
+                key={conversation.id}
+                conversation={conversation}
+                active={currentConversationId === conversation.id}
+                isRunning={Boolean(conversationRuntimes[conversation.id]?.isStreaming)}
+                onSelect={() => {
+                  void selectConversation(conversation.id);
+                  setDraftWorkspaceId(null);
+                }}
+                onExport={() => setExportConversationId(conversation.id)}
+                onDelete={() => {
+                  if (window.confirm('删除该会话？')) void deleteConversation(conversation.id);
+                }}
+                moveTarget={activeMode === 'work' ? 'chat' : activeMode === 'chat' ? 'work' : undefined}
+                onMove={
+                  activeMode === 'chat' || activeMode === 'work'
+                    ? () => void moveConversationMode(conversation.id, activeMode === 'work' ? 'chat' : 'work')
+                    : undefined
                 }
               />
-              {projectsExpanded && (
-                <div className="space-y-1">
-                  {projectGroups.map((project) => {
-                    const expanded = expandedProjects.has(project.id);
-                    return (
-                      <div key={project.id}>
-                        <div className="group flex min-h-9 items-center gap-1 rounded-md px-3 py-1 text-[13px] text-foreground-muted transition-colors hover:bg-white/[0.055] hover:text-foreground">
-                          <button className="flex min-w-0 flex-1 items-center gap-2 text-left" onClick={() => toggleProject(project.id)}>
-                            <span className="grid h-4 w-4 place-items-center text-foreground-subtle">
-                              {expanded ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
-                            </span>
-                            <Folder className="h-3.5 w-3.5 shrink-0 text-foreground-subtle" />
-                            {renameProjectId === project.id ? (
-                              <input
-                                value={renameProjectText}
-                                onChange={(event) => setRenameProjectText(event.target.value)}
-                                onClick={(event) => event.stopPropagation()}
-                                onKeyDown={(event) => {
-                                  if (event.key === 'Enter') {
-                                    void renameProject(project.id, renameProjectText.trim() || project.name);
-                                    setRenameProjectId(null);
-                                  }
-                                  if (event.key === 'Escape') setRenameProjectId(null);
-                                }}
-                                onBlur={() => {
-                                  void renameProject(project.id, renameProjectText.trim() || project.name);
-                                  setRenameProjectId(null);
-                                }}
-                                className="min-w-0 flex-1 rounded-md border border-white/15 bg-black/30 px-1.5 py-0.5 text-xs text-foreground outline-none"
-                                autoFocus
-                              />
-                            ) : (
-                              <span className="min-w-0 flex-1 truncate">{project.name}</span>
-                            )}
-                            <span className="text-[11px] text-foreground-subtle">{project.conversations.length}</span>
-                          </button>
-                          <SidebarIconButton
-                            title="新建项目会话"
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              setDraftWorkspaceId(project.id);
-                              void createConversation();
-                              setExpandedProjects((current) => new Set(current).add(project.id));
-                            }}
-                          >
-                            <Plus className="h-3.5 w-3.5" />
-                          </SidebarIconButton>
-                          <SidebarIconButton
-                            title="重命名项目"
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              setRenameProjectId(project.id);
-                              setRenameProjectText(project.name);
-                            }}
-                          >
-                            <Pencil className="h-3.5 w-3.5" />
-                          </SidebarIconButton>
-                          <SidebarIconButton
-                            title="删除项目"
-                            danger
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              if (window.confirm(`删除项目“${project.name}”及其所有会话和文件？`)) void deleteProject(project.id);
-                            }}
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </SidebarIconButton>
-                        </div>
-                        {expanded && (
-                          <div className="mt-1 space-y-1">
-                            {project.conversations.map((conversation) => (
-                              <ConversationRow
-                                key={conversation.id}
-                                conversation={conversation}
-                                active={currentConversationId === conversation.id}
-                                isRunning={Boolean(conversationRuntimes[conversation.id]?.isStreaming)}
-                                nested
-                                onSelect={() => selectProjectConversation(conversation)}
-                                onExport={() => setExportConversationId(conversation.id)}
-                                onDelete={() => {
-                                  if (window.confirm('删除该会话？')) void deleteConversation(conversation.id);
-                                }}
-                                moveTarget={activeMode === 'work' ? 'chat' : activeMode === 'chat' ? 'work' : undefined}
-                                onMove={
-                                  activeMode === 'chat' || activeMode === 'work'
-                                    ? () => void moveConversationMode(conversation.id, activeMode === 'work' ? 'chat' : 'work')
-                                    : undefined
-                                }
-                              />
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          )}
-
-          <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
-            <SectionHeader
-              icon={<MessageSquare className="h-3.5 w-3.5" />}
-              title={isSearching ? 'Search results' : copy.conversationTitle}
-              count={looseConversations.length}
-              expanded={conversationsExpanded}
-              onToggle={() => setConversationsExpanded((value) => !value)}
-            />
-            {conversationsExpanded && (
-              <div className="space-y-1">
-                {looseConversations.map((conversation) => (
-                  <ConversationRow
-                    key={conversation.id}
-                    conversation={conversation}
-                    active={currentConversationId === conversation.id}
-                    isRunning={Boolean(conversationRuntimes[conversation.id]?.isStreaming)}
-                    searchResult={isSearching ? searchResults.find((result) => result.conversation_id === conversation.id) : undefined}
-                    onSelect={() => {
-                      void selectConversation(conversation.id);
-                      setDraftWorkspaceId(null);
-                      setSearchQuery('');
-                    }}
-                    onExport={() => setExportConversationId(conversation.id)}
-                    onDelete={() => {
-                      if (window.confirm('删除该会话？')) void deleteConversation(conversation.id);
-                    }}
-                    moveTarget={activeMode === 'work' ? 'chat' : activeMode === 'chat' ? 'work' : undefined}
-                    onMove={
-                      activeMode === 'chat' || activeMode === 'work'
-                        ? () => void moveConversationMode(conversation.id, activeMode === 'work' ? 'chat' : 'work')
-                        : undefined
-                    }
-                  />
-                ))}
+            ))}
+            {looseConversations.length === 0 && (
+              <div className="flex flex-col items-center gap-2.5 px-4 py-9 text-center">
+                <span className="grid h-[34px] w-[34px] place-items-center rounded-[10px] border border-dashed border-white/20 text-base text-foreground-subtle/60">
+                  ✦
+                </span>
+                <span className="text-[12.5px] text-foreground-muted">还没有会话</span>
+                <span className="max-w-[180px] text-[11px] leading-relaxed text-foreground-subtle">
+                  点击上方「{copy.newLabel}」，把第一件事交给 Vonish
+                </span>
               </div>
             )}
           </div>
+        )}
+      </div>
 
-          {!isSearching && conversations.length > 0 && (
-            <div className="border-t border-white/[0.08] p-2">
-              <button
-                className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-xs text-foreground-subtle transition-colors hover:bg-error/10 hover:text-error"
-                onClick={() => {
-                  const token = 'CLEAR_ALL_CONVERSATIONS';
-                  const typed = window.prompt(`清空所有项目、会话和工作目录？此操作不可撤销。\n请输入 ${token} 确认。`);
-                  if (typed === token) void clearAll(token);
-                }}
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-                {copy.clearLabel}
-              </button>
-            </div>
-          )}
-        </>
-    </>
+      {/* Pinned bottom: Tools entry + account row */}
+      <div className="mt-1 shrink-0 space-y-0.5 border-t border-white/[0.07] pt-2">
+        <NavRow
+          icon={<Wrench className="h-4 w-4" />}
+          label="Tools"
+          title="工具与集成（设置 → 工具）"
+          onClick={() => useWorkbenchStore.getState().openSpecialTab('settings')}
+          trailing={
+            <span className="rounded-md bg-primary/15 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-primary">
+              New
+            </span>
+          }
+        />
+        <AccountMenu />
+      </div>
+    </div>
   );
 
   if (isMobile) {
@@ -1003,10 +1390,18 @@ export function Sidebar({ className }: SidebarProps) {
         {mobileSidebarOpen && (
           <>
             <div className="fixed inset-0 z-40 bg-black/55" onClick={() => setMobileSidebarOpen(false)} />
-            <aside className={cn('fixed bottom-0 left-0 top-0 z-50 flex w-[300px] flex-col border-r border-white/[0.1] bg-[#202020]', className)}>
+            <aside className={cn('fixed bottom-0 left-0 top-0 z-50 flex w-[300px] flex-col border-r border-border bg-surface', className)}>
               {sidebarBody}
             </aside>
-            {createProjectOpen && <CreateProjectModal onClose={() => setCreateProjectOpen(false)} onCreate={createProjectAndExpand} />}
+            {createProjectOpen && showProjects && <CreateProjectModal onClose={() => setCreateProjectOpen(false)} onCreate={createProjectAndExpand} />}
+            {managerOpen && (
+              <ConversationManagerModal
+                initialScope={activeMode}
+                initialQuery={searchQuery.trim()}
+                onClose={() => setManagerOpen(false)}
+                onExport={(conversationId) => setExportConversationId(conversationId)}
+              />
+            )}
             {exportTarget && <ExportModal conversation={exportTarget} onClose={() => setExportConversationId(null)} />}
           </>
         )}
@@ -1017,23 +1412,23 @@ export function Sidebar({ className }: SidebarProps) {
   if (!sidebarOpen) {
     return (
       <div className="relative flex-shrink-0" onMouseEnter={handleMouseEnter} onMouseLeave={handleMouseLeave}>
-        <div className={cn('flex h-full w-10 flex-col items-center gap-2 border-r border-white/[0.1] bg-[#202020] py-3', className)}>
-          <button className="rounded p-1.5 text-foreground-muted hover:bg-white/[0.08] hover:text-foreground" onClick={toggleSidebar}>
+        <div className={cn('flex h-full w-10 flex-col items-center gap-2 py-3', className)}>
+          <button className="rounded-lg p-1.5 text-foreground-muted transition-colors hover:bg-primary/10 hover:text-primary" onClick={toggleSidebar}>
             <ChevronRight className="h-4 w-4" />
           </button>
-          <div className="h-px w-5 bg-white/[0.08]" />
-          <button className="rounded p-1.5 text-foreground-muted hover:bg-white/[0.08] hover:text-foreground" onClick={() => void createConversation()}>
+          <div className="h-px w-5 bg-border" />
+          <button className="rounded-lg p-1.5 text-foreground-muted transition-colors hover:bg-primary/10 hover:text-primary" onClick={() => void createConversation()}>
             <MessageSquare className="h-4 w-4" />
           </button>
         </div>
         {sidebarHoverOpen && (
-          <div className="absolute left-full top-2 z-40 ml-2 w-[240px] overflow-hidden rounded-md border border-white/[0.1] bg-[#202020] shadow-2xl">
-            <div className="border-b border-white/[0.08] px-3 py-2 text-xs font-medium text-foreground">最近对话</div>
-            <div className="max-h-[360px] space-y-1 overflow-y-auto p-2">
+          <div className="absolute left-full top-2 z-40 ml-2 w-[240px] overflow-hidden rounded-xl border border-border bg-surface-elevated shadow-2xl">
+            <div className="px-3 py-2 text-xs font-medium text-foreground">最近对话</div>
+            <div className="max-h-[360px] space-y-0.5 overflow-y-auto p-2 pt-0">
               {modeConversations.slice(0, 8).map((conversation) => (
                 <button
                   key={conversation.id}
-                  className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-xs text-foreground-muted hover:bg-surface-hover hover:text-foreground"
+                  className="flex h-[34px] w-full items-center gap-2 rounded-lg px-2 text-left text-xs text-foreground-muted hover:bg-surface-hover hover:text-foreground"
                   onClick={() => {
                     void selectConversation(conversation.id);
                     setSidebarHoverOpen(false);
@@ -1053,14 +1448,22 @@ export function Sidebar({ className }: SidebarProps) {
 
   return (
     <aside
-      className={cn('relative flex flex-shrink-0 flex-col border-r border-white/[0.1] bg-[#202020]', className)}
+      className={cn('relative flex flex-shrink-0 flex-col bg-transparent', className)}
       style={{ width: sidebarWidth }}
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
     >
-      <div className="absolute bottom-0 right-0 top-0 z-30 w-1.5 cursor-col-resize transition-colors hover:bg-white/[0.12]" onMouseDown={handleMouseDown} />
+      <div className="absolute bottom-0 right-0 top-0 z-30 w-1.5 cursor-col-resize transition-colors hover:bg-white/[0.08]" onMouseDown={handleMouseDown} />
       {sidebarBody}
-      {createProjectOpen && <CreateProjectModal onClose={() => setCreateProjectOpen(false)} onCreate={createProjectAndExpand} />}
+      {createProjectOpen && showProjects && <CreateProjectModal onClose={() => setCreateProjectOpen(false)} onCreate={createProjectAndExpand} />}
+      {managerOpen && (
+        <ConversationManagerModal
+          initialScope={activeMode}
+          initialQuery={searchQuery.trim()}
+          onClose={() => setManagerOpen(false)}
+          onExport={(conversationId) => setExportConversationId(conversationId)}
+        />
+      )}
       {exportTarget && <ExportModal conversation={exportTarget} onClose={() => setExportConversationId(null)} />}
     </aside>
   );

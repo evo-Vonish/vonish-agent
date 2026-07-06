@@ -18,6 +18,9 @@ export interface Message {
   todo?: { items: { id: string; title: string; status: string; note?: string }[]; count: number };
   thinkingContent?: string;
   thinkingBlocks?: string[];  // per-round thinking blocks (each round = one card)
+  /** Transient buffer of tool-call JSON still being composed (keyed by call_id, falling back
+   *  to index). Cleared per key once the real tool card / execution step renders. */
+  composingToolCalls?: Record<string, { tool: string; argsRaw: string }>;
   segments?: MessageSegment[];
   toolCalls?: ToolCall[];
   files?: UploadedFileMeta[];
@@ -176,6 +179,8 @@ export interface ToolCall {
   id: string;
   name: string;
   arguments: Record<string, unknown>;
+  /** Live-streamed partial tool-call argument JSON, present while the tool is still composing. */
+  argumentsRaw?: string;
   result?: unknown;
   error?: string;
   status: 'pending' | 'running' | 'success' | 'error';

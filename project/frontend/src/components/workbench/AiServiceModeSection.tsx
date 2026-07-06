@@ -30,6 +30,7 @@ function ModeCard({
   icon,
   title,
   subtitle,
+  badge,
 }: {
   selected: boolean;
   disabled?: boolean;
@@ -37,39 +38,45 @@ function ModeCard({
   icon: ReactNode;
   title: string;
   subtitle: string;
+  badge?: ReactNode;
 }) {
   return (
-    <button
-      type="button"
-      disabled={disabled}
-      onClick={onClick}
+    <label
       className={cn(
-        'flex-1 rounded-md border px-4 py-3 text-left transition-colors',
+        'flex flex-1 cursor-pointer items-start gap-[11px] rounded-[10px] border p-3 text-left transition-colors',
         selected
-          ? 'border-[#8FF6D2]/40 bg-[#8FF6D2]/[0.06]'
-          : 'border-white/[0.09] bg-[#1b1b1b] hover:bg-white/[0.04]',
+          ? 'border-primary/40 bg-primary/[0.07]'
+          : 'border-white/10 hover:bg-white/[0.03]',
         disabled && 'cursor-not-allowed opacity-50',
       )}
+      onClick={() => {
+        if (!disabled) onClick();
+      }}
     >
-      <div className="flex items-center gap-2">
-        <span className={cn('text-foreground-muted', selected && 'text-[#8fbf98]')}>{icon}</span>
-        <span className="text-[13px] font-semibold text-foreground">{title}</span>
-        <span
-          className={cn(
-            'ml-auto h-3.5 w-3.5 rounded-full border',
-            selected ? 'border-[#8FF6D2] bg-[#8FF6D2]' : 'border-white/20',
-          )}
-        />
-      </div>
-      <p className="mt-1.5 text-[12px] leading-5 text-foreground-muted">{subtitle}</p>
-    </button>
+      <span
+        className={cn(
+          'relative mt-[1px] h-[15px] w-[15px] shrink-0 rounded-full border-[1.5px]',
+          selected ? 'border-primary' : 'border-white/35',
+        )}
+      >
+        {selected && <span className="absolute inset-[3px] rounded-full bg-primary" />}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="flex items-center gap-2">
+          <span className={cn('shrink-0', selected ? 'text-primary' : 'text-foreground-muted')}>{icon}</span>
+          <span className={cn('text-[12.5px] font-semibold', selected ? 'text-foreground' : 'text-foreground-muted')}>{title}</span>
+          {badge}
+        </span>
+        <span className="mt-1 block text-[11px] leading-[1.6] text-foreground-subtle">{subtitle}</span>
+      </span>
+    </label>
   );
 }
 
 function StatusRow({ label, value }: { label: string; value: ReactNode }) {
   return (
-    <div className="flex items-center justify-between border-b border-white/[0.07] px-3 py-2 last:border-b-0">
-      <span className="text-[12px] text-foreground-muted">{label}</span>
+    <div className="flex items-center justify-between border-b border-white/[0.055] px-3 py-2 last:border-b-0">
+      <span className="text-[11.5px] text-foreground-muted">{label}</span>
       <span className="font-mono-code text-[12px] text-foreground">{value}</span>
     </div>
   );
@@ -140,14 +147,24 @@ export function AiServiceModeSection({ customPanel }: { customPanel: ReactNode }
     }
   }
 
+  // Real gateway data reports limits_mocked=false; mock (or unloaded) is treated as placeholder.
+  const mocked = status?.limits_mocked !== false;
+
   return (
     <section className="space-y-3">
       <div>
         <h2 className="text-[15px] font-semibold text-foreground">AI 服务模式</h2>
-        <p className="mt-0.5 text-[12px] leading-5 text-foreground-muted">
+        <p className="mt-0.5 text-[12px] leading-5 text-foreground-subtle">
           Official 通过 Vonish 官方网关调用模型，客户端只保存临时令牌、不保存厂商 API Key；Custom API 使用你自己的 provider 配置。
         </p>
       </div>
+
+      {saving && (
+        <div className="flex items-center gap-[9px] rounded-md bg-white/[0.03] px-3.5 py-2.5">
+          <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-primary" />
+          <span className="text-[11.5px] text-foreground-muted">正在切换服务模式，请稍候…</span>
+        </div>
+      )}
 
       <div className="flex gap-3">
         <ModeCard
@@ -155,31 +172,38 @@ export function AiServiceModeSection({ customPanel }: { customPanel: ReactNode }
           disabled={loading || saving || !officialAvailable}
           onClick={() => select('official')}
           icon={<ShieldCheck className="h-4 w-4" />}
-          title="Official"
-          subtitle="官方网关托管，密钥不下发到本地。推荐。"
+          title="官方网关"
+          subtitle="按量计费，走 Vonish 托管额度，无需自备密钥。"
+          badge={mode === 'official' && <span className="ml-1 rounded-full border border-primary/40 bg-primary/[0.08] px-2 py-[1px] font-mono-code text-[9.5px] text-primary">当前</span>}
         />
         <ModeCard
           selected={mode === 'custom'}
           disabled={loading || saving}
           onClick={() => select('custom')}
           icon={<KeyRound className="h-4 w-4" />}
-          title="Custom API"
-          subtitle="使用你自己的 Provider / API Base / API Key / Model。"
+          title="自备密钥"
+          subtitle="使用你自己的 Provider / API Base / API Key / Model，成本自理。"
         />
       </div>
 
       {mode === 'official' ? (
-        <div className="overflow-hidden rounded-md border border-white/[0.09] bg-[#202020]">
-          <div className="flex items-center gap-2 border-b border-white/[0.07] px-3 py-2">
-            <span className="text-[13px] font-medium text-foreground">官方网关</span>
-            <span className="rounded bg-warning/10 px-1.5 py-0.5 text-[10px] font-medium text-warning">
-              内测占位数据
-            </span>
+        <div className="overflow-hidden rounded-[11px] border border-border bg-white/[0.02]">
+          <div className="flex items-center gap-2 border-b border-white/[0.055] px-3.5 py-2.5">
+            <span className="text-[12.5px] font-medium text-foreground">官方网关</span>
+            {mocked ? (
+              <span className="rounded-full border border-warning/40 bg-warning/[0.08] px-2 py-[3px] font-mono-code text-[9.5px] text-warning">
+                内测占位数据
+              </span>
+            ) : (
+              <span className="rounded-full border border-primary/40 bg-primary/[0.08] px-2 py-[3px] font-mono-code text-[9.5px] text-primary">
+                实时用量{status?.meter_backend ? ` · ${status.meter_backend}` : ''}
+              </span>
+            )}
             <button
               type="button"
               onClick={checkConnection}
               disabled={check === 'checking'}
-              className="ml-auto flex items-center gap-1.5 rounded-md border border-white/10 px-2.5 py-1 text-[12px] text-foreground-muted transition-colors hover:bg-white/[0.07] hover:text-foreground disabled:opacity-50"
+              className="ml-auto flex h-[30px] items-center gap-1.5 rounded-md border border-white/[0.16] px-[11px] text-[11px] text-foreground-muted transition-colors hover:border-primary/40 hover:text-foreground disabled:opacity-50"
             >
               {check === 'checking' && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
               检查连接
@@ -189,7 +213,7 @@ export function AiServiceModeSection({ customPanel }: { customPanel: ReactNode }
           <StatusRow
             label="服务状态"
             value={
-              <span className={status?.status === 'online' ? 'text-[#8fbf98]' : 'text-foreground-muted'}>
+              <span className={status?.status === 'online' ? 'text-primary' : 'text-foreground-muted'}>
                 {loading ? '…' : status?.status ?? 'unknown'}
               </span>
             }
@@ -210,19 +234,22 @@ export function AiServiceModeSection({ customPanel }: { customPanel: ReactNode }
           {check !== 'idle' && check !== 'checking' && (
             <div
               className={cn(
-                'px-3 py-2 text-[12px]',
-                check === 'ok' ? 'text-[#8fbf98]' : 'text-error',
+                'border-t border-white/[0.055] px-3.5 py-2.5 text-[11.5px]',
+                check === 'ok' ? 'text-primary' : 'text-error',
               )}
             >
+              {check === 'fail' && '↻ '}
               {checkMsg}
             </div>
           )}
-          <p className="border-t border-white/[0.07] px-3 py-2 text-[11px] leading-5 text-foreground-subtle">
-            额度、限速与日成本上限当前为内测占位数据（后端 mock），接入真实网关后将替换为实时用量。
-          </p>
+          {mocked && (
+            <p className="border-t border-white/[0.055] px-3.5 py-2.5 text-[11px] leading-[1.6] text-foreground-subtle">
+              额度、限速与日成本上限当前为内测占位数据（官方网关未接入或不可达），接入后将显示实时用量。
+            </p>
+          )}
         </div>
       ) : (
-        <div className="overflow-hidden rounded-md border border-white/[0.09] bg-[#202020]">
+        <div className="overflow-hidden rounded-[11px] border border-border bg-white/[0.02]">
           <div className="min-h-[440px]">{customPanel}</div>
         </div>
       )}

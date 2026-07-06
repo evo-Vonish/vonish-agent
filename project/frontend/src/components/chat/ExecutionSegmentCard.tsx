@@ -146,8 +146,8 @@ function CodePanel({ children, tone = 'neutral' }: { children: React.ReactNode; 
   return (
     <div
       className={cn(
-        'codex-panel-reveal codex-detail-panel relative overflow-hidden rounded-[10px] bg-[#252525] text-[13px] shadow-sm',
-        tone === 'error' && 'bg-error/10',
+        'codex-panel-reveal relative overflow-hidden rounded-[10px] border border-dashed border-border bg-black/20 text-[13px]',
+        tone === 'error' && 'border-error/25 bg-error/[0.05]',
       )}
     >
       {children}
@@ -155,38 +155,45 @@ function CodePanel({ children, tone = 'neutral' }: { children: React.ReactNode; 
   );
 }
 
+const segDotToneClass: Record<StepKind, string> = {
+  thinking: 'bg-white/[0.06] border-border text-foreground-subtle',
+  command: 'bg-[#AFC8E8]/10 border-[#AFC8E8]/30 text-[#AFC8E8]',
+  file: 'bg-primary/10 border-primary/30 text-primary',
+  web: 'bg-success/10 border-success/30 text-success',
+  research: 'bg-success/10 border-success/30 text-success',
+  tool: 'bg-white/[0.06] border-border text-foreground-muted',
+  error: 'bg-error/10 border-error/35 text-error',
+};
+
 function TimelineShell({
   children,
   icon,
   last = false,
   tone = 'neutral',
+  kind,
 }: {
   children: React.ReactNode;
   icon: React.ReactNode;
   last?: boolean;
   tone?: 'neutral' | 'running' | 'error';
+  kind?: StepKind;
 }) {
   return (
-    <div className="relative pl-9">
+    <div className="relative flex gap-3">
       {!last && (
-        <span
-          className={cn(
-            'workflow-rail-line',
-            tone === 'error' && 'workflow-rail-line-error',
-            tone === 'running' && 'workflow-rail-line-running',
-          )}
-        />
+        <span className="absolute bottom-[-13px] left-[15px] top-[38px] w-px bg-white/10" />
       )}
       <span
         className={cn(
-          'workflow-rail-icon',
-          tone === 'error' && 'workflow-rail-icon-error',
-          tone === 'running' && 'workflow-rail-icon-running',
+          'z-[1] flex h-[31px] w-[31px] shrink-0 items-center justify-center rounded-[9px] border',
+          kind ? segDotToneClass[kind] : segDotToneClass.tool,
+          tone === 'error' && segDotToneClass.error,
+          tone === 'running' && 'border-primary/40 bg-primary/10 text-primary',
         )}
       >
         {icon}
       </span>
-      {children}
+      <div className="min-w-0 flex-1 pt-0.5">{children}</div>
     </div>
   );
 }
@@ -201,19 +208,19 @@ function StepDetails({ step }: { step: ExecutionStep }) {
     : (step.error || step.outputPreview || step.content || '');
   const toolResult = step.metadata?.result;
   const metadata = step.metadata
-    ? compactJson({ ...step.metadata, result: undefined })
+    ? compactJson({ ...step.metadata, result: undefined, result_preview: undefined })
     : '';
   const gitToolName = String(step.metadata?.toolName ?? step.toolName ?? '');
 
   return (
     <CodePanel tone={step.status === 'failed' ? 'error' : 'neutral'}>
-      <div className="border-b border-white/5 px-3 py-2 text-sm text-foreground-muted">
+      <div className="border-b border-dashed border-border px-3 py-2 font-mono-code text-[11px] uppercase tracking-[0.1em] text-foreground-subtle">
         {label}
       </div>
       <div className="max-h-[360px] overflow-auto px-3 py-3 font-mono text-sm leading-6 text-foreground">
         {showCommand ? (
           <div className="whitespace-pre-wrap">
-            <span className="text-foreground-subtle">$ </span>
+            <span className="text-primary">&#10095; </span>
             <SmoothStreamingText text={commandLine(step)} active={step.status === 'running'} chunkSize={5} />
           </div>
         ) : (
@@ -374,14 +381,14 @@ function StepBlock({ step, last = false }: { step: ExecutionStep; last?: boolean
   };
 
   return (
-    <TimelineShell icon={<StepIcon step={step} />} last={last} tone={tone}>
-      <div className="space-y-1.5 pb-0.5">
+    <TimelineShell icon={<StepIcon step={step} />} last={last} tone={tone} kind={kind}>
+      <div className="space-y-1.5 pb-3">
         <div className="group flex max-w-full items-center gap-2">
           <button
             type="button"
             className={cn(
-              'flex min-w-0 items-center gap-2 text-left text-[14px] font-medium transition-colors duration-200',
-              step.status === 'failed' ? 'text-error' : 'text-foreground-muted hover:text-foreground',
+              'flex min-w-0 items-center gap-2 text-left text-[12.5px] font-medium transition-colors duration-200',
+              step.status === 'failed' ? 'text-error' : 'text-foreground hover:text-foreground',
             )}
             onClick={() => hasDetails && disclosure.toggle()}
           >
@@ -419,8 +426,8 @@ function StepBlock({ step, last = false }: { step: ExecutionStep; last?: boolean
                   event.stopPropagation();
                   openPrompt(draft, elementPopoverPosition(event.currentTarget, 340, 150));
                 }}
-                className="rounded p-0.5 text-foreground-subtle hover:bg-white/5 hover:text-[#e0a072]"
-                title="询问 AI"
+                className="rounded p-0.5 text-foreground-subtle hover:bg-white/5 hover:text-[#F0B96B]"
+                title="回复"
               >
                 <Sparkles className="h-3.5 w-3.5" />
               </button>
@@ -486,11 +493,11 @@ function ResearchFailureAggregate({ steps, last = false }: { steps: ExecutionSte
   const retryable = steps.filter((step) => /retry|timeout|http|extract|text/i.test(failureMessage(step))).length;
 
   return (
-    <TimelineShell icon={<AlertTriangle className="h-4 w-4" />} last={last} tone="neutral">
-      <div className="space-y-1.5 pb-0.5">
+    <TimelineShell icon={<AlertTriangle className="h-4 w-4" />} last={last} tone="neutral" kind="error">
+      <div className="space-y-1.5 pb-3">
         <button
           type="button"
-          className="group flex max-w-full items-center gap-2 text-left text-[14px] font-medium text-[#b8933e] transition-colors duration-200 hover:text-[#d3b66e]"
+          className="group flex max-w-full items-center gap-2 text-left text-[12.5px] font-medium text-primary transition-colors duration-200 hover:text-primary-hover"
           onClick={() => disclosure.toggle()}
         >
           <span className="execution-title min-w-0 truncate" data-motion={disclosure.titleMotion} data-tone="neutral" data-kind="research">
@@ -504,34 +511,33 @@ function ResearchFailureAggregate({ steps, last = false }: { steps: ExecutionSte
           </span>
         </button>
         <ExecutionCollapse open={disclosure.expanded}>
-          <CodePanel tone="neutral">
-            <div className="border-b border-white/5 px-3 py-2 text-sm text-foreground-muted">
-              Research failures were grouped to avoid retry noise.
+          <div className="codex-panel-reveal mt-1.5 rounded-[9px] border border-dashed border-error/30 bg-error/[0.05] px-3 py-2.5">
+            <div className="mb-2 flex items-center gap-2 text-[11px] text-error/90">
+              <AlertTriangle className="h-3.5 w-3.5" />
+              研究失败聚合 · {steps.length} 个来源不可达
             </div>
-            <div className="max-h-[320px] overflow-auto px-3 py-3 text-sm leading-6">
-              <div className="mb-3 flex flex-wrap gap-1.5">
-                {Object.entries(byTool).map(([name, count]) => (
-                  <span key={name} className="rounded-md bg-white/[0.045] px-2 py-1 font-mono-code text-[11px] text-[#9a9590]">
-                    {name} × {count}
-                  </span>
-                ))}
-              </div>
-              <div className="space-y-2">
-                {steps.map((step, index) => (
-                  <div key={step.id} className="rounded-md bg-black/20 px-2.5 py-2">
-                    <div className="flex gap-2 text-xs text-[#9a9590]">
-                      <span className="w-7 shrink-0 font-mono-code text-[#5c5855]">#{index + 1}</span>
-                      <span className="min-w-0 truncate font-mono-code">{failureLabel(step)}</span>
-                    </div>
-                    {primarySubject(step) && (
-                      <div className="mt-1 break-words text-xs text-foreground-muted">{primarySubject(step)}</div>
-                    )}
-                    <div className="mt-1 whitespace-pre-wrap break-words text-xs text-[#c97a76]">{failureMessage(step)}</div>
+            <div className="mb-3 flex flex-wrap gap-1.5">
+              {Object.entries(byTool).map(([name, count]) => (
+                <span key={name} className="rounded-md bg-white/[0.045] px-2 py-1 font-mono-code text-[11px] text-foreground-muted">
+                  {name} × {count}
+                </span>
+              ))}
+            </div>
+            <div className="max-h-[320px] space-y-2 overflow-auto">
+              {steps.map((step, index) => (
+                <div key={step.id} className="rounded-md bg-black/20 px-2.5 py-2">
+                  <div className="flex gap-2 text-xs text-foreground-muted">
+                    <span className="w-7 shrink-0 font-mono-code text-foreground-subtle">#{index + 1}</span>
+                    <span className="min-w-0 truncate font-mono-code">{failureLabel(step)}</span>
                   </div>
-                ))}
-              </div>
+                  {primarySubject(step) && (
+                    <div className="mt-1 break-words text-xs text-foreground-muted">{primarySubject(step)}</div>
+                  )}
+                  <div className="mt-1 whitespace-pre-wrap break-words text-xs text-error/85">{failureMessage(step)}</div>
+                </div>
+              ))}
             </div>
-          </CodePanel>
+          </div>
         </ExecutionCollapse>
       </div>
     </TimelineShell>
@@ -601,7 +607,7 @@ export function ExecutionSegmentCard({ segment }: ExecutionSegmentCardProps) {
       >
         <button
           type="button"
-          className="group flex max-w-full items-center gap-2 text-left text-[15px] font-semibold text-foreground-muted transition-colors duration-200 hover:text-foreground"
+          className="group flex max-w-full items-center gap-2 text-left text-[12.5px] font-semibold text-foreground transition-colors duration-200 hover:text-foreground"
           onClick={() => disclosure.toggle()}
         >
           <span
@@ -622,8 +628,8 @@ export function ExecutionSegmentCard({ segment }: ExecutionSegmentCardProps) {
       <ExecutionCollapse open={open}>
         <div className="space-y-2.5">
           {segment.goal && (
-            <TimelineShell icon={<span className="h-1.5 w-1.5 rounded-full bg-current" />} last={segment.steps.length === 0 && !segment.errors?.length}>
-              <div className="text-[15px] leading-7 text-foreground">
+            <TimelineShell icon={<span className="h-1.5 w-1.5 rounded-full bg-current" />} last={segment.steps.length === 0 && !segment.errors?.length} kind="tool">
+              <div className="text-[13px] leading-6 text-foreground">
                 <SmoothStreamingText text={segment.goal} active={segment.status === 'running'} />
               </div>
             </TimelineShell>
@@ -633,6 +639,7 @@ export function ExecutionSegmentCard({ segment }: ExecutionSegmentCardProps) {
               key={error.id}
               icon={<AlertTriangle className="h-4 w-4" />}
               tone="error"
+              kind="error"
               last={segment.steps.length === 0 && index === (segment.errors?.length ?? 0) - 1}
             >
               <div className="codex-panel-reveal rounded-[10px] bg-error/10 px-3 py-2 text-sm text-error">
@@ -648,10 +655,10 @@ export function ExecutionSegmentCard({ segment }: ExecutionSegmentCardProps) {
             <StepBlock key={step.id} step={step} last={index === visibleSteps.length - 1} />
           ))}
           {segment.status !== 'running' && segment.steps.length > 1 && (
-            <div className="pl-9">
+            <div className="pl-[43px]">
               <button
                 type="button"
-                className="flex items-center gap-2 rounded-md px-1 py-0.5 text-[15px] text-foreground-subtle transition-colors duration-200 hover:bg-white/5 hover:text-foreground"
+                className="flex items-center gap-2 rounded-md px-1 py-0.5 text-[13px] text-foreground-subtle transition-colors duration-200 hover:bg-white/5 hover:text-foreground"
                 onClick={() => disclosure.setExpanded(false)}
               >
                 <ChevronDown className="h-4 w-4" />
