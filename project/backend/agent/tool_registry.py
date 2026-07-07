@@ -1657,8 +1657,64 @@ def register_default_tools() -> None:
                     "exclude_globs": {"type": "array", "items": {"type": "string"}},
                     "max_results": {"type": "integer", "default": 50},
                     "context_lines": {"type": "integer", "default": 2},
+                    "timeout_ms": {"type": "integer", "description": "Internal search timeout in milliseconds", "default": 10000},
                 },
                 "required": ["pattern"],
+            },
+            category="workspace",
+        )
+    )
+
+    # Glob Search (fast filename + optional content search)
+    registry.register(
+        ToolDefinition(
+            name="glob_search",
+            description=(
+                "High-performance workspace search engine. Search filenames by glob/query first, "
+                "and optionally search file contents with strict file-size, scan-count, result-count, "
+                "and timeout limits. Prefer this over recursive list_directory when exploring large "
+                "folders or when you need partial results instead of a blocked workflow."
+            ),
+            parameters={
+                "type": "object",
+                "properties": {
+                    "query": {
+                        "type": "string",
+                        "description": "Filename/path/content text or regex to search. May be empty when using include_globs only.",
+                        "default": "",
+                    },
+                    "path": {"type": "string", "description": "Relative directory inside the workspace", "default": "."},
+                    "include_globs": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": "Glob allow-list, e.g. ['**/*.ts', '**/*.py']",
+                        "default": ["**/*"],
+                    },
+                    "exclude_globs": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": "Glob deny-list. Defaults skip node_modules, .git, dist, build, venv, caches.",
+                    },
+                    "search_filenames": {"type": "boolean", "default": True},
+                    "search_content": {
+                        "type": "boolean",
+                        "description": "Search inside text files. Keep false for broad discovery; enable for targeted grep.",
+                        "default": False,
+                    },
+                    "regex": {"type": "boolean", "description": "Treat query as regex", "default": False},
+                    "case_sensitive": {"type": "boolean", "default": False},
+                    "max_results": {"type": "integer", "default": 80},
+                    "max_files_scanned": {"type": "integer", "description": "Hard cap on files considered/read", "default": 20000},
+                    "max_file_bytes": {"type": "integer", "description": "Skip content search for files larger than this byte size", "default": 1000000},
+                    "max_text_chars": {"type": "integer", "description": "Read at most this many text characters per file", "default": 250000},
+                    "max_matches_per_file": {"type": "integer", "default": 5},
+                    "context_lines": {"type": "integer", "default": 1},
+                    "timeout_ms": {
+                        "type": "integer",
+                        "description": "Internal timeout in milliseconds. Timed-out searches return partial results.",
+                        "default": 10000,
+                    },
+                },
             },
             category="workspace",
         )

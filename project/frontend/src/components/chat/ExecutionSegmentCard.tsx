@@ -470,6 +470,14 @@ function isNoisyResearchFailure(step: ExecutionStep) {
   );
 }
 
+export function hasExecutionSegmentDetails(segment: ExecutionSegment) {
+  return Boolean(
+    segment.goal ||
+      segment.errors?.length ||
+      segment.steps.some((step) => stepKind(step) !== 'thinking' || isNoisyResearchFailure(step)),
+  );
+}
+
 function failureLabel(step: ExecutionStep) {
   return String(step.toolName || step.metadata?.toolName || step.type || 'research');
 }
@@ -561,6 +569,51 @@ function SegmentSummary({ segment }: { segment: ExecutionSegment }) {
   return <>已处理完成</>;
 }
 
+export function ExecutionSegmentDetails({ segment }: { segment: ExecutionSegment }) {
+  const noisyFailures = useMemo(
+    () => segment.steps.filter(isNoisyResearchFailure),
+    [segment.steps],
+  );
+  const visibleSteps = useMemo(
+    () => segment.steps.filter((step) => stepKind(step) !== 'thinking' && !isNoisyResearchFailure(step)),
+    [segment.steps],
+  );
+
+  if (!hasExecutionSegmentDetails(segment)) return null;
+
+  return (
+    <div className="space-y-2.5">
+      {segment.goal && (
+        <TimelineShell icon={<span className="h-1.5 w-1.5 rounded-full bg-current" />} last={segment.steps.length === 0 && !segment.errors?.length} kind="tool">
+          <div className="text-[13px] leading-6 text-foreground">
+            <SmoothStreamingText text={segment.goal} active={segment.status === 'running'} />
+          </div>
+        </TimelineShell>
+      )}
+      {segment.errors?.map((error, index) => (
+        <TimelineShell
+          key={error.id}
+          icon={<AlertTriangle className="h-4 w-4" />}
+          tone="error"
+          kind="error"
+          last={segment.steps.length === 0 && index === (segment.errors?.length ?? 0) - 1}
+        >
+          <div className="codex-panel-reveal rounded-[10px] bg-error/10 px-3 py-2 text-sm text-error">
+            <div className="font-medium">{error.title}</div>
+            <div className="mt-1 text-error/90">{error.message}</div>
+          </div>
+        </TimelineShell>
+      ))}
+      {noisyFailures.length > 0 && (
+        <ResearchFailureAggregate steps={noisyFailures} last={visibleSteps.length === 0} />
+      )}
+      {visibleSteps.map((step, index) => (
+        <StepBlock key={step.id} step={step} last={index === visibleSteps.length - 1} />
+      ))}
+    </div>
+  );
+}
+
 export function ExecutionSegmentCard({ segment }: ExecutionSegmentCardProps) {
   const disclosure = useExecutionDisclosure({
     id: segment.id,
@@ -581,14 +634,7 @@ export function ExecutionSegmentCard({ segment }: ExecutionSegmentCardProps) {
       ].filter(Boolean),
     [duration, segment.totalTokens],
   );
-  const noisyFailures = useMemo(
-    () => segment.steps.filter(isNoisyResearchFailure),
-    [segment.steps],
-  );
-  const visibleSteps = useMemo(
-    () => segment.steps.filter((step) => stepKind(step) !== 'thinking' && !isNoisyResearchFailure(step)),
-    [segment.steps],
-  );
+  const hasDetails = hasExecutionSegmentDetails(segment);
 
   return (
     <div className="space-y-2.5">
@@ -608,7 +654,7 @@ export function ExecutionSegmentCard({ segment }: ExecutionSegmentCardProps) {
         <button
           type="button"
           className="group flex max-w-full items-center gap-2 text-left text-[12.5px] font-semibold text-foreground transition-colors duration-200 hover:text-foreground"
-          onClick={() => disclosure.toggle()}
+          onClick={() => hasDetails && disclosure.toggle()}
         >
           <span
             className="execution-title min-w-0 truncate"
@@ -619,54 +665,28 @@ export function ExecutionSegmentCard({ segment }: ExecutionSegmentCardProps) {
             <SegmentSummary segment={segment} />
             {stats.length ? <span className="ml-2 font-normal text-foreground-subtle">{stats.join(' · ')}</span> : null}
           </span>
-          <span className="rounded-md p-0.5 text-foreground-subtle transition-colors group-hover:bg-white/5 group-hover:text-foreground">
-            {open ? <ChevronDown className="h-4 w-4 shrink-0" /> : <ChevronRight className="h-4 w-4 shrink-0" />}
-          </span>
+          {hasDetails && (
+            <span className="rounded-md p-0.5 text-foreground-subtle transition-colors group-hover:bg-white/5 group-hover:text-foreground">
+              {open ? <ChevronDown className="h-4 w-4 shrink-0" /> : <ChevronRight className="h-4 w-4 shrink-0" />}
+            </span>
+          )}
         </button>
       </TimelineShell>
 
-      <ExecutionCollapse open={open}>
-        <div className="space-y-2.5">
-          {segment.goal && (
-            <TimelineShell icon={<span className="h-1.5 w-1.5 rounded-full bg-current" />} last={segment.steps.length === 0 && !segment.errors?.length} kind="tool">
-              <div className="text-[13px] leading-6 text-foreground">
-                <SmoothStreamingText text={segment.goal} active={segment.status === 'running'} />
-              </div>
-            </TimelineShell>
-          )}
-          {segment.errors?.map((error, index) => (
-            <TimelineShell
-              key={error.id}
-              icon={<AlertTriangle className="h-4 w-4" />}
-              tone="error"
-              kind="error"
-              last={segment.steps.length === 0 && index === (segment.errors?.length ?? 0) - 1}
+      <ExecutionCollapse open={hasDetails && open}>
+        <ExecutionSegmentDetails segment={segment} />
+        {segment.status !== 'running' && segment.steps.length > 1 && (
+          <div className="pl-[43px]">
+            <button
+              type="button"
+              className="flex items-center gap-2 rounded-md px-1 py-0.5 text-[13px] text-foreground-subtle transition-colors duration-200 hover:bg-white/5 hover:text-foreground"
+              onClick={() => disclosure.setExpanded(false)}
             >
-              <div className="codex-panel-reveal rounded-[10px] bg-error/10 px-3 py-2 text-sm text-error">
-                <div className="font-medium">{error.title}</div>
-                <div className="mt-1 text-error/90">{error.message}</div>
-              </div>
-            </TimelineShell>
-          ))}
-          {noisyFailures.length > 0 && (
-            <ResearchFailureAggregate steps={noisyFailures} last={visibleSteps.length === 0} />
-          )}
-          {visibleSteps.map((step, index) => (
-            <StepBlock key={step.id} step={step} last={index === visibleSteps.length - 1} />
-          ))}
-          {segment.status !== 'running' && segment.steps.length > 1 && (
-            <div className="pl-[43px]">
-              <button
-                type="button"
-                className="flex items-center gap-2 rounded-md px-1 py-0.5 text-[13px] text-foreground-subtle transition-colors duration-200 hover:bg-white/5 hover:text-foreground"
-                onClick={() => disclosure.setExpanded(false)}
-              >
-                <ChevronDown className="h-4 w-4" />
-                收起本次处理
-              </button>
-            </div>
-          )}
-        </div>
+              <ChevronDown className="h-4 w-4" />
+              收起本次处理
+            </button>
+          </div>
+        )}
       </ExecutionCollapse>
     </div>
   );

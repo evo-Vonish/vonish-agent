@@ -4,7 +4,7 @@ import type { Message } from '@/types';
 import { MessageBubble } from './MessageBubble';
 import { WelcomeScreen } from './WelcomeScreen';
 import { useChatStore } from '@/stores/chatStore';
-import { useScopedMessages, useScopedIsStreaming } from '@/hooks/useConversationScope';
+import { useScopedMessages, useScopedIsStreaming, useScopedConversationId } from '@/hooks/useConversationScope';
 import { Loader2, MessageSquare } from 'lucide-react';
 
 interface MessageStreamProps {
@@ -77,6 +77,8 @@ export function MessageStream({ className }: MessageStreamProps) {
   // single-instance (current-conversation) fields this phase.
   const messages = useScopedMessages();
   const isStreaming = useScopedIsStreaming();
+  const scopedConversationId = useScopedConversationId();
+  const isCenterScope = useChatStore((s) => scopedConversationId === s.currentConversationId);
   const editingTurn = useChatStore((s) => s.editingTurn);
   const isLoadingConversation = useChatStore((s) => s.isLoadingConversation);
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -224,9 +226,22 @@ export function MessageStream({ className }: MessageStreamProps) {
     );
   }
 
-  // Empty state — Welcome Screen
+  // Empty state. The WelcomeScreen is CENTER-ONLY: its input card, mode drawer,
+  // model selector and task chips all target the current conversation, so
+  // rendering it inside a side scope would silently drive the main agent.
   if (messages.length === 0) {
-    return <WelcomeScreen />;
+    if (isCenterScope) return <WelcomeScreen />;
+    return (
+      <div className="flex flex-1 flex-col items-center justify-center gap-2.5 px-6 py-10 text-center">
+        <span className="grid h-10 w-10 place-items-center rounded-xl border border-border bg-surface text-primary">
+          <MessageSquare className="h-5 w-5" />
+        </span>
+        <div className="text-[13px] font-medium text-foreground">并行侧边会话</div>
+        <div className="max-w-[280px] text-[12px] leading-5 text-foreground-muted">
+          与主对话完全独立的 Agent — 各自的输入、上下文和进程。用下方输入框发出第一条消息。
+        </div>
+      </div>
+    );
   }
 
   return (

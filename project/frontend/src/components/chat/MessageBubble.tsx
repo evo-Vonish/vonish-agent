@@ -20,7 +20,6 @@ import { cn } from '@/lib/utils';
 import { formatBytes, copyToClipboard } from '@/lib/utils';
 import type { ArtifactRef, Message, MessageSegment, Reference, UploadedFileMeta } from '@/types';
 import { useI18n } from '@/i18n';
-import { useUIStore } from '@/stores/uiStore';
 import { useChatStore } from '@/stores/chatStore';
 import { useScopedConversationId, useScopedIsStreaming } from '@/hooks/useConversationScope';
 import { useWorkbenchStore } from '@/stores/workbenchStore';
@@ -397,8 +396,11 @@ export function MessageBubble({ message, className, dimmed }: MessageBubbleProps
   const hasContent = message.content && message.content.length > 0;
   const visibleSegments = message.segments?.filter((segment) => segment.type !== 'thinking') ?? [];
   const hasSegments = visibleSegments.length > 0;
+  const fallbackToolSegments: MessageSegment[] =
+    !hasSegments && message.toolCalls
+      ? message.toolCalls.map((tool) => ({ id: `tool-${tool.id}`, type: 'tool' as const, tool }))
+      : [];
   const isRecentUserMessage = isUser && Date.now() - message.timestamp < 1500;
-  const activeMode = useUIStore((state) => state.activeMode);
   const { t } = useI18n();
   // Scope-aware: no provider (center panel) → this is `currentConversationId`, so
   // every read below is unchanged. Inside a ConversationScopeProvider (side panel)
@@ -434,10 +436,10 @@ export function MessageBubble({ message, className, dimmed }: MessageBubbleProps
     );
   }
 
-  // Chat mode tucks the messy middle into a collapsible ProcessPanel and only
-  // surfaces the final answer (trailing text segments) + artifacts in the main
-  // flow. Work/Code modes keep the existing inline timeline untouched.
-  const isChatMode = activeMode === 'chat';
+  // Every assistant turn is one work round: tuck the messy middle into a single
+  // collapsible ProcessPanel and surface the final answer + deliverables in the
+  // main flow. This keeps Chat/Work/Code consistent and prevents a long run from
+  // spraying dozens of separate tool cards into the conversation.
   // Final answer = the run of trailing `text` segments at the tail of the sequence.
   let finalTextStart = visibleSegments.length;
   while (finalTextStart > 0 && visibleSegments[finalTextStart - 1].type === 'text') {
@@ -529,20 +531,7 @@ export function MessageBubble({ message, className, dimmed }: MessageBubbleProps
           </div>
         )}
 
-        {!isUser && hasSegments && !isChatMode && (
-          <div className="w-full space-y-2.5">
-            {visibleSegments.map((segment, index) => (
-              <SegmentRenderer
-                key={`${segment.id}-${index}`}
-                segment={segment}
-                messageId={message.id}
-                streaming={message.status === 'streaming' && index === visibleSegments.length - 1}
-              />
-            ))}
-          </div>
-        )}
-
-        {!isUser && hasSegments && isChatMode && (
+        {!isUser && hasSegments && (
           <div className="w-full space-y-2.5">
             {processSegments.length > 0 && <ProcessPanel segments={processSegments} message={message} />}
             {finalTextSegments.map((segment, index) => (
@@ -574,13 +563,7 @@ export function MessageBubble({ message, className, dimmed }: MessageBubbleProps
               <TodoCard items={message.todo.items as any} count={message.todo.count} />
             )}
 
-            {message.toolCalls && message.toolCalls.length > 0 && (
-              <div className="w-full space-y-2.5">
-                {message.toolCalls.map((tool, index) => (
-                  <ToolCard key={`${tool.id}-${index}`} tool={tool} />
-                ))}
-              </div>
-            )}
+            {fallbackToolSegments.length > 0 && <ProcessPanel segments={fallbackToolSegments} message={message} />}
           </>
         )}
 

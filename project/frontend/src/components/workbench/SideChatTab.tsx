@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, MessagesSquare, Plus } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { messagesForConversation, useChatStore } from '@/stores/chatStore';
+import { useChatStore } from '@/stores/chatStore';
 import { useWorkbenchStore } from '@/stores/workbenchStore';
 import { ConversationScopeProvider } from '@/contexts/ConversationScope';
 import { MessageStream } from '@/components/chat/MessageStream';
@@ -21,7 +21,6 @@ interface SideChatTabProps {
  */
 export function SideChatTab({ tabId, conversationId }: SideChatTabProps) {
   const conversations = useChatStore((s) => s.conversations);
-  const messageCount = useChatStore((s) => messagesForConversation(s, conversationId).length);
   const isSideStreaming = useChatStore((s) =>
     Boolean(s.conversationRuntimes[conversationId]?.isStreaming),
   );
@@ -138,7 +137,10 @@ export function SideChatTab({ tabId, conversationId }: SideChatTabProps) {
       <ConversationScopeProvider convId={conversationId}>
         <div className="flex min-h-0 flex-1 flex-col">
           <MessageStream className="min-h-0 flex-1" />
-          {messageCount > 0 && <Composer />}
+          {/* Always mounted: this scoped composer is the ONLY input surface of a
+              side chat — even when empty. (Gating it on messageCount left the
+              center-bound WelcomeScreen card as the sole visible input.) */}
+          <Composer />
         </div>
       </ConversationScopeProvider>
     </div>

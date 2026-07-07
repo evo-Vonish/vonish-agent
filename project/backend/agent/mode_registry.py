@@ -40,7 +40,7 @@ CORE_TOOLS: frozenset[str] = frozenset(
         # File ops
         "file_read", "write_to_file", "edit_file", "apply_patch", "delete_file",
         # Workspace basics
-        "search_workspace", "list_directory", "create_directories", "snapshot", "open_artifact",
+        "search_workspace", "glob_search", "list_directory", "create_directories", "snapshot", "open_artifact",
         # Execution
         "shell_command", "powershell", "cmd", "ipython",
         # Agent control

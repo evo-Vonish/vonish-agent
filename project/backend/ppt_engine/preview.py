@@ -29,21 +29,49 @@ from .schema import (
 from .text_metrics import TEXT_INSET_X, TEXT_INSET_Y, _is_wide
 
 # Font resolution -----------------------------------------------------------
+# A missing CJK font is the #1 cause of garbled (tofu) previews on Linux cloud
+# hosts. Pillow needs a real TTF/TTC/OTF file path; ImageFont.load_default()
+# renders a tiny Latin-only bitmap that CANNOT draw CJK. So we probe hard
+# (explicit paths → recursive glob → fontconfig) and warn loudly on failure.
+import glob as _glob
+import shutil as _shutil
+import subprocess as _subprocess
+
+from core.logging import get_logger as _get_logger
+
+_flog = _get_logger(__name__)
+
 _SANS_CANDIDATES = [
     r"C:\Windows\Fonts\msyh.ttc", r"C:\Windows\Fonts\msyh.ttf",
     r"C:\Windows\Fonts\msyhl.ttc", r"C:\Windows\Fonts\simhei.ttf",
     r"C:\Windows\Fonts\simsun.ttc", r"C:\Windows\Fonts\Deng.ttf",
-    "/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc",
+    # Linux: fonts-noto-cjk (path/name varies by distro & package version)
     "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+    "/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc",
+    "/usr/share/fonts/opentype/noto/NotoSansCJKsc-Regular.otf",
+    "/usr/share/fonts/opentype/noto/NotoSerifCJK-Regular.ttc",
+    # WenQuanYi (small, common on minimal images), Source Han
+    "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
+    "/usr/share/fonts/truetype/wqy/wqy-microhei.ttc",
+    "/usr/share/fonts/opentype/source-han-sans/SourceHanSansSC-Regular.otf",
     "/System/Library/Fonts/PingFang.ttc",
 ]
 _SANS_BOLD_CANDIDATES = [
     r"C:\Windows\Fonts\msyhbd.ttc", r"C:\Windows\Fonts\simhei.ttf",
+    "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc",
     "/usr/share/fonts/truetype/noto/NotoSansCJK-Bold.ttc",
 ]
 _MONO_CANDIDATES = [
     r"C:\Windows\Fonts\consola.ttf", r"C:\Windows\Fonts\cour.ttf",
     "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
+]
+# Recursive-glob patterns (catch distro/version filename drift under font dirs)
+_CJK_GLOBS = [
+    "/usr/share/fonts/**/NotoSansCJK*.*",
+    "/usr/share/fonts/**/NotoSerifCJK*.*",
+    "/usr/share/fonts/**/SourceHanSans*.*",
+    "/usr/share/fonts/**/wqy*.*",
+    "/usr/local/share/fonts/**/*CJK*.*",
 ]
 
 
@@ -54,11 +82,48 @@ def _first_existing(paths: list[str]) -> str | None:
     return None
 
 
+def _glob_cjk() -> str | None:
+    for pattern in _CJK_GLOBS:
+        for hit in sorted(_glob.glob(pattern, recursive=True)):
+            if hit.lower().endswith((".ttc", ".ttf", ".otf", ".otc")):
+                return hit
+    return None
+
+
+def _fc_match_cjk() -> str | None:
+    """Ask fontconfig for a CJK-capable font file (last resort on Linux)."""
+    if not _shutil.which("fc-match"):
+        return None
+    for family in ("Noto Sans CJK SC", "Source Han Sans SC", "WenQuanYi Zen Hei", "sans-serif:lang=zh"):
+        try:
+            out = _subprocess.run(
+                ["fc-match", "-f", "%{file}", family],
+                capture_output=True, text=True, timeout=5,
+            )
+            path = (out.stdout or "").strip()
+            if path and os.path.exists(path):
+                return path
+        except Exception:
+            continue
+    return None
+
+
+def _resolve_sans() -> str | None:
+    return _first_existing(_SANS_CANDIDATES) or _glob_cjk() or _fc_match_cjk()
+
+
 _RESOLVED = {
-    "sans": _first_existing(_SANS_CANDIDATES),
-    "sans_bold": _first_existing(_SANS_BOLD_CANDIDATES) or _first_existing(_SANS_CANDIDATES),
+    "sans": _resolve_sans(),
+    "sans_bold": _first_existing(_SANS_BOLD_CANDIDATES) or _resolve_sans(),
     "mono": _first_existing(_MONO_CANDIDATES),
 }
+
+if not _RESOLVED["sans"]:
+    _flog.error(
+        "PPT preview: NO CJK-capable font found — previews will render CJK text as "
+        "tofu/garbled boxes. Install one (Debian/Ubuntu: `apt-get install -y "
+        "fonts-noto-cjk`) or mount a .ttc/.otf and rebuild the image."
+    )
 _FONT_CACHE: dict[tuple[str, int, bool], ImageFont.FreeTypeFont] = {}
 
 

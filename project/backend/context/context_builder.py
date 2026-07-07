@@ -555,7 +555,18 @@ class ContextBuilder:
                     "- If enough work is already complete after tool results, produce the user-facing answer instead of waiting for the user to send continue.",
                 ]
             )
-        prompt = f"{prompt}\n{budget_guide}"
+        # Dynamic runtime block: model identity / environment / conversation /
+        # workspace, auto-detected. Probes are process-cached and the content is
+        # byte-stable within a conversation (date is day-granular), so provider
+        # prefix caching keeps hitting. Flows through the mid-run refresh path too.
+        try:
+            from prompt.runtime_context import build_runtime_context
+
+            runtime_block = build_runtime_context(model, conversation_id, chat_mode)
+        except Exception:
+            runtime_block = ""
+
+        prompt = f"{prompt}\n{runtime_block}\n{budget_guide}" if runtime_block else f"{prompt}\n{budget_guide}"
 
         # Hash deduplication
         prompt_hash = self._compute_hash(prompt)
