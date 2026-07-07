@@ -54,11 +54,18 @@ class GitRuntimeManager:
 
     @classmethod
     def _candidates(cls) -> list[tuple[str, str, str]]:
-        roots = [
-            Path(__file__).resolve().parents[3],
-            Path(__file__).resolve().parents[2],
-            Path(__file__).resolve().parents[1],
-        ]
+        resolved = Path(__file__).resolve()
+        roots: list[Path] = []
+        for depth in (3, 2, 1):
+            try:
+                roots.append(resolved.parents[depth])
+            except IndexError:
+                # The container's flat /app layout is shallower than the local repo tree,
+                # so a parent level may not exist. That only means "no bundled MinGit under
+                # it" (a Windows-only portable-git search) — Linux uses the system-PATH git
+                # candidate below, so skip the missing level instead of crashing the whole
+                # workspace/git route with IndexError.
+                pass
         candidates: list[tuple[str, str, str]] = [("git", "system_path", "system")]
 
         env_paths = [

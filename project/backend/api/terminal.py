@@ -67,14 +67,26 @@ router = APIRouter(prefix="/api/terminal")
 # PTY availability probe
 # ---------------------------------------------------------------------------
 
+_IS_WIN = sys.platform == "win32"
 _PTY_AVAILABLE = False
-if sys.platform == "win32":
+PtyProcess = None  # type: ignore
+if _IS_WIN:
     try:  # pragma: no cover - import guard
         from winpty import PtyProcess  # type: ignore
 
         _PTY_AVAILABLE = True
     except Exception as exc:  # pragma: no cover - optional dependency
         logger.warning(f"pywinpty unavailable, terminal will use pipe mode: {exc}")
+else:
+    # POSIX (the Linux cloud): a real PTY via ptyprocess running bash. The terminal
+    # was PowerShell/pywinpty-only and died on Linux ("process exited code -1") because
+    # it tried to spawn pwsh, which isn't installed — same bug class as shell_command.
+    try:  # pragma: no cover - import guard
+        from ptyprocess import PtyProcess  # type: ignore
+
+        _PTY_AVAILABLE = True
+    except Exception as exc:  # pragma: no cover - optional dependency
+        logger.warning(f"ptyprocess unavailable, terminal will use pipe mode: {exc}")
 
 
 def terminal_mode() -> str:
@@ -82,7 +94,15 @@ def terminal_mode() -> str:
     return "pty" if _PTY_AVAILABLE else "pipe"
 
 
-_POWERSHELL = "powershell.exe" if sys.platform == "win32" else "pwsh"
+def _shell_argv() -> list[str]:
+    """The interactive shell to spawn: PowerShell on Windows, bash (then sh) on POSIX."""
+    if _IS_WIN:
+        return ["powershell.exe", "-NoLogo", "-NoProfile"]
+    import shutil
+
+    bash = shutil.which("bash") or ("/bin/bash" if os.path.exists("/bin/bash") else "")
+    shell = bash or shutil.which("sh") or "/bin/sh"
+    return [shell, "-i"]
 
 
 # ---------------------------------------------------------------------------
@@ -127,7 +147,7 @@ class _PtySession:
         # A stable, non-paging environment keeps the stream sane for a browser.
         env.setdefault("TERM", "xterm-256color")
         self._proc = PtyProcess.spawn(
-            [_POWERSHELL, "-NoLogo", "-NoProfile"],
+            _shell_argv(),
             cwd=str(cwd),
             env=env,
             dimensions=(rows, cols),
@@ -137,7 +157,8 @@ class _PtySession:
     def write(self, data: str) -> None:
         if not self._closed:
             try:
-                self._proc.write(data)
+                # winpty takes str; ptyprocess (POSIX) takes bytes.
+                self._proc.write(data if _IS_WIN else data.encode("utf-8", "replace"))
             except Exception:
                 pass
 
@@ -150,11 +171,15 @@ class _PtySession:
     def read(self, size: int = 4096) -> Optional[str]:
         """Block for the next chunk. Returns None at EOF."""
         try:
-            return self._proc.read(size)
+            chunk = self._proc.read(size)
         except EOFError:
             return None
         except Exception:
             return None
+        if chunk is None:
+            return None
+        # winpty returns str; ptyprocess (POSIX) returns bytes.
+        return chunk if isinstance(chunk, str) else chunk.decode("utf-8", "replace")
 
     def is_alive(self) -> bool:
         try:
@@ -241,13 +266,12 @@ async def _run_pty(websocket: WebSocket, cwd: Path, cols: int, rows: int) -> Non
 
 
 async def _run_pipe(websocket: WebSocket, cwd: Path) -> None:
+    if _IS_WIN:
+        argv = ["powershell.exe", "-NoLogo", "-NoProfile", "-NoExit", "-Command", "-"]
+    else:
+        argv = _shell_argv()  # bash -i reads commands from stdin
     proc = await asyncio.create_subprocess_exec(
-        _POWERSHELL,
-        "-NoLogo",
-        "-NoProfile",
-        "-NoExit",
-        "-Command",
-        "-",
+        *argv,
         cwd=str(cwd),
         stdin=asyncio.subprocess.PIPE,
         stdout=asyncio.subprocess.PIPE,
