@@ -289,6 +289,47 @@ async def page_admin(request: Request):
     return RedirectResponse("/", status_code=303)
 
 
+@router.get("/admin")
+async def admin_jump(request: Request, db: AsyncSession = Depends(get_db)):
+    """Convenience door for logged-in admins: /admin -> the salted console.
+
+    A web session whose user is role=admin AND status=active is granted an
+    admin-console session and bounced to CONFIG.admin_path. Anyone else —
+    anonymous, expired session, or a non-admin account — gets the exact same
+    404 an unknown path returns, so this route leaks nothing about the
+    console's existence and the salted path stays undiscoverable by probing.
+    The covert register-box door (path (a) in web_register) is untouched and
+    remains the fallback that works even with user login switched off.
+    """
+    # Already holding a valid admin-console session → straight through.
+    admin_token = request.cookies.get(CONFIG.admin_cookie_name)
+    if admin_token:
+        try:
+            decode_admin_session(admin_token)
+            return RedirectResponse(CONFIG.admin_path, status_code=303)
+        except TokenError:
+            pass
+    token = request.cookies.get(CONFIG.cookie_name)
+    if token:
+        try:
+            claims: dict | None = decode_access_token(token)
+        except TokenError:
+            claims = None
+        uid = claims.get("sub") if claims else None
+        user = (
+            (await db.execute(select(User).where(User.id == uid))).scalar_one_or_none() if uid else None
+        )
+        if user is not None and user.role == "admin" and user.status == "active":
+            db.add(AuditLog(event="admin.login.role", user_id=user.id,
+                            ip=client_ip(request), user_agent=request.headers.get("user-agent")))
+            await db.commit()
+            response = RedirectResponse(CONFIG.admin_path, status_code=303)
+            _set_admin_session(response)
+            return response
+    # Uniform 404 — byte-identical to FastAPI's unknown-route response.
+    raise HTTPException(status_code=404, detail="Not Found")
+
+
 # ── cookie session endpoints ─────────────────────────────────────────────────
 class WebRegister(BaseModel):
     invite_code: str
