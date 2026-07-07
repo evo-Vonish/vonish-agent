@@ -66,6 +66,10 @@ class Settings(BaseSettings):
     # search_std (¥0.01) / search_pro (¥0.03, advanced/高阶) / search_pro_sogou|quark (¥0.05).
     zhipu_search_enabled: bool = Field(default=True, alias="ZHIPU_SEARCH_ENABLED")
     zhipu_search_engine: str = Field(default="search_pro", alias="ZHIPU_SEARCH_ENGINE")
+    # Tier split: cheap 普通档 (search_std ¥0.01) for quick lookups (web_search/research_search),
+    # advanced Pro档 (search_pro ¥0.03, multi-engine, fewer empty results) for deep research.
+    zhipu_search_engine_std: str = Field(default="search_std", alias="ZHIPU_SEARCH_ENGINE_STD")
+    zhipu_search_engine_pro: str = Field(default="search_pro", alias="ZHIPU_SEARCH_ENGINE_PRO")
     zhipu_search_content_size: str = Field(default="medium", alias="ZHIPU_SEARCH_CONTENT_SIZE")
     openai_api_key: str = Field(default="", alias="OPENAI_API_KEY")
 

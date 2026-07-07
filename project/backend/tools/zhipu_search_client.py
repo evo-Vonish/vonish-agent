@@ -164,7 +164,8 @@ def _error_detail(payload: Any) -> str:
 
 
 async def search_fallback(
-    query: str, mode: str = "overview", max_results: int = 10, language: str | None = None
+    query: str, mode: str = "overview", max_results: int = 10, language: str | None = None,
+    engine: str | None = None,
 ) -> dict[str, Any] | None:
     """Best-effort fallback used by the tool handlers when hollow-search-core is down.
 
@@ -172,11 +173,15 @@ async def search_fallback(
     fails — in which case the caller should surface the original hollow error.
     (language is accepted for signature parity with the hollow client; Zhipu picks the
     language from the query itself.)
+
+    `engine` selects the tier: pass settings.zhipu_search_engine_std ('search_std', cheap)
+    for light lookups or ...engine_pro ('search_pro', multi-engine) for deep research;
+    None falls back to the default zhipu_search_engine.
     """
     if not is_configured():
         return None
     try:
-        result = await search(query, max_results=max_results, mode=mode)
+        result = await search(query, max_results=max_results, mode=mode, engine=engine)
         result["fallback"] = True
         result["fallback_reason"] = "hollow-search-core unavailable; used Zhipu web search"
         return result

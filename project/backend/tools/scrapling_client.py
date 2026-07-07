@@ -232,3 +232,82 @@ async def scrape(
         "content": text[:max_chars],
         "truncated": truncated,
     }
+
+
+async def scrape_escalating(
+    url: str,
+    *,
+    mode: str = "raw",
+    selectors: dict[str, str] | None = None,
+    max_chars: int = 20000,
+    browser_content_fetcher: Callable[[str], Awaitable[str]] | None = None,
+    timeout: int = 45,
+    solve_cloudflare: bool = False,
+    min_chars: int = 100,
+    allow_stealth: bool = True,
+) -> dict[str, Any]:
+    """Fetch with a LAYERED fallback: HTTP -> render -> stealth.
+
+    Escalate to the next tier when a tier hard-FAILS (HTTP 0 / weird transport error /
+    exception) OR when it "succeeds" but returns suspiciously little content (爬空 —
+    the empty-scrape case). Returns the first USABLE result, annotated with an
+    ``escalation`` trace + ``escalated`` flag; if no tier is usable, returns the best
+    attempt (a partial success over a hard-fail) so the caller still gets an error + trace.
+
+    - The render tier reuses ``browser_content_fetcher`` (VonishAgent's own browser
+      runtime — Beijing over WG on the cloud) when provided, so it needs no second
+      local Chromium.
+    - The stealth tier needs local Patchright browsers; where absent it simply fails
+      and the loop moves on (so on a browser-less host only HTTP/render contribute).
+    """
+    tiers: list[tuple[str, dict[str, Any]]] = [
+        ("http", {"render": False, "stealth": False}),
+        ("render", {"render": True, "stealth": False}),
+    ]
+    if allow_stealth:
+        tiers.append(("stealth", {"render": False, "stealth": True, "solve_cloudflare": solve_cloudflare}))
+
+    attempts: list[dict[str, Any]] = []
+    best: dict[str, Any] | None = None
+    for name, opts in tiers:
+        try:
+            res = await scrape(
+                url,
+                mode=mode,
+                selectors=selectors,
+                max_chars=max_chars,
+                timeout=timeout,
+                browser_content_fetcher=browser_content_fetcher,
+                **opts,
+            )
+        except Exception as exc:  # scrape is defensive, but never let escalation itself throw
+            res = {"success": False, "url": url, "mode": mode, "tier_used": name, "error": _err(exc)}
+
+        content = res.get("content") if mode == "raw" else ""
+        clen = len((content or "").strip())
+        # 'usable' = a real success; for raw, also require non-trivial content to catch 爬空.
+        usable = bool(res.get("success")) and (mode != "raw" or clen >= min_chars)
+        attempts.append({
+            "tier": res.get("tier_used", name),
+            "success": bool(res.get("success")),
+            "chars": clen,
+            "error": (res.get("error") or None) if not res.get("success") else None,
+        })
+        if usable:
+            res["escalation"] = attempts
+            res["escalated"] = len(attempts) > 1
+            return res
+        # remember the least-bad attempt: a short-but-successful beats a hard failure.
+        if best is None or (res.get("success") and not best.get("success")):
+            best = res
+
+    best = best or {"success": False, "url": url, "mode": mode, "error": "all fetch tiers failed"}
+    best["escalation"] = attempts
+    best["escalated"] = True
+    best.setdefault("success", False)
+    best.setdefault(
+        "guidance",
+        "All fetch tiers (HTTP/render/stealth) failed or returned no usable content — "
+        "switch source rather than retrying the same URL.",
+    )
+    return best

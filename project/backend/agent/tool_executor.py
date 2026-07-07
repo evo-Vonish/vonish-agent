@@ -372,6 +372,7 @@ class ToolExecutor:
             "list_directory": self._handle_list_directory,
             "snapshot": self._handle_snapshot,
             "search_workspace": self._handle_search_workspace,
+            "glob_search": self._handle_glob_search,
             "create_directories": self._handle_create_directories,
             "git_status": self._handle_git_status,
             "git_diff": self._handle_git_diff,
@@ -2198,7 +2199,8 @@ class ToolExecutor:
             # TEMP fallback: when hollow-search-core is down (e.g. on the cloud server),
             # serve search from Zhipu's web-search API until the self-built engine ships.
             from tools.zhipu_search_client import search_fallback as _zsf
-            fb = await _zsf(query, mode=mode, max_results=max_results, language=language)
+            fb = await _zsf(query, mode=mode, max_results=max_results, language=language,
+                            engine=settings.zhipu_search_engine_std)  # 普通档 (search_std)
             if fb is not None:
                 return fb
             return {"success": False, "error": error.to_dict(), "query": query}
@@ -2382,7 +2384,8 @@ class ToolExecutor:
             )
         except ResearchRuntimeError as error:
             from tools.zhipu_search_client import search_fallback as _zsf
-            fb = await _zsf(query, mode=mode, max_results=max_results, language=language)
+            fb = await _zsf(query, mode=mode, max_results=max_results, language=language,
+                            engine=settings.zhipu_search_engine_std)  # 普通档 (search_std)
             if fb is not None:
                 return fb
             return {"success": False, "error": error.to_dict(), "query": query}
@@ -2438,24 +2441,57 @@ class ToolExecutor:
             return {"success": False, "error": error.to_dict(), "query": query}
 
     # ── temporary search/fetch fallbacks (Zhipu + Scrapling) — see zhipu_search_client ──
+    def _browser_content_fetcher(self):
+        """Async (url)->html fetcher that reuses VonishAgent's OWN browser runtime
+        (Beijing over WG on the cloud) so Scrapling's render tier needs no second local
+        Chromium. Returns None when the render backend isn't the browser runtime."""
+        if getattr(settings, "scrapling_render_backend", "browser_runtime") != "browser_runtime":
+            return None
+
+        async def _fetch(target_url: str) -> str:
+            from tools.browser_runtime_client import BrowserRuntimeClient
+
+            client = BrowserRuntimeClient()
+            opened = await client.open(url=target_url)
+            sid = opened.get("session_id") if isinstance(opened, dict) else None
+            if not sid:
+                return ""
+            try:
+                res = await client.content(sid)
+                return res.get("html", "") if isinstance(res, dict) and res.get("success") else ""
+            finally:
+                try:
+                    await client.close(sid)
+                except Exception:
+                    pass
+
+        return _fetch
+
     async def _scrapling_fetch_fallback(self, url: str, max_chars: int = 20000) -> dict[str, Any] | None:
-        """Fetch ONE url via the in-process Scrapling reader when hollow-search-core is
-        down. Returns a hollow-`fetch`-compatible dict (content_ref in the shared store),
-        or None when Scrapling is unavailable (so the caller surfaces the hollow error)."""
+        """Fetch ONE url via Scrapling when hollow-search-core is down, with a LAYERED
+        HTTP -> render -> stealth escalation (fixes the "偶尔爬空 / HTTP 0" case: a tier
+        that hard-fails OR returns empty auto-escalates). Returns a hollow-`fetch`-compatible
+        dict (content_ref in the shared store), or None when Scrapling is unavailable."""
         if not getattr(settings, "scrapling_enabled", True):
             return None
         from tools import scrapling_client
 
         if not scrapling_client.is_available():
             return None
-        res = await scrapling_client.scrape(
-            url, mode="raw", max_chars=max(500, min(int(max_chars), 100_000))
+        res = await scrapling_client.scrape_escalating(
+            url,
+            mode="raw",
+            max_chars=max(500, min(int(max_chars), 100_000)),
+            browser_content_fetcher=self._browser_content_fetcher(),
+            timeout=int(getattr(settings, "scrapling_timeout", 45)),
+            solve_cloudflare=bool(getattr(settings, "scrapling_solve_cloudflare", False)),
         )
         if not res.get("success"):
             return {
                 "success": False, "url": url, "status": res.get("status", "failed"),
                 "error": res.get("error") or "scrapling fetch failed",
                 "provider": "scrapling", "fallback": True,
+                "escalation": res.get("escalation"),
             }
         text = res.get("content") or ""
         from tools.research_runtime_client import get_research_result_store
@@ -2469,7 +2505,8 @@ class ToolExecutor:
             "tool_result_id": stored["content_ref"], "result_ref": stored["content_ref"],
             "content_hash": stored["content_hash"], "duplicate": stored["duplicate"],
             "char_count": len(text), "provider": "scrapling", "fallback": True,
-            "fallback_reason": "hollow-search-core unavailable; fetched via Scrapling",
+            "tier_used": res.get("tier_used"), "escalated": res.get("escalated", False),
+            "fallback_reason": "hollow-search-core unavailable; fetched via Scrapling (layered HTTP->render->stealth)",
         }
 
     async def _scrapling_fetch_pages_fallback(
@@ -2519,7 +2556,8 @@ class ToolExecutor:
         pages. No semantic evidence pack (a hollow feature). None if Zhipu is unconfigured."""
         from tools.zhipu_search_client import search_fallback as _zsf
 
-        search = await _zsf(query, mode="overview", max_results=max_results)
+        search = await _zsf(query, mode="overview", max_results=max_results,
+                            engine=settings.zhipu_search_engine_pro)  # Pro档 (search_pro) for deep research
         if search is None:
             return None
         sources = [s for s in search.get("results", []) if s.get("url")]
@@ -2890,10 +2928,13 @@ class ToolExecutor:
         exclude_globs: list[str] | None = None,
         max_results: int = 50,
         context_lines: int = 2,
+        timeout_ms: int = 10000,
         conversation_id: str = "",
+        workspace_id: str | None = None,
         **_: Any,
     ) -> dict[str, Any]:
         from agent.tool_handlers.search_workspace import handle_search_workspace
+        workspace = self._workspace_dir(conversation_id, workspace_id)
         return await handle_search_workspace(
             conversation_id=conversation_id,
             pattern=pattern,
@@ -2904,6 +2945,50 @@ class ToolExecutor:
             exclude_globs=exclude_globs,
             max_results=max_results,
             context_lines=context_lines,
+            timeout_ms=timeout_ms,
+            workspace_path=str(workspace),
+        )
+
+    async def _handle_glob_search(
+        self,
+        query: str = "",
+        path: str = ".",
+        include_globs: list[str] | None = None,
+        exclude_globs: list[str] | None = None,
+        search_filenames: bool = True,
+        search_content: bool = False,
+        regex: bool = False,
+        case_sensitive: bool = False,
+        max_results: int = 80,
+        max_files_scanned: int = 20000,
+        max_file_bytes: int = 1_000_000,
+        max_text_chars: int = 250_000,
+        max_matches_per_file: int = 5,
+        context_lines: int = 1,
+        timeout_ms: int = 10000,
+        conversation_id: str = "",
+        workspace_id: str | None = None,
+        **_: Any,
+    ) -> dict[str, Any]:
+        from agent.tool_handlers.glob_search import handle_glob_search
+        workspace = self._workspace_dir(conversation_id, workspace_id)
+        return await handle_glob_search(
+            workspace_root=str(workspace),
+            query=query,
+            path=path,
+            include_globs=include_globs,
+            exclude_globs=exclude_globs,
+            search_filenames=search_filenames,
+            search_content=search_content,
+            regex=regex,
+            case_sensitive=case_sensitive,
+            max_results=max_results,
+            max_files_scanned=max_files_scanned,
+            max_file_bytes=max_file_bytes,
+            max_text_chars=max_text_chars,
+            max_matches_per_file=max_matches_per_file,
+            context_lines=context_lines,
+            timeout_ms=timeout_ms,
         )
 
     # ── Create Directories ────────────────────────────────────────────
