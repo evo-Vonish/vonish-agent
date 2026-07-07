@@ -10,8 +10,24 @@ import {
   setAuthHandlers,
   type AccountUser,
 } from '@/services/auth';
+import { useChatStore } from './chatStore';
+import { useWorkspaceStore } from './workspaceStore';
 
 type AuthStatus = 'loading' | 'authenticated' | 'anonymous' | 'banned' | 'error';
+
+/** Wipe all per-user in-memory state when the account changes. The chat store
+ *  has no persistence, so switching accounts on the same tab would otherwise
+ *  leave the previous user's conversations (and current-conversation id) in
+ *  place — clicking one then 404s under owner-scoped loads. Called on logout,
+ *  at the start of a login, and on a hard 401. */
+function resetUserScopedStores(): void {
+  try {
+    useChatStore.getState().resetForAccountSwitch();
+    void useWorkspaceStore.getState().loadWorkspace(null as unknown as string);
+  } catch {
+    // best-effort — never block auth transitions on a store reset
+  }
+}
 
 interface AuthState {
   status: AuthStatus;
@@ -41,10 +57,12 @@ export const useAuthStore = create<AuthState>((set) => ({
       setAuthHandlers({
         onUnauthorized: () => {
           clearTokens();
+          resetUserScopedStores();
           set({ status: 'anonymous', user: null });
         },
         onBanned: () => {
           clearTokens();
+          resetUserScopedStores();
           set({ status: 'banned', user: null, error: '此账号已被封禁' });
         },
       });
@@ -90,6 +108,9 @@ export const useAuthStore = create<AuthState>((set) => ({
 
   login: async (identifier, password) => {
     set({ status: 'loading', error: '' });
+    // Clear any prior account's in-memory chat/workspace state BEFORE the new
+    // user's session lands, so a login-as-different-user never inherits it.
+    resetUserScopedStores();
     try {
       const result = await apiLogin(identifier, password);
       set({ status: 'authenticated', user: result.user, error: '' });
@@ -113,6 +134,7 @@ export const useAuthStore = create<AuthState>((set) => ({
 
   logout: async () => {
     await apiLogout();
+    resetUserScopedStores();
     set({ status: 'anonymous', user: null, error: '' });
   },
 }));

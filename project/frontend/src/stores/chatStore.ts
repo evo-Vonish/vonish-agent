@@ -202,6 +202,12 @@ interface ChatState {
   setSuggestions: (suggestions: string[]) => void;
   clearApiError: () => void;
   clearMessages: () => void;
+  /** Wipe ALL per-user chat state on account switch (logout / login-as-other).
+   *  The store is in-memory only, so without this a second account logging in
+   *  on the same tab inherits the first user's conversation list + current
+   *  conversation id — then loading its messages 404s (owner-scoped). Resets
+   *  `initialized` so the next initialize() re-fetches for the new user. */
+  resetForAccountSwitch: () => void;
 }
 
 const fallbackModels: Model[] = [
@@ -2702,4 +2708,37 @@ export const useChatStore = create<ChatState>((set, get) => ({
   setSuggestions: (suggestions) => set({ suggestions }),
   clearApiError: () => set({ apiError: null }),
   clearMessages: () => set({ messages: [] }),
+
+  resetForAccountSwitch: () => {
+    // Abort any in-flight streams from the previous account before wiping.
+    const runtimes = get().conversationRuntimes;
+    for (const runtime of Object.values(runtimes)) {
+      try {
+        runtime.abortController?.abort();
+      } catch {
+        // ignore — best-effort teardown
+      }
+    }
+    // Reset the module-level single-flight guards so the next user re-initializes.
+    initializePromise = null;
+    createConversationPromise = null;
+    set({
+      conversations: [],
+      currentConversationId: null,
+      messages: [],
+      conversationRuntimes: {},
+      contextUsage: null,
+      isStreaming: false,
+      isLoadingConversation: false,
+      inputText: '',
+      drafts: {},
+      attachments: [],
+      suggestions: [],
+      apiError: null,
+      initialized: false,
+      _abortController: null,
+      pendingInteraction: null,
+      editingTurn: null,
+    });
+  },
 }));
