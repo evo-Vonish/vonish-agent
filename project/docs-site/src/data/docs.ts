@@ -29,8 +29,9 @@ project-root/
 - **中断支持**：用户可随时中断生成
 
 ### 模型适配层
-- **DeepSeek V4-Pro/Flash**：thinking + reasoning_content + JSON mode
-- **Kimi K2.6/K2.5**：reasoning_content + Vision + 自动上下文缓存
+- **DeepSeek V4 Pro**：thinking + reasoning_content + JSON mode
+- **Kimi K2.7 Code**：reasoning_content + Vision + 自动上下文缓存
+- **GLM-5.2**：reasoning_effort + tool_stream 工具参数流式
 - **统一接口**：\`stream_chat()\` 屏蔽提供商差异
 
 ### Context OS
@@ -199,7 +200,7 @@ Agent 引擎是系统的核心，负责模型交互、工具调用和多轮循�
 | 组件 | 文件 | 说明 |
 |------|------|------|
 | **Agent Loop** | \`agent_loop.py\` | 主循环控制器，管理 think → act → observe 循环 |
-| **Model Adapter** | \`model_adapter.py\` | 统一 DeepSeek 和 Kimi 的调用接口 |
+| **Model Adapter** | \`model_adapter.py\` | 统一 DeepSeek、Kimi 和 GLM 的调用接口 |
 | **Tool Registry** | \`tool_registry.py\` | 工具白名单注册与发现 |
 | **Tool Executor** | \`tool_executor.py\` | 工具调用执行引擎 |
 | **Tool Parser** | \`tool_parser.py\` | 解析模型输出的 JSON 工具调用 |
@@ -273,7 +274,7 @@ Services 层提供上传、解析、嵌入、搜索和爬虫等业务能力。
 | ORM | SQLAlchemy (async) |
 | 数据库 | PostgreSQL 16 |
 | 向量搜索 | pgvector |
-| 模型 API | DeepSeek V4, Kimi K2 |
+| 模型 API | DeepSeek V4 Pro, Kimi K2.7 Code, GLM-5.2 |
 | 部署 | Docker + Docker Compose |
 `,
   },
@@ -424,12 +425,11 @@ for round_num in range(self.config.max_rounds):
     content: `
 ## 支持的模型
 
-| 模型 | 版本 | 特性 | 状态 |
+| 模型 | 显示名 | 特性 | 状态 |
 |------|------|------|------|
-| **DeepSeek** | V4-Pro | thinking + reasoning_content + JSON mode | ✅ 已集成 |
-| **DeepSeek** | V4-Flash | 快速响应，轻量推理 | ✅ 已集成 |
-| **Kimi** | K2.6 | reasoning_content + Vision + 自动上下文缓存 | ✅ 已集成 |
-| **Kimi** | K2.5 | 标准版本 | ✅ 已集成 |
+| **DeepSeek V4 Pro** | DeepSeek V4 Pro | thinking + reasoning_effort + JSON mode | ✅ 已集成 |
+| **Kimi K2.7 Code** | Kimi K2.7 Code | thinking 强制开启 + Vision + 自动上下文缓存 | ✅ 已集成 |
+| **GLM-5.2** | GLM-5.2 | reasoning_effort + tool_stream 工具参数流式 | ✅ 已集成 |
 
 ## 统一接口
 
@@ -466,16 +466,14 @@ class ModelChunk:
 
 ### 特性
 - **Thinking 模式**：独立的 thinking 内容流
-- **Reasoning Content**：结构化的推理过程
+- **Reasoning Effort**：\`thinking.reasoning_effort\` 控制推理深度
 - **JSON Mode**：原生支持 JSON 输出
 
 ### 配置
 
 \`\`\`python
 DEEPSEEK_API_KEY="sk-..."
-DEEPSEEK_MODEL="deepseek-chat"  # V4-Pro
-# 或
-DEEPSEEK_MODEL="deepseek-reasoner"  # 推理模型
+DEEPSEEK_MODEL="deepseek-v4-pro"  # DeepSeek V4 Pro
 \`\`\`
 
 ## Kimi 适配
@@ -483,13 +481,27 @@ DEEPSEEK_MODEL="deepseek-reasoner"  # 推理模型
 ### 特性
 - **Vision 支持**：图像输入理解
 - **自动上下文缓存**：长对话优化
-- **Reasoning Content**：推理过程展示
+- **Thinking 强制开启**：\`thinking.type=enabled\`，无 reasoning_effort 字段
 
 ### 配置
 
 \`\`\`python
 KIMI_API_KEY="sk-..."
-KIMI_MODEL="moonshot-v1-128k"
+KIMI_MODEL="kimi-k2.7-code"  # Kimi K2.7 Code
+\`\`\`
+
+## GLM 适配
+
+### 特性
+- **Reasoning Effort**：顶层 \`reasoning_effort=max\`
+- **Tool Stream**：\`tool_stream=true\` 流式返回工具参数 JSON
+- **Thinking 控制**：\`thinking.type=enabled\`
+
+### 配置
+
+\`\`\`python
+GLM_API_KEY="sk-..."
+GLM_MODEL="glm-5.2"  # GLM-5.2
 \`\`\`
 
 ## 工具调用规范
@@ -899,7 +911,7 @@ Agent 工作台采用深色极简风格（参考 Claude Code），主要区域�
 |------|------|------|
 | **Composer** | 多行输入框（自动增高，Enter 发送） | ✅ |
 | **AttachmentBar** | 附件横向铺排 + 删除 | ✅ |
-| **ModelSelector** | 模型切换下拉（DeepSeek / Kimi） | ✅ |
+| **ModelSelector** | 模型切换下拉（DeepSeek V4 Pro / Kimi K2.7 Code / GLM-5.2） | ✅ |
 | **ContextPanel** | 上下文管理面板（Token 仪表盘 + Profile 切换） | ✅ |
 
 ## 状态管理
@@ -1232,7 +1244,7 @@ docker build -t vonish-agent-frontend .
 |------|------|--------|------|
 | \`VITE_API_BASE_URL\` | - | /api | API 基础路径 |
 | \`VITE_WS_URL\` | - | - | WebSocket 地址 |
-| \`VITE_DEFAULT_MODEL\` | - | deepseek-v4 | 默认模型 |
+| \`VITE_DEFAULT_MODEL\` | - | deepseek-v4-pro | 默认模型 |
 
 ## 替换方案
 
@@ -1296,7 +1308,7 @@ BACKEND_V2_TRAFFIC_PERCENT=10  # 0-100
 - [ ] 生成文件并展示 Diff
 - [ ] 搜索并爬取资料
 - [ ] 上下文压缩交互
-- [ ] DeepSeek / Kimi 参数适配
+- [ ] DeepSeek V4 Pro / Kimi K2.7 Code / GLM-5.2 参数适配
 - [ ] Markdown 流式结束不降级
 - [ ] 前端布局与交互
 - [ ] 工具调用 JSON 闭环
@@ -1311,7 +1323,7 @@ BACKEND_V2_TRAFFIC_PERCENT=10  # 0-100
 
 ### 如何切换模型？
 
-在前端 Composer 区域的模型选择器下拉菜单中，可以选择 DeepSeek V4-Pro 或 Kimi K2.6。切换后立即生效，后续请求会使用新模型。
+在前端 Composer 区域的模型选择器下拉菜单中，可以选择 DeepSeek V4 Pro、Kimi K2.7 Code 或 GLM-5.2。切换后立即生效，后续请求会使用新模型。
 
 ### 上下文 Token 超限怎么办？
 

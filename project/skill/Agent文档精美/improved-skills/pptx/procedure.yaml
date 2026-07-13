@@ -23,10 +23,9 @@ procedure:
       outputs: ["sections_for_pptx", "visual_tokens", "audience"]
       
     - id: "S2"
-      name: "读取Design Tokens"
-      action: "read_file"
-      target: "design_tokens.yaml"
-      outputs: ["palette", "layout_patterns", "fonts", "density"]
+      name: "建立视觉系统"
+      action: "write_visual_system"
+      outputs: ["typography_direction", "image_direction", "line_shape_language", "cover_motif", "closing_motif", "density"]
       
     - id: "S3"
       name: "选择Profile"
@@ -42,6 +41,7 @@ procedure:
       rules:
         - "每页一个section [P1]"
         - "包含封面、目录、内容、结尾 [P1]"
+        - "首尾页必须存在：封面建立语境，结尾收束行动/感谢/Q&A [P1]"
         - "一页一个核心信息 [P2]"
       outputs: ["outline.md"]
       
@@ -52,7 +52,12 @@ procedure:
       format: "design.md"
       recall_checkpoint: "CP2"
       rules:
-        - "参考selected_profile配色 [P1]"
+        - "不得把预设配色或主题名当成设计方案 [P1]"
+        - "不得使用默认字体感/默认主题感，除非用户明确要求 [P1]"
+        - "禁止纯色平板背景；每页需要照片/插图/图表/结构图/线条/形状/网格/框架/连接器/遮罩等视觉承载 [P0]"
+        - "起始页与末尾页要有详细设计变化，但视觉母题保持协调 [P0]"
+        - "封面和末尾页优先使用照片、生成图或强抽象视觉母题，并搭配线条/形状/框架；单张照片或纯色底不算合格设计 [P0]"
+        - "逐页写出 visual_layer；若某页只有纯色背景+标题+bullet，必须回退重设布局 [P0]"
         - "正文字号≥18px [P0]"
         - "定义完整theme [P1]"
       outputs: ["design.md"]
@@ -66,6 +71,11 @@ procedure:
         - "每个section一个.page文件 [P1]"
         - "使用design.md中定义的theme [P1]"
         - "选择合适layout_pattern [P2]"
+        - "所有页面必须二选一：图片/插图/图表/结构图驱动，或线条/形状/框架/连接器/遮罩驱动 [P0]"
+        - "不得出现任何纯色背景+标题+项目符号的平板页 [P0]"
+        - "除非用户要求纯文字，优先加入图表/照片/插图；封面、章节页、数据页优先考虑视觉资产 [P1]"
+        - "照片/封面/视觉隐喻优先使用图片生成工具；真实世界素材再用图片搜索并检查授权 [P2]"
+        - "至少三分之一内容页包含图表、结构图、照片或插图 [P1]"
         - "3-6个高亮数据点每页 [P2]"
         - "正文≤40-50汉字 [P2]"
       outputs: ["pages/*.page"]
@@ -100,8 +110,9 @@ procedure:
       recall_checkpoint: "CP5"
       rules:
         - "check.sh: 0 errors 0 warnings [P0]"
-        - "无AI典型配色 [必须]"
-        - "封面有第一眼震撼 [必须]"
+        - "没有默认模板感和纯色平板背景 [P0]"
+        - "封面有第一眼震撼，末尾页有设计收束 [P0]"
+        - "每一页都有照片/插图/图表/结构图或线条/形状设计结构 [P0]"
         - "标题与正文字号差异显著 [必须]"
       outputs: ["visual_review_passed"]
       

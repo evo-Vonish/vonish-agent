@@ -114,6 +114,15 @@ _start_lock: asyncio.Lock | None = None
 _http_client: "httpx.AsyncClient | None" = None
 
 
+def _request_timeout_from_ms(timeout_ms: int | None, default: float | None = None, maximum: float = 300.0) -> float | None:
+    if timeout_ms is None:
+        return default
+    try:
+        return max(1.0, min(float(timeout_ms) / 1000.0, maximum))
+    except (TypeError, ValueError):
+        return default
+
+
 def _get_http_client() -> "httpx.AsyncClient":
     global _http_client
     if _http_client is None or _http_client.is_closed:
@@ -233,7 +242,14 @@ class HollowSearchCoreClient:
 
         return report
 
-    async def search(self, query: str, mode: str = "overview", max_results: int = 20, language: str | None = None) -> dict[str, Any]:
+    async def search(
+        self,
+        query: str,
+        mode: str = "overview",
+        max_results: int = 20,
+        language: str | None = None,
+        timeout_ms: int | None = None,
+    ) -> dict[str, Any]:
         await self.ensure_ready()
         payload = {
             "query": query,
@@ -241,7 +257,12 @@ class HollowSearchCoreClient:
             "limit": max(1, min(int(max_results), 50)),
             "language": language or "auto",
         }
-        data = await self._request("POST", "/api/search", json_data=payload)
+        data = await self._request(
+            "POST",
+            "/api/search",
+            json_data=payload,
+            timeout=_request_timeout_from_ms(timeout_ms),
+        )
         results = [
             {
                 "title": item.get("title", ""),
@@ -439,6 +460,7 @@ class HollowSearchCoreClient:
         max_results: int = 15,
         max_pages: int = 8,
         build_evidence: bool = True,
+        timeout_ms: int | None = None,
     ) -> dict[str, Any]:
         await self.ensure_ready()
         data = await self._request(
@@ -452,7 +474,7 @@ class HollowSearchCoreClient:
                 "maxEvidencePassages": 30 if build_evidence else 0,
                 "supplement": True,
             },
-            timeout=max(self.timeout, 180),
+            timeout=_request_timeout_from_ms(timeout_ms, default=max(self.timeout, 180), maximum=600),
         )
         pages = (data.get("crawl") or {}).get("pages", [])[: max(1, min(int(max_pages), 20))]
         content_refs: list[dict[str, Any]] = []

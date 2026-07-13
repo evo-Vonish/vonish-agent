@@ -2,124 +2,100 @@
 
 procedure:
   name: "docx_creation"
-  description: "从Artifact Plan生成DOCX文档的完整流程"
-  
-  # === 入口判断 ===
+  description: "使用 VonishAgent DOCX Artifact Engine 生成精美 Word 文档"
+
   entry:
-    condition: "用户请求创建/编辑Word文档"
+    condition: "用户请求创建/编辑 Word 文档、报告、memo、白皮书、方案书"
     routing:
-      - if: "存在目标.docx且格式重要"
-        path: "WIR_EDIT"
-      - if: "子代理返回.md文件需转换"
-        path: "MD2DOCX"
+      - if: "用户要求编辑已有 .docx"
+        path: "READ_AND_REGENERATE"
       - else:
-        path: "CREATE_FROM_SCRATCH"
-  
-  # === 路径1: 从头创建 ===
+        path: "CREATE_WITH_ENGINE"
+
   steps_create:
     - id: "S1"
-      name: "读取Artifact Plan"
-      action: "read_artifact_plan"
-      recall_checkpoint: "CP1"
-      outputs: ["sections_for_docx", "visual_tokens"]
-      
+      name: "解析需求与素材"
+      action: "analyze_request"
+      outputs: ["document_goal", "audience", "required_sections", "source_materials"]
+
     - id: "S2"
-      name: "读取Design Tokens"
-      action: "read_file"
-      target: "design_tokens.yaml"
-      outputs: ["palette", "fonts", "spacing", "page_settings"]
-      
+      name: "规划视觉系统"
+      action: "plan_visual_system"
+      rules:
+        - "不得把 theme_id 当作设计方案；theme_id 只是渲染底座 [P1]"
+        - "除非用户明确要求 plain/default，否则不得使用默认 Word 观感 [P1]"
+        - "规划字体气质、信息密度、表格/图表/diagram 节奏、图片方向 [P2]"
+        - "不提供固定配色清单；若用户有品牌色，将其作为约束 [P2]"
+      outputs: ["visual_system", "figure_table_plan", "image_direction"]
+
     - id: "S3"
-      name: "生成封面背景"
-      action: "generate_cover_background"
-      tool: "generate_image"
-      inputs: ["visual_tokens.cover_style", "visual_tokens.palette"]
-      outputs: ["cover_bg_path"]
-      
+      name: "规划书挡页"
+      action: "plan_bookends"
+      rules:
+        - "非信件类文档必须有 cover-page 起始页和 closing-summary 末尾页 [P1]"
+        - "封面和结尾页要有设计变化与视觉呼应 [P2]"
+        - "封面/结尾可使用 image/chart/diagram 作为视觉锚点 [P2]"
+      outputs: ["cover_section", "closing_section"]
+
     - id: "S4"
-      name: "编写C#生成代码"
-      action: "write_csharp_code"
-      tool: "write_file"
-      template: "CJKExample.cs"
-      rules:
-        - "RunFonts必须是RunProperties第一个子元素 [P0]"
-        - "表格GridColumn宽度与单元格宽度匹配 [P0]"
-        - "使用Artifact Plan定义的配色 [P1]"
-        - "封面使用生成的背景图 [P2]"
-        - "中文正文首行缩进480 [P2]"
-      outputs: ["Program.cs"]
-      
+      name: "读取引擎选项"
+      action: "tool_call"
+      tool: "list_document_options"
+      outputs: ["theme_ids", "section_templates"]
+
     - id: "S5"
-      name: "编译并生成文档"
-      action: "build_docx"
-      tool: "shell"
-      command: "./scripts/docx build"
-      validation_gate: "VG1"
-      
-    - id: "S6"
-      name: "视觉验收"
-      action: "visual_review"
-      recall_checkpoint: "CP5"
+      name: "准备 sections"
+      action: "compose_sections"
       rules:
-        - "封面有独特背景 [必须]"
-        - "三级颜色层级清晰 [必须]"
-        - "无占位符文本 [必须]"
-        - "页眉页脚完整 [必须]"
-      outputs: ["visual_review_passed"]
-      
+        - "按内容类型选择 template_id，不要全部使用 report-section [P2]"
+        - "数据/对比内容使用 three-line-table [P2]"
+        - "图片/图表/流程使用 figure-with-caption [P2]"
+        - "标题层级 1-4 不跳级 [P0]"
+        - "表格每一行列数一致 [P0]"
+        - "无 TODO/待补充/占位符 [P0]"
+      outputs: ["generate_document_sections"]
+
+    - id: "S6"
+      name: "生成文档"
+      action: "tool_call"
+      tool: "generate_document"
+      validation_gate: "VG1"
+      outputs: [".docx", "validation_report"]
+
     - id: "S7"
+      name: "质量修复"
+      action: "fix_from_validation_report"
+      condition: "validation_report has errors or important warnings"
+      rules:
+        - "errors 必须修复后再交付 [P0]"
+        - "BOOKEND_TOO_PLAIN / LONG_DOCUMENT_NO_VISUAL_SUPPORT / TOO_MANY_PLAIN_SECTIONS 应优先重生成修复 [P2]"
+      outputs: ["fixed_sections"]
+
+    - id: "S8"
       name: "交付"
       action: "deliver"
-      condition: "VG1 PASSED AND visual_review_passed"
-      outputs: [".docx file"]
-  
-  # === 路径2: WIR编辑 ===
+      condition: "validation_report.deliverable=true"
+      outputs: [".docx file opened in Workbench"]
+
   steps_edit:
     - id: "E1"
-      name: "读取WIR参考"
-      action: "read_wir_reference"
-      target: "references/wir-reference.md"
-      
-    - id: "E2"
-      name: "WIR读取文档"
-      action: "wir_read"
-      tool: "session.read"
-      
-    - id: "E3"
-      name: "执行编辑"
-      action: "wir_edit"
+      name: "读取已有文档"
+      action: "read_file"
       rules:
-        - "不大块替换 [P0]"
-        - "分窗口处理 [P2]"
-      
-    - id: "E4"
-      name: "保存并验证"
-      action: "wir_save"
-      validation_gate: "VG1"
-  
-  # === 路径3: MD转DOCX ===
-  steps_md2docx:
-    - id: "M1"
-      name: "读取md2docx参考"
-      action: "read_md2docx_reference"
-      target: "references/md2docx-reference.md"
-      
-    - id: "M2"
-      name: "执行转换"
-      action: "convert_md2docx"
-      tool: "md2docx pipeline"
-      
-    - id: "M3"
-      name: "验证转换结果"
-      action: "validate_conversion"
+        - "先读取 ArtifactIR，再重建完整 section list [P0]"
+        - "DOCX 没有局部 patch 工具，小修改也要完整重生成 [P1]"
+
+    - id: "E2"
+      name: "应用修改并重生成"
+      action: "generate_document"
       validation_gate: "VG1"
 
-# === 步骤依赖图 ===
 dependencies:
-  S1: []           # 读取Plan，无依赖
-  S2: [S1]         # 读取Tokens，依赖Plan
-  S3: [S1, S2]     # 生成背景，依赖Plan和Tokens
-  S4: [S1, S2, S3] # 写代码，依赖前面所有
-  S5: [S4]         # 编译，依赖代码
-  S6: [S5]         # 视觉验收，依赖生成结果
-  S7: [S6]         # 交付，依赖验收
+  S1: []
+  S2: [S1]
+  S3: [S1, S2]
+  S4: [S2, S3]
+  S5: [S1, S2, S3, S4]
+  S6: [S5]
+  S7: [S6]
+  S8: [S6, S7]

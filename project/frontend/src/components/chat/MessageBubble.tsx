@@ -35,6 +35,7 @@ import { ThinkingIndicator } from './ThinkingIndicator';
 import { ComposingToolCallIndicator } from './ComposingToolCallIndicator';
 import { ProcessPanel } from './ProcessPanel';
 import { elementPopoverPosition } from '@/lib/selectionRef';
+import { COMPOSER_MODE_MAP } from '@/lib/composerModes';
 
 interface MessageBubbleProps {
   message: Message;
@@ -280,6 +281,26 @@ function ReferenceHistoryCard({ ref }: { ref: Reference }) {
   );
 }
 
+function ModeHistoryCard({ modeId }: { modeId: string }) {
+  const mode = COMPOSER_MODE_MAP[modeId];
+  if (!mode) return null;
+  const Icon = mode.icon;
+  return (
+    <div
+      className="flex max-w-[280px] items-center gap-2 rounded-[10px] border border-primary/25 bg-primary/[0.05] px-2.5 py-2 text-left"
+      title={mode.description}
+    >
+      <span className="grid h-7 w-7 shrink-0 place-items-center rounded-md border border-primary/20 bg-primary/[0.08] text-primary">
+        <Icon className="h-3.5 w-3.5" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-xs font-medium text-foreground">{mode.name}</span>
+        <span className="block truncate font-mono text-[9.5px] text-foreground-subtle">能力提示 · 已随本轮发送</span>
+      </span>
+    </div>
+  );
+}
+
 function artifactExtension(path: string) {
   const file = path.split(/[\\/]/).pop() || path;
   const dot = file.lastIndexOf('.');
@@ -520,13 +541,16 @@ export function MessageBubble({ message, className, dimmed }: MessageBubbleProps
           </div>
         )}
 
-        {isUser && ((message.files && message.files.length > 0) || (message.references && message.references.length > 0)) && (
+        {isUser && ((message.files && message.files.length > 0) || (message.references && message.references.length > 0) || (message.modes && message.modes.length > 0)) && (
           <div className="mb-2 flex max-w-full flex-wrap justify-end gap-2">
             {message.files?.map((file) => (
               <FileCard key={file.id} file={file} conversationId={workspaceId || conversationId} />
             ))}
             {message.references?.map((ref) => (
               <ReferenceHistoryCard key={ref.id} ref={ref} />
+            ))}
+            {message.modes?.map((modeId) => (
+              <ModeHistoryCard key={modeId} modeId={modeId} />
             ))}
           </div>
         )}

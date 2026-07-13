@@ -1,9 +1,10 @@
 import { create } from 'zustand';
 
-// Tool modes activated from the composer mode drawer. Sticky until the user
-// removes them; sent with each message so the backend keeps them loaded.
+// One-shot capability cards selected from the composer drawer. They are
+// consumed by the next center-composer send and never mutate the conversation's
+// loaded-mode state directly; the Agent decides when to call load_mode.
 interface ModeState {
-  activeModes: string[];
+  pendingModes: string[];
   drawerOpen: boolean;
   setDrawerOpen: (open: boolean) => void;
   toggleDrawer: () => void;
@@ -13,16 +14,16 @@ interface ModeState {
 }
 
 export const useModeStore = create<ModeState>((set) => ({
-  activeModes: [],
+  pendingModes: [],
   drawerOpen: false,
   setDrawerOpen: (open) => set({ drawerOpen: open }),
   toggleDrawer: () => set((s) => ({ drawerOpen: !s.drawerOpen })),
   toggleMode: (id) =>
     set((s) => ({
-      activeModes: s.activeModes.includes(id)
-        ? s.activeModes.filter((m) => m !== id)
-        : [...s.activeModes, id],
+      pendingModes: s.pendingModes.includes(id)
+        ? s.pendingModes.filter((m) => m !== id)
+        : [...s.pendingModes, id],
     })),
-  removeMode: (id) => set((s) => ({ activeModes: s.activeModes.filter((m) => m !== id) })),
-  clearModes: () => set({ activeModes: [] }),
+  removeMode: (id) => set((s) => ({ pendingModes: s.pendingModes.filter((m) => m !== id) })),
+  clearModes: () => set({ pendingModes: [] }),
 }));

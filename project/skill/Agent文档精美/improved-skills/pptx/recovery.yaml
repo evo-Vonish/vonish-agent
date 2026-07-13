@@ -40,18 +40,19 @@ recovery:
         - "确保每页内唯一"
 
   P2:
-    - error: "AI典型配色"
+    - error: "纯色平板背景"
       validator: "V2_1"
       fix:
-        - "从design_tokens选择非AI palette"
-        - "推荐: corporate/ocean/earth"
-        - "更新theme.colors"
+        - "为封面、末尾页和主要内容页加入照片/插图/线条/形状/框架"
+        - "如果没有合适照片，使用网格、分割线、遮罩、连接器、几何块建立设计结构"
+        - "重写design.md中的视觉系统，而不是只替换颜色"
         
-    - error: "封面无冲击力"
+    - error: "封面或末尾页无设计"
       validator: "V2_2"
       fix:
-        - "换用Hero/Magazine/Swiss/Frame封面"
-        - "增加视觉元素（图片/几何/渐变）"
+        - "封面增加hero照片/生成图或强抽象视觉母题"
+        - "末尾页增加收束构图、行动提示、记忆点和相关视觉母题"
+        - "用线条/形状/框架强化层级，不要只放大标题"
         
     - error: "字号差异不足"
       validator: "V2_3"
@@ -59,6 +60,13 @@ recovery:
         - "增大title fontSize"
         - "或减小body fontSize（不低于18）"
         - "确保差异≥8px"
+
+    - error: "页面缺少视觉承载"
+      validator: "V2_6"
+      fix:
+        - "把纯文字页改为图片/插图驱动或线条/形状/框架驱动"
+        - "为结构页增加流程线、分隔线、连接器、卡片框架或数据图"
+        - "为概念页优先生成封面/章节/隐喻图片，真实场景再搜索授权照片"
 
   generic:
     - name: "CHECK_FIX_LOOP"

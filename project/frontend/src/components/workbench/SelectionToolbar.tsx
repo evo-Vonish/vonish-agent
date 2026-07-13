@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { Copy, MessageSquareQuote, Sparkles } from 'lucide-react';
 import { useSelectionStore } from '@/stores/selectionStore';
+import { useUIStore } from '@/stores/uiStore';
 import { useReferenceStore } from '@/stores/referenceStore';
 import { useInlinePromptStore } from '@/stores/inlinePromptStore';
 import { useWorkbenchStore, type WorkbenchTab } from '@/stores/workbenchStore';
@@ -75,7 +76,7 @@ export function SelectionToolbar() {
         if (cur) {
           event.preventDefault();
           if (selectionTargetsActiveWorkbenchFile(cur.draft)) {
-            window.dispatchEvent(new CustomEvent('vonish:focus-workbench-file-composer'));
+            useUIStore.getState().focusComposer();
             return;
           }
           openPrompt(cur.draft, popoverPosition(cur.rect, 340, 150));
@@ -103,7 +104,7 @@ export function SelectionToolbar() {
       <button
         onClick={() => {
           if (targetsActiveFileComposer) {
-            window.dispatchEvent(new CustomEvent('vonish:focus-workbench-file-composer'));
+            useUIStore.getState().focusComposer();
             return;
           }
           openPrompt(current.draft, popoverPosition(current.rect, 340, 150));

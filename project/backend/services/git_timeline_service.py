@@ -346,6 +346,7 @@ def _message_payload(message: Message) -> dict[str, Any]:
     text = ""
     files: list[dict[str, Any]] = []
     references: list[dict[str, Any]] = []
+    modes: list[str] = []
     for block in message.content if isinstance(message.content, list) else []:
         if not isinstance(block, dict):
             continue
@@ -355,7 +356,9 @@ def _message_payload(message: Message) -> dict[str, Any]:
             files = block.get("files") or []
         elif block.get("type") == "references" and isinstance(block.get("references"), list):
             references = block.get("references") or []
-    return {"message": text, "resources": files, "references": references}
+        elif block.get("type") == "modes" and isinstance(block.get("modes"), list):
+            modes = [str(mode) for mode in (block.get("modes") or [])]
+    return {"message": text, "resources": files, "references": references, "modes": modes}
 
 
 async def rollback_turn_for_replay(conversation_id: str, workspace_id: str, turn_id: str, mode: str) -> dict[str, Any]:

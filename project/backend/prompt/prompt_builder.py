@@ -14,7 +14,8 @@ from prompt.prompt_blocks import (
     SHEET_RULES,
     WORKSPACE_RULES,
     CHAT_MODE_RULES,
-    WORK_MODE_RULES,
+    BUILD_MODE_RULES,
+    DESIGN_MODE_RULES,
     TOOL_INTRO,
     FIXED_FOOTER,
 )
@@ -45,20 +46,25 @@ class PromptBuilder:
             model_id: Optional model hint (reserved for future use).
             loaded_modes: On-demand tool packs currently loaded (research/deck/…).
             chat_mode: Conversation surface — 'chat' injects the result-first
-                conversational block; 'work'/'code' inject the agentic-execution
-                block. Exactly one surface block is included.
+                conversational block; 'design' injects the design-artifact block;
+                everything else ('build' and any legacy 'work'/'code') injects the
+                agentic-execution block. Exactly one surface block is included.
 
         Returns:
             BuiltPrompt with assembled content, blocks, and metadata.
         """
         from agent.mode_registry import render_mode_menu
 
-        # Surface-specific behaviour: Chat (conversational) vs Work/Code (agentic).
-        surface_block = (
-            CHAT_MODE_RULES
-            if str(chat_mode or "chat").strip().lower() == "chat"
-            else WORK_MODE_RULES
-        )
+        # Surface-specific behaviour: Chat (conversational) / Design (design
+        # workspace) / Build (agentic execution — the default for build + any
+        # legacy 'work'/'code').
+        _surface = str(chat_mode or "chat").strip().lower()
+        if _surface == "chat":
+            surface_block = CHAT_MODE_RULES
+        elif _surface == "design":
+            surface_block = DESIGN_MODE_RULES
+        else:
+            surface_block = BUILD_MODE_RULES
 
         # Collect blocks. SAFETY_RULES is an always-on floor that sits directly
         # after the general behaviour rules and is never gated by surface/mode.

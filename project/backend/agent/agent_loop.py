@@ -45,6 +45,20 @@ from context.minimal_context import (
 
 logger = get_logger(__name__)
 
+# Stable per-conversation reply habit for the Chat surface. Lives in the CACHED
+# system-prompt prefix (it never changes mid-conversation), unlike the volatile
+# nudges which go to the message tail (see agent.tail_reminders).
+_CHAT_REPLY_HABIT = (
+    "\n\n[Chat 界面 · 结果优先的回复习惯] 本轮来自 Chat 界面。前端会自动把你的"
+    "工具调用、状态卡、搜索/文件/命令/浏览器事件以及中间进展播报，统一收纳进一个"
+    "可折叠的「工作过程」面板——这些过程不会丢，你无需自己隐藏它们。但你最终对用户的"
+    "那条可见回复（工具工作做完之后写的总结），必须是一段干净、完整、条理清晰、能独立"
+    "成立的答案或总结：哪怕用户从不展开过程面板，也能从这条回复里得到他需要的一切。"
+    "不要让最终回复变成过程性叙述（“我正在检查…”“我刚调用了…”“某接口报错了”“我再搜一下”）"
+    "——这类运行时碎碎念放进前面的进展播报里（会被折叠收纳），最终回复只给整理后的结论，"
+    "并用 Markdown 结构（标题、加粗、列表）让它易读。"
+)
+
 # ---------------------------------------------------------------------------
 # Data Structures
 # ---------------------------------------------------------------------------
@@ -155,6 +169,7 @@ class AgentLoop:
         permission_mode: str = "full_access",
         directory_access_mode: str = "request_external",
         chat_mode: str = "chat",
+        turn_system_note: str | None = None,
     ) -> AsyncGenerator[str, None]:
         """Run the agent loop and yield SSE events.
 
@@ -164,6 +179,8 @@ class AgentLoop:
             resources: Optional attached resources.
             model_id: Model to use.
             system_prompt: Optional system prompt override.
+            turn_system_note: Ephemeral cache-safe system note appended at the
+                message tail for this run only (for example capability cards).
 
         Yields:
             SSE event strings for StreamingResponse.
@@ -322,8 +339,10 @@ class AgentLoop:
             # Multi-round loop
             exhausted_after_tools = False
             empty_response_retries = 0
-            # 连续"纯工具、无用户可见文字"的轮数；到阈值就在下一轮提示模型先播报进展。
+            # 连续"纯工具、无用户可见文字"的轮数；到阈值就在尾部提示模型先播报进展。
             rounds_since_user_text = 0
+            # 连续未维护任务列表的轮数；长任务里持续偏高就在尾部逐级催 set_todo_list。
+            rounds_since_todo = 0
             for round_num in range(self.config.max_rounds):
                 exhausted_after_tools = False
                 if stop_event.is_set():
@@ -383,44 +402,48 @@ class AgentLoop:
                 tool_step_started_at: dict[str, float] = {}
                 tool_step_ids: dict[str, str] = {}
 
-                # ── Inject todo reminder ──────────────────────────────
-                todo_reminder = self._get_todo_reminder(conversation_id)
+                # ── System prompt stays FROZEN (cache prefix) ─────────
+                # Volatile/escalating reminders (date, workspace state, todo
+                # status, reply/todo nudges) are NOT concatenated onto the
+                # prompt anymore — that busted the KV-cache prefix every round.
+                # They are injected fresh at the message TAIL below instead.
+                # The chat-surface reply-habit block IS stable per conversation,
+                # so it can safely live in the (cached) prefix.
                 effective_prompt = context.system_prompt
-                if todo_reminder:
-                    effective_prompt = (effective_prompt or "") + todo_reminder
+                if str(chat_mode or "chat").lower() == "chat":
+                    effective_prompt = (effective_prompt or "") + _CHAT_REPLY_HABIT
 
-                # ── Inject narration nudge ────────────────────────────
-                # 连续多轮只调工具没说话 → 这一轮强制先对用户播报一句进展。
+                # ── Assemble the append-only tail system note ─────────
+                from agent.tail_reminders import build_tail_reminders
+
+                reminder_note = build_tail_reminders(
+                    conversation_id,
+                    rounds_since_user_text=rounds_since_user_text,
+                    rounds_since_todo=rounds_since_todo,
+                    reply_nudge_base=self.config.narrate_every_rounds,
+                )
+                tail_note = "\n\n".join(
+                    part for part in (reminder_note, turn_system_note or "") if part
+                )
+                # (round_messages is derived after sanitize_model_messages below.)
+                # The reply nudge, once shown at threshold, resets the silent
+                # counter so it re-escalates from scratch rather than firing
+                # every subsequent round.
                 if rounds_since_user_text >= self.config.narrate_every_rounds:
-                    effective_prompt = (effective_prompt or "") + (
-                        "\n\n[必须播报进展] 你已经连续多轮只调用工具、没有对用户说一句话。"
-                        "本轮在继续调用工具之前，先用一两句自然语言告诉用户：你已经查到/完成了什么、"
-                        "接下来打算做什么。要简短、具体，不要复述思维链。"
-                    )
                     rounds_since_user_text = 0
 
-                # ── Inject Chat-surface reply habit ───────────────────
-                # Chat 是结果优先界面：UI 已自动把工具调用/状态卡/搜索/中间播报
-                # 收进可折叠的「工作过程」面板，因此最终一条回复必须是干净、完整、
-                # 自洽的结论，而不是过程性碎碎念。Work/Code 维持过程优先，不注入。
-                if str(chat_mode or "chat").lower() == "chat":
-                    effective_prompt = (effective_prompt or "") + (
-                        "\n\n[Chat 界面 · 结果优先的回复习惯] 本轮来自 Chat 界面。前端会自动把你的"
-                        "工具调用、状态卡、搜索/文件/命令/浏览器事件以及中间进展播报，统一收纳进一个"
-                        "可折叠的「工作过程」面板——这些过程不会丢，你无需自己隐藏它们。但你最终对用户的"
-                        "那条可见回复（工具工作做完之后写的总结），必须是一段干净、完整、条理清晰、能独立"
-                        "成立的答案或总结：哪怕用户从不展开过程面板，也能从这条回复里得到他需要的一切。"
-                        "不要让最终回复变成过程性叙述（“我正在检查…”“我刚调用了…”“某接口报错了”“我再搜一下”）"
-                        "——这类运行时碎碎念放进前面的进展播报里（会被折叠收纳），最终回复只给整理后的结论，"
-                        "并用 Markdown 结构（标题、加粗、列表）让它易读。"
-                    )
-
                 context.messages = sanitize_model_messages(context.messages)
+                # Re-derive the tail-carrying list AFTER sanitize so the note
+                # sits at the true tail; the persisted context.messages never
+                # includes it (ephemeral, per-round, cache-safe).
+                round_messages = context.messages
+                if tail_note:
+                    round_messages = [*context.messages, {"role": "system", "content": tail_note}]
                 self._ensure_context_within_limit(context, effective_prompt)
 
                 # Stream from model — pass tools natively, NOT in prompt text
                 async for chunk in adapter.stream_chat(
-                    messages=context.messages,
+                    messages=round_messages,
                     system_prompt=effective_prompt,
                     tools=context.tools,
                     enable_thinking=(
@@ -853,11 +876,20 @@ class AgentLoop:
                         ),
                     )
                     # 统计"纯工具轮"：本轮若没产出任何用户可见文字，计入连续静默轮数；
-                    # 一旦模型对用户说了话就清零。供上面的"必须播报进展"提示判断。
+                    # 一旦模型对用户说了话就清零。供尾部"播报进展"升级提示判断。
                     if accumulated_text.strip():
                         rounds_since_user_text = 0
                     else:
                         rounds_since_user_text += 1
+                    # 长任务里是否在维护任务列表：本轮成功调用 set_todo_list 就清零，
+                    # 否则累加；持续偏高会在尾部逐级催设置任务列表。
+                    if any(
+                        getattr(r, "tool_name", "") == "set_todo_list" and getattr(r, "success", False)
+                        for r in (tool_results or [])
+                    ):
+                        rounds_since_todo = 0
+                    else:
+                        rounds_since_todo += 1
 
                     # Continue to next round — model will synthesize answer OR pause for user
                     exhausted_after_tools = True

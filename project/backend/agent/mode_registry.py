@@ -207,19 +207,27 @@ def effective_tools(loaded_mode_ids: set[str] | list[str], globally_enabled: set
     return sorted(t for t in tools if t in globally_enabled)
 
 
-def render_mode_menu(loaded_mode_ids: set[str] | list[str]) -> str:
-    """The always-resident menu the model reads to decide what to load."""
-    loaded = set(loaded_mode_ids)
+def render_mode_menu(loaded_mode_ids: set[str] | list[str] | None = None) -> str:
+    """The always-resident menu the model reads to decide what to load.
+
+    NOTE: this is intentionally a CONSTANT (loaded state is NOT baked in). The
+    menu sits early in the system prompt, before the big tool-block section, so
+    inlining per-conversation [LOADED] markers here used to bust ~57% of the KV
+    cache prefix on every load_mode. Which packs are currently loaded is a
+    volatile fact and is surfaced at the message TAIL instead (see
+    agent.tail_reminders), keeping this menu byte-stable and cache-friendly.
+    """
     lines = [
         "Tool modes (on-demand tool packs):",
         "- The tools listed under a mode below are NOT available until you load that mode with "
         "load_mode(mode_id). Loading injects the mode's tools + guidance into your context for the rest of "
         "the conversation. Load a mode as soon as you realise the task needs it; do not load packs you do "
-        "not need. Core tools (files, shell, ipython, web_search/web_fetch, todo, skills) are always available.",
+        "not need (loading is idempotent — re-loading an already-loaded pack is a harmless no-op). Core "
+        "tools (files, shell, ipython, web_search/web_fetch, todo, skills) are always available. Which packs "
+        "are currently loaded is shown in the runtime-status note at the end of the conversation.",
     ]
     for mode in MODES.values():
-        state = " [LOADED]" if mode.id in loaded else ""
-        lines.append(f"- {mode.id}{state} — {mode.title}: {mode.description}")
+        lines.append(f"- {mode.id} — {mode.title}: {mode.description}")
     return "\n".join(lines)
 
 

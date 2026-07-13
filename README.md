@@ -17,7 +17,7 @@ AI Agent Workbench — a complete development environment where AI models execut
 
 ### Agent Core
 
-- **Multi-model** — DeepSeek (V4 Pro / Flash) and Kimi with extensible adapter
+- **Multi-model** — DeepSeek V4 Pro, Kimi K2.7 Code, GLM-5.2 with extensible adapter
 - **Agent Loop** — Multi-round tool execution with native function calling and structured execution segments
 - **24 SSE Events** — text, thinking, tool_call, tool_result, segment_start/update/end, step_start/delta/end, workflow_error, context_usage
 - **SQLite Persistence** — Conversations, messages, tool calls survive restarts
@@ -78,7 +78,7 @@ AI Agent Workbench — a complete development environment where AI models execut
 
 - Python 3.12+
 - Node.js 20+
-- API Key — DeepSeek or Kimi
+- API Key — DeepSeek, Kimi, or GLM
 
 ### One-Click Start
 
@@ -116,7 +116,7 @@ VonishAgent/
 │   │   │   ├── agent_loop.py       # Multi-round agent with structured segments
 │   │   │   ├── tool_executor.py    # Tool dispatch, error recovery, sandbox
 │   │   │   ├── tool_registry.py    # 22-tool registry with JSON Schema validation
-│   │   │   └── model_adapter.py    # DeepSeek / Kimi adapter with streaming
+│   │   │   └── model_adapter.py    # DeepSeek / Kimi / GLM adapter with streaming
 │   │   ├── api/
 │   │   │   ├── chat.py             # SSE streaming, interaction resume
 │   │   │   ├── conversations.py    # CRUD, search, export (MD/TXT)

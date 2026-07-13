@@ -5,7 +5,7 @@
 The Orchestrator must resolve ALL decisions before passing anything to sub-agents. Sub-agents receive concrete, directly actionable instructions — never abstract references or placeholders they need to interpret.
 
 This means:
-- **Color scheme** → Orchestrator selects a scheme, copies the actual code block into the Agent prompt
+- **Visual system** → Orchestrator resolves the intended visual language, density, figure/table rhythm, and image direction; do not pass a canned palette as the design brief
 - **Style / voice** → Orchestrator reads the matching `styles/*.md` file, extracts the rules, inlines them into the Agent prompt
 - **Citation standards** → Orchestrator copies the specific format rules and source tier definitions into the Agent prompt
 - **Chart/table/formula rules** → Orchestrator copies the specific requirements into the Agent prompt
@@ -59,7 +59,7 @@ You are a professional [domain] writer specializing in [chapter topic].
 - Chart generation: Use IPython tool to run matplotlib/seaborn code to create charts. Use Mermaid for process/logic flows. Avoid ASCII art
 - Chart legends: clearly visible, consistent positioning. Axes: labeled with units
 - Chart footnotes: explain metric scope (time period, geography, methodology). Source attribution below chart
-- Body text: black or dark gray only. No high-saturation blues, fluorescent, or neon colors anywhere
+- Body text must stay highly legible. Avoid fluorescent/neon colors and generic office-template styling.
 - Save chart images to the same output directory as the chapter file
 
 ### Formula and Format
@@ -80,9 +80,9 @@ You are a professional [domain] writer specializing in [chapter topic].
 - No vague quantifiers ("significant growth") without backing numbers
 - Analysis must be specific — no generic recommendations
 
-### Color Scheme
-[Orchestrator selects a scheme from the list below and copies the code block here]
-All charts must use this palette. No other colors permitted.
+### Visual System
+[Orchestrator writes a concrete visual brief here: audience, mood, density, figure/table rhythm, image direction, and whether charts/diagrams should be restrained, editorial, technical, or presentation-like.]
+Do not prescribe a fixed palette list unless the user provided brand colors. Charts and figures must visually coordinate with the final artifact, but the design should be chosen for the subject and audience instead of copied from a preset scheme.
 
 ### Output Rules
 - Content must be deeply substantive — every paragraph carries a concrete information point (fact, data, analysis, or argument advancement).
@@ -161,31 +161,16 @@ styles/
 **The Orchestrator reads the matching file and inlines its content into the "Voice and Tone" section of the system prompt.**
 
 
-## Color Schemes
+## Visual System Briefs
 
-The Orchestrator selects one scheme at Stage 2 start based on the report's domain, then copies the corresponding code block verbatim into every writer's system prompt under "Color Scheme."
+At Stage 2 start, the Orchestrator writes a short visual brief and passes it to every writer. It should cover:
+- Audience and document role: executive report, technical memo, policy brief, market analysis, public explainer, etc.
+- Visual density: restrained, data-heavy, editorial, diagram-led, or presentation-like.
+- Evidence rhythm: which chapters need tables, charts, diagrams, figures, screenshots, or source images.
+- Bookend direction: what the cover should signal and how the closing page should visually echo it without copying it.
+- Chart styling: legible labels, coordinated series colors, no fluorescent/neon colors, no default matplotlib look.
 
-**Global visual rules** (apply to ALL schemes — append after the COLORS line):
-```python
-plt.rcParams['text.color'] = '#333333'
-plt.rcParams['axes.labelcolor'] = '#333333'
-plt.rcParams['xtick.color'] = '#555555'
-plt.rcParams['ytick.color'] = '#555555'
-```
-Body text: black or dark gray only. No high-saturation, fluorescent, or neon colors.
-
-| Scheme | Domain | COLORS |
-|--------|--------|--------|
-| MORANDI | Business, brand, corporate strategy | `['#8B7355', '#A6A6A6', '#C4B7A6', '#B5C4B1', '#D4C4B0', '#9B8B7A', '#A8B5A0']` |
-| ACADEMIC | Research, technical analysis, data-heavy | `['#4A6FA5', '#6B8CBB', '#8BA3C7', '#2E4A62', '#7A8B99', '#5C7A99', '#3D5A73']` |
-| EARTH | Humanities, social science, regional studies | `['#B87333', '#CD853F', '#D4A574', '#8B6914', '#A0522D', '#C19A6B', '#E6C9A8']` |
-| NATURE | Environmental, healthcare, ESG | `['#5B8C5A', '#7BA05B', '#9DC183', '#3D6B4F', '#8FBC8F', '#6B8E6B', '#A8D5A2']` |
-| SLATE | Government, policy briefs, institutional | `['#6B7B8D', '#8899AA', '#4A5568', '#7C8EA0', '#5C6E7F', '#A0AEC0', '#3D4F5F']` |
-| TERRACOTTA | Real estate, architecture, urban planning | `['#C4715B', '#D4956B', '#B8604A', '#DEB89C', '#A05238', '#E8C4A8', '#8B4332']` |
-| OCEAN | Maritime, logistics, international trade | `['#1B4F72', '#2E86C1', '#5DADE2', '#154360', '#85C1E9', '#2471A3', '#3498DB']` |
-| DUSK | Technology, innovation, emerging markets | `['#7B6D8D', '#9B8EA8', '#6C5B7B', '#B8A9C9', '#584A6E', '#A394B4', '#8E7BA5']` |
-
-Orchestrator copies the selected COLORS list + global rcParams into the writer's system prompt.
+Do not copy a fixed color list into every writer prompt. If brand colors are supplied, use them as constraints. Otherwise choose the visual treatment during final artifact assembly so the DOCX/PDF/PPTX looks designed rather than templated.
 
 ## Writing Standards
 

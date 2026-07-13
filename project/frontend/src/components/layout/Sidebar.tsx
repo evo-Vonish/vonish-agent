@@ -4,15 +4,19 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  Code2,
+  Copy,
   Download,
+  FileText,
   Folder,
   FolderPlus,
+  Hammer,
   History,
-  ListChecks,
+  Link2,
   Loader2,
   MessageSquare,
+  MoreHorizontal,
   Package,
+  Palette,
   Pencil,
   Plus,
   Search,
@@ -24,6 +28,8 @@ import {
 import { cn, formatTime } from '@/lib/utils';
 import { useUIStore, type AppMode } from '@/stores/uiStore';
 import { useChatStore, latestConversationForMode } from '@/stores/chatStore';
+import { useDesignStore } from '@/stores/designStore';
+import { normalizeChatMode } from '@/types';
 import { useSessionDraftStore } from '@/stores/sessionDraftStore';
 import { useWorkspaceStore } from '@/stores/workspaceStore';
 import { useI18n } from '@/i18n';
@@ -44,11 +50,17 @@ interface SidebarProps {
 
 const modeTabs = [
   { id: 'chat' as const, label: 'Chat', icon: MessageSquare },
-  { id: 'work' as const, label: 'Work', icon: ListChecks },
-  { id: 'code' as const, label: 'Code', icon: Code2 },
+  { id: 'build' as const, label: 'Build', icon: Hammer },
+  { id: 'design' as const, label: 'Design', icon: Palette },
 ];
 
-const modeCopy = {
+const modeCopy: Record<AppMode, {
+  newLabel: string;
+  projectTitle: string;
+  conversationTitle: string;
+  searchPlaceholder: string;
+  clearLabel: string;
+}> = {
   chat: {
     newLabel: 'New chat',
     projectTitle: '',
@@ -56,19 +68,19 @@ const modeCopy = {
     searchPlaceholder: 'Search chats',
     clearLabel: 'Clear all chats',
   },
-  work: {
+  build: {
     newLabel: 'New task',
     projectTitle: 'Projects',
-    conversationTitle: 'Work recents',
-    searchPlaceholder: 'Search work',
+    conversationTitle: 'Build recents',
+    searchPlaceholder: 'Search build',
     clearLabel: 'Clear all projects and tasks',
   },
-  code: {
-    newLabel: 'New session',
+  design: {
+    newLabel: 'New design',
     projectTitle: 'Projects',
-    conversationTitle: 'Code sessions',
-    searchPlaceholder: 'Search sessions',
-    clearLabel: 'Clear all projects and sessions',
+    conversationTitle: 'Designs',
+    searchPlaceholder: 'Search designs',
+    clearLabel: 'Clear all designs',
   },
 };
 
@@ -188,7 +200,7 @@ function ConversationRow({
   moveTarget?: AppMode;
   isRunning?: boolean;
 }) {
-  const moveLabel = moveTarget === 'work' ? '移到 Work' : moveTarget === 'chat' ? '移到 Chat' : '';
+  const moveLabel = moveTarget === 'build' ? '移到 Build' : moveTarget === 'chat' ? '移到 Chat' : '';
   const matches = searchResult?.matches ?? [];
   return (
     <div
@@ -230,7 +242,7 @@ function ConversationRow({
         )}
         {onMove && moveTarget && (
           <SidebarIconButton title={moveLabel} onClick={(event) => { event.stopPropagation(); onMove(); }}>
-            {moveTarget === 'work' ? <ListChecks className="h-3.5 w-3.5" /> : <MessageSquare className="h-3.5 w-3.5" />}
+            {moveTarget === 'build' ? <Hammer className="h-3.5 w-3.5" /> : <MessageSquare className="h-3.5 w-3.5" />}
           </SidebarIconButton>
         )}
         <SidebarIconButton title="导出" onClick={(event) => { event.stopPropagation(); onExport(); }}>
@@ -483,7 +495,7 @@ function ConversationManagerModal({
               title: result.title || local.title,
               updatedAt: Date.parse(result.updated_at) || local.updatedAt,
               messageCount: result.message_count ?? local.messageCount,
-              mode: result.mode ?? local.mode ?? 'chat',
+              mode: normalizeChatMode(result.mode ?? local.mode),
             };
           }
           return {
@@ -494,7 +506,7 @@ function ConversationManagerModal({
             createdAt: Date.parse(result.updated_at) || Date.now(),
             updatedAt: Date.parse(result.updated_at) || Date.now(),
             messageCount: result.message_count ?? result.matches.length,
-            mode: result.mode ?? scopeMode ?? 'chat',
+            mode: normalizeChatMode(result.mode ?? scopeMode),
             metadata: {},
           } satisfies Conversation;
         });
@@ -503,7 +515,7 @@ function ConversationManagerModal({
         setSelected((current) => new Set(Array.from(current).filter((id) => mapped.some((row) => row.id === id))));
       } catch {
         const fallback = conversations
-          .filter((conversation) => !scopeMode || conversation.mode === scopeMode)
+          .filter((conversation) => !scopeMode || normalizeChatMode(conversation.mode) === scopeMode)
           .sort((a, b) => b.updatedAt - a.updatedAt)
           .slice(0, 120);
         setMatches({});
@@ -595,8 +607,8 @@ function ConversationManagerModal({
   const scopeItems: Array<{ id: ConversationManagerScope; label: string }> = [
     { id: 'all', label: '全部' },
     { id: 'chat', label: 'Chat' },
-    { id: 'work', label: 'Work' },
-    { id: 'code', label: 'Code' },
+    { id: 'build', label: 'Build' },
+    { id: 'design', label: 'Design' },
   ];
 
   return createPortal(
@@ -684,18 +696,10 @@ function ConversationManagerModal({
             <button
               type="button"
               disabled={selectedIds.length === 0 || busy}
-              onClick={() => void moveSelected('work')}
+              onClick={() => void moveSelected('build')}
               className="rounded-md border border-white/[0.10] px-3 py-1.5 text-xs text-foreground-muted hover:border-primary/40 hover:text-foreground disabled:opacity-40"
             >
-              移到 Work
-            </button>
-            <button
-              type="button"
-              disabled={selectedIds.length === 0 || busy}
-              onClick={() => void moveSelected('code')}
-              className="rounded-md border border-white/[0.10] px-3 py-1.5 text-xs text-foreground-muted hover:border-primary/40 hover:text-foreground disabled:opacity-40"
-            >
-              移到 Code
+              移到 Build
             </button>
             <button
               type="button"
@@ -743,7 +747,7 @@ function ConversationManagerModal({
                         </span>
                       </div>
                       <div className="mt-1 font-mono text-[10.5px] text-foreground-subtle">
-                        {conversation.mode ?? 'chat'} · {formatTime(conversation.updatedAt)} · {conversation.messageCount} 条消息
+                        {normalizeChatMode(conversation.mode)} · {formatTime(conversation.updatedAt)} · {conversation.messageCount} 条消息
                       </div>
                       {result?.matches.length ? (
                         <div className="mt-2 space-y-1">
@@ -953,6 +957,13 @@ export function Sidebar({ className }: SidebarProps) {
   } = useChatStore();
   const loadWorkspaceList = useWorkspaceStore((state) => state.loadWorkspaceList);
   const setDraftWorkspaceId = useSessionDraftStore((state) => state.setWorkspaceId);
+  // Design pages — the SAME live source as the workspace toolbar dropdown.
+  // The 项目 section below only renders in design mode (see markup).
+  const designPages = useDesignStore((state) => state.pages);
+  const designActivePageId = useDesignStore((state) => state.activePageId);
+  const addDesignPage = useDesignStore((state) => state.addPage);
+  const duplicateDesignPage = useDesignStore((state) => state.duplicatePage);
+  const selectDesignPage = useDesignStore((state) => state.selectPage);
   const { t } = useI18n();
   // Quick-search box is a LAUNCHER only: Enter opens the full history manager
   // seeded with the query (the old inline result list is gone).
@@ -973,10 +984,10 @@ export function Sidebar({ className }: SidebarProps) {
     void loadWorkspaceList();
   }, [loadWorkspaceList]);
 
-  // Conversations belonging to the currently active mode.
-  // `code` naturally yields an empty list.
+  // Conversations belonging to the currently active mode. Legacy 'work' / 'code'
+  // rows normalize to 'build', so migrated conversations still list under Build.
   const modeConversations = useMemo(
-    () => conversations.filter((conversation) => conversation.mode === activeMode),
+    () => conversations.filter((conversation) => normalizeChatMode(conversation.mode) === activeMode),
     [conversations, activeMode],
   );
 
@@ -1073,7 +1084,7 @@ export function Sidebar({ className }: SidebarProps) {
     setActiveMode(mode);
     setSearchQuery('');
     // Land on the most recent conversation of the target mode, if any.
-    // `code` has none, so this clears the selection into the placeholder.
+    // (Design typically has none, which simply clears the selection.)
     const latest = latestConversationForMode(conversations, mode);
     if (latest) {
       setDraftWorkspaceId(
@@ -1138,11 +1149,9 @@ export function Sidebar({ className }: SidebarProps) {
               className={cn(
                 'flex flex-1 items-center justify-center gap-1.5 rounded-[7px] px-2 py-[6px] text-[11.5px] font-medium transition-colors',
                 on
-                  ? tab.id === 'work'
+                  ? tab.id === 'build'
                     ? 'bg-primary/[0.12] font-semibold text-primary'
-                    : tab.id === 'code'
-                      ? 'bg-[#AFC8E8]/10 font-semibold text-[#AFC8E8]'
-                      : 'bg-white/10 font-semibold text-foreground'
+                    : 'bg-white/10 font-semibold text-foreground'
                   : 'text-foreground-subtle hover:text-foreground',
               )}
             >
@@ -1311,6 +1320,73 @@ export function Sidebar({ className }: SidebarProps) {
         </div>
       </div>
 
+      {/* Design pages — moved out of the in-workspace project column into the
+          app sidebar. Renders only in design mode; the toolbar dropdown and
+          this list share one source of truth (useDesignStore). */}
+      {activeMode === 'design' && (
+        <div className="mt-3 flex-none border-t border-white/[0.07] pt-3">
+          {/* header row: 项目 + hover-revealed page actions */}
+          <div className="group flex h-6 items-center gap-0.5 px-1.5">
+            <span className="min-w-0 flex-1 truncate font-mono text-[9px] uppercase tracking-[2px] text-foreground-subtle">
+              项目
+            </span>
+            <SidebarIconButton title="新建页面" onClick={() => { addDesignPage(); }}>
+              <Plus className="h-3.5 w-3.5" />
+            </SidebarIconButton>
+            <SidebarIconButton
+              title="复制当前页"
+              onClick={() => {
+                if (designActivePageId) duplicateDesignPage(designActivePageId);
+              }}
+            >
+              <Copy className="h-3.5 w-3.5" />
+            </SidebarIconButton>
+            <SidebarIconButton title="链接" onClick={() => {}}>
+              <Link2 className="h-3.5 w-3.5" />
+            </SidebarIconButton>
+            <SidebarIconButton title="更多" onClick={() => {}}>
+              <MoreHorizontal className="h-3.5 w-3.5" />
+            </SidebarIconButton>
+          </div>
+
+          {/* 页面 — live list, active row shares the toolbar dropdown's selection */}
+          <div className="mt-1.5">
+            <div className="mb-1 px-1.5 text-[10px] font-medium uppercase tracking-wide text-foreground-subtle">
+              页面
+            </div>
+            <div className="max-h-48 space-y-0.5 overflow-y-auto">
+              {designPages.map((page) => (
+                <button
+                  key={page.id}
+                  type="button"
+                  onClick={() => selectDesignPage(page.id)}
+                  className={cn(
+                    'flex w-full items-center gap-2 rounded-[10px] px-2.5 py-1.5 text-left text-[12.5px] transition-colors',
+                    page.id === designActivePageId
+                      ? 'bg-primary/10 text-foreground ring-1 ring-primary/25'
+                      : 'text-foreground-muted hover:bg-white/[0.04] hover:text-foreground',
+                  )}
+                >
+                  <FileText className="h-3.5 w-3.5 shrink-0" />
+                  <span className="truncate">{page.title}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* 项目文件 — placeholder until the design-artifact pipeline lands */}
+          <div className="mt-3">
+            <div className="mb-1 px-1.5 text-[10px] font-medium uppercase tracking-wide text-foreground-subtle">
+              项目文件
+            </div>
+            <div className="flex items-center gap-2 rounded-[10px] border border-dashed border-white/20 px-2.5 py-3 text-[12px] text-foreground-subtle">
+              <Folder className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">暂无文件</span>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Recents — grouped under a mono section label, matching design's secLabel/convItem atoms */}
       <div className="min-h-0 flex-1 overflow-y-auto pt-3">
         <div className="group flex h-6 items-center gap-1 px-1.5">
@@ -1343,10 +1419,10 @@ export function Sidebar({ className }: SidebarProps) {
                 onDelete={() => {
                   if (window.confirm('删除该会话？')) void deleteConversation(conversation.id);
                 }}
-                moveTarget={activeMode === 'work' ? 'chat' : activeMode === 'chat' ? 'work' : undefined}
+                moveTarget={activeMode === 'build' ? 'chat' : activeMode === 'chat' ? 'build' : undefined}
                 onMove={
-                  activeMode === 'chat' || activeMode === 'work'
-                    ? () => void moveConversationMode(conversation.id, activeMode === 'work' ? 'chat' : 'work')
+                  activeMode === 'chat' || activeMode === 'build'
+                    ? () => void moveConversationMode(conversation.id, activeMode === 'build' ? 'chat' : 'build')
                     : undefined
                 }
               />

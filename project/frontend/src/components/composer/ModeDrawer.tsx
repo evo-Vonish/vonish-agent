@@ -5,14 +5,13 @@ import { COMPOSER_MODES, COMPOSER_MODE_GROUPS, COMPOSER_MODE_MAP } from '@/lib/c
 
 /**
  * The mode drawer — a small popover that opens upward from the composer and lets
- * the user pick one or more tool modes (research / AI PPT). Selections become
- * chips above the input (see ModeChips) and are sent with the next message so the
- * backend loads those packs + forces the model to follow their workflow.
+ * the user pick one or more one-shot capability cards. The cards travel with
+ * the next message and tell the Agent which mode it should load on demand.
  */
 export function ModeDrawer() {
   const open = useModeStore((s) => s.drawerOpen);
   const setOpen = useModeStore((s) => s.setDrawerOpen);
-  const active = useModeStore((s) => s.activeModes);
+  const active = useModeStore((s) => s.pendingModes);
   const toggleMode = useModeStore((s) => s.toggleMode);
   const clearModes = useModeStore((s) => s.clearModes);
 
@@ -26,7 +25,7 @@ export function ModeDrawer() {
       <div className="absolute bottom-full left-0 z-40 mb-2 w-[360px] overflow-hidden rounded-[13px] border border-border bg-surface shadow-[0_22px_50px_rgba(0,0,0,0.6)] duration-200 animate-in fade-in slide-in-from-bottom-2">
         {/* header */}
         <div className="flex items-center gap-2.5 border-b border-border px-3.5 py-3">
-          <span className="font-mono text-[10.5px] tracking-[0.08em] text-foreground-muted">工具包 · TOOL PACKS</span>
+          <span className="font-mono text-[10.5px] tracking-[0.08em] text-foreground-muted">能力卡片 · CAPABILITIES</span>
           <div className="flex-1" />
           {active.length > 0 && (
             <button
@@ -106,7 +105,7 @@ export function ModeDrawer() {
 
         {/* footer */}
         <div className="flex items-center justify-between border-t border-border px-3.5 py-2.5">
-          <span className="text-[10.5px] text-foreground-subtle">加载工具会占用少量上下文</span>
+          <span className="text-[10.5px] text-foreground-subtle">随下一条消息发送 · 发送后自动移除</span>
           <button
             type="button"
             onClick={() => setOpen(false)}
@@ -120,36 +119,46 @@ export function ModeDrawer() {
   );
 }
 
-/** Active-mode chips shown above the input box. Removable. */
-export function ModeChips() {
-  const active = useModeStore((s) => s.activeModes);
+/** One-shot capability cards shown above the input box. Removable. */
+export function ModeChips({ stacked = false }: { stacked?: boolean }) {
+  const active = useModeStore((s) => s.pendingModes);
   const removeMode = useModeStore((s) => s.removeMode);
 
   if (active.length === 0) return null;
 
   return (
-    <div className="mb-1.5 flex flex-wrap gap-1.5">
+    <div
+      className={cn(
+        'mb-0 flex flex-wrap gap-2 border border-b-0 border-border bg-surface px-3 py-2',
+        stacked ? 'rounded-none border-t-0' : 'rounded-t-[13px]',
+      )}
+    >
       {active.map((id) => {
         const mode = COMPOSER_MODE_MAP[id];
         if (!mode) return null;
         const Icon = mode.icon;
         return (
-          <span
+          <div
             key={id}
-            className="flex items-center gap-1.5 rounded-full border border-primary/35 bg-primary/[0.07] py-1 pl-2.5 pr-1 font-mono text-[10px] text-primary"
+            className="group flex min-w-[150px] max-w-[260px] items-center gap-2 rounded-[9px] border border-primary/30 bg-primary/[0.06] py-2 pl-2.5 pr-1.5 text-left text-primary"
             title={mode.description}
           >
-            <Icon className="h-3 w-3 shrink-0" />
-            <span>{mode.name}</span>
+            <span className="grid h-7 w-7 shrink-0 place-items-center rounded-md border border-primary/20 bg-primary/[0.08]">
+              <Icon className="h-3.5 w-3.5" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[11.5px] font-medium text-foreground">{mode.name}</span>
+              <span className="block truncate font-mono text-[9.5px] text-foreground-subtle">调用 load_mode · 仅本次</span>
+            </span>
             <button
               type="button"
               onClick={() => removeMode(id)}
-              className="rounded-full p-0.5 opacity-70 transition-opacity hover:bg-white/10 hover:opacity-100"
-              title="移除板块"
+              className="rounded-md p-1 opacity-60 transition-opacity hover:bg-white/10 hover:opacity-100"
+              title="移除能力卡片"
             >
               <X className="h-3 w-3" />
             </button>
-          </span>
+          </div>
         );
       })}
     </div>

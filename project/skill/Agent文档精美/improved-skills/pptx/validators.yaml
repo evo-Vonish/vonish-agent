@@ -37,6 +37,16 @@ validators:
       tool: "check.sh"
       fail_action: "RENAME_DUPLICATE_IDS"
 
+    - id: "V0_7"
+      name: "无纯色平板页"
+      check: "不存在纯色背景+标题+项目符号的页面；每页都有照片/插图/图表/结构图/线条/形状/网格/框架/连接器/遮罩之一"
+      fail_action: "ADD_VISUAL_STRUCTURE"
+
+    - id: "V0_8"
+      name: "首尾页重设计"
+      check: "封面和末尾页都有独立构图；不能只是纯底色、单张图片或默认标题页"
+      fail_action: "REDESIGN_BOOKENDS"
+
   P1:
     - id: "V1_1"
       name: "输出.pptd格式"
@@ -53,18 +63,23 @@ validators:
       check: "所有fontFamily在format/fonts.md中"
       fail_action: "SWAP_TO_ALLOWED_FONT"
 
+    - id: "V1_4"
+      name: "视觉资产密度"
+      check: "至少三分之一内容页包含图表、结构图、照片或插图；其余页面有线条/形状/网格/框架结构"
+      fail_action: "ADD_CHARTS_DIAGRAMS_OR_IMAGES"
+
   P2:
     - id: "V2_1"
-      name: "无AI典型配色"
-      check: "无紫色/渐变白紫/纯蓝#0000FF"
+      name: "视觉系统一致性"
+      check: "线条、形状、照片处理、图表样式和字体层级在全稿中保持同一视觉语言"
       weight: "high"
-      fail_action: "SWAP_PALETTE"
+      fail_action: "ALIGN_VISUAL_SYSTEM"
       
     - id: "V2_2"
-      name: "封面有冲击力"
-      check: "封面使用Hero/Swiss/Magazine/Frame风格"
+      name: "图表与照片质量"
+      check: "图表有明确结论，照片/插图与主题相关且不是装饰性占位"
       weight: "high"
-      fail_action: "REDESIGN_COVER"
+      fail_action: "IMPROVE_VISUAL_ASSETS"
       
     - id: "V2_3"
       name: "标题正文字号差异"
@@ -98,6 +113,6 @@ validators:
 execution_flow:
   order: ["P0", "P1", "P2", "P3"]
   P0_policy: { all_must_pass: true, if_fail: "STOP" }
-  P1_policy: { all_must_pass: true, if_fail: "WARN" }
+  P1_policy: { all_must_pass: true, if_fail: "FIX_OR_EXPLAIN" }
   P2_policy: { min_pass_ratio: 0.8, if_fail: "SUGGEST" }
   P3_policy: { min_pass_ratio: 0.0, if_fail: "NOTE" }

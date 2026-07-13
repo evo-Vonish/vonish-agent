@@ -34,8 +34,8 @@ recall_checkpoint_1:
       action: "重新阅读artifact_plan.yaml"
       
     - item: "visual_profile"
-      why: "确保配色/布局不临时改变"
-      action: "重新阅读design_tokens.yaml"
+      why: "确保视觉系统、布局节奏、图片方向不临时改变"
+      action: "重新阅读artifact_plan.yaml或design.md中的visual部分"
 ```
 
 ### CP2: 内容写作召回（Before Content Writing）
@@ -198,7 +198,7 @@ tool_result被压缩 →
 
 | 召回时机 | 召回内容 | 原因 |
 |----------|----------|------|
-| 写CSS时 | design_tokens配色 | 防止颜色不一致 |
+| 写CSS时 | visual_system与设计意图 | 防止视觉语言不一致 |
 | 插入图表时 | Mermaid节点数 | 防止分页破坏 |
 | 设置编号时 | data-*属性值 | 防止CSS Counter异常 |
 | 最终验证时 | 分页检查结果 | 确保无内容截断 |
@@ -208,7 +208,7 @@ tool_result被压缩 →
 | 召回时机 | 召回内容 | 原因 |
 |----------|----------|------|
 | 写outline时 | artifact_plan.sections | 确保不遗漏section |
-| 写design.md时 | visual_profile | 确保配色一致 |
+| 写design.md时 | visual_profile / visual_system | 确保字体气质、图片方向、线条/形状语言一致 |
 | 生成.page时 | 数据点和高亮项 | 确保数据准确 |
 | 最终验证时 | check.sh结果 | 确保0 errors 0 warnings |
 
@@ -219,14 +219,14 @@ tool_result被压缩 →
 如果召回机制本身失败（无法读取文件、上下文丢失）：
 
 ```
-1. 降级模式: 使用默认值继续
-   - 配色 → corporate（最安全）
-   - 布局 → 标准网格
-   - 字体 → MiSans + Inter
+1. 降级模式: 使用保守但有设计意图的视觉系统继续
+   - 先写一句视觉系统说明，而不是选择默认配色名
+   - 布局 → 清晰网格 + 留白 + 线条/形状承载
+   - 字体 → 专业层级与中英文字体搭配，不使用默认模板感
    
 2. 标记风险: 在交付说明中注明
-   "⚠️ 部分上下文召回失败，使用默认配置"
+   "部分上下文召回失败，已使用保守视觉系统继续"
    
 3. 建议用户: 如果结果不理想，提供调整方向
-   "如需调整配色/布局，请告知具体要求"
+   "如需调整视觉风格，请指出目标参考或使用场景"
 ```

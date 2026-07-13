@@ -1,6 +1,7 @@
 import { create } from 'zustand';
+import { normalizeChatMode, type ChatMode } from '@/types';
 
-export type AppMode = 'chat' | 'work' | 'code';
+export type AppMode = ChatMode;
 
 interface UIState {
   activeMode: AppMode;
@@ -41,7 +42,13 @@ const ACTIVE_MODE_KEY = 'vonish.activeMode';
 function initialActiveMode(): AppMode {
   if (typeof window === 'undefined') return 'chat';
   const saved = window.localStorage.getItem(ACTIVE_MODE_KEY);
-  return saved === 'work' || saved === 'code' || saved === 'chat' ? saved : 'chat';
+  // Read-migration: a stored legacy 'work' / 'code' surface becomes 'build'.
+  const normalized = normalizeChatMode(saved);
+  // Rewrite the persisted key so the migrated value sticks (and never re-migrates).
+  if (saved !== null && saved !== normalized) {
+    window.localStorage.setItem(ACTIVE_MODE_KEY, normalized);
+  }
+  return normalized;
 }
 
 export const useUIStore = create<UIState>((set) => ({

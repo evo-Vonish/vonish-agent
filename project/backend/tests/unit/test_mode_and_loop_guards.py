@@ -45,6 +45,24 @@ def test_mode_manifest_tools_all_resolve_to_executor_handlers() -> None:
 # ── FIX 1: schema refresh after load_mode (helper level) ─────────────────────
 
 
+def test_composer_capability_card_does_not_preload_mode(tmp_path, monkeypatch) -> None:
+    """Selecting a composer card only emits a tail hint; load_mode owns state."""
+    monkeypatch.setattr(settings, "workspace_root", str(tmp_path))
+    from agent.mode_registry import clear_modes, get_loaded_modes
+    from api.chat import _format_modes
+
+    conversation_id = f"capability-card-{uuid.uuid4().hex}"
+    clear_modes(conversation_id)
+    before = get_loaded_modes(conversation_id)
+    note = _format_modes(["research", "deck", "unknown"])
+    after = get_loaded_modes(conversation_id)
+
+    assert before == after == set()
+    assert "load_mode" in note
+    assert "research" in note and "deck" in note
+    assert "unknown" not in note
+
+
 def test_load_mode_unlocks_mode_tools_in_schema(tmp_path, monkeypatch) -> None:
     monkeypatch.setattr(settings, "workspace_root", str(tmp_path))
     register_default_tools()

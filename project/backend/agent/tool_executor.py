@@ -28,6 +28,22 @@ from core.logging import get_logger
 
 logger = get_logger(__name__)
 
+# Credential-shaped env var names — scrubbed from every child subprocess (shell)
+# env so agent/user commands can never read platform secrets via `echo $VAR`.
+# Mirrors the kernel scrub in tools/ipython_runtime/python_session.py. Both are
+# defense-in-depth until the OS-isolated container sandbox lands.
+_SENSITIVE_ENV = re.compile(
+    r"(SECRET|PASSWORD|PASSWD|TOKEN|API[_-]?KEY|ACCESS[_-]?KEY|PRIVATE[_-]?KEY"
+    r"|CREDENTIAL|PEPPER|DATABASE_URL|_DSN|_KEY$)",
+    re.IGNORECASE,
+)
+
+
+def _scrubbed_subprocess_env() -> dict[str, str]:
+    """os.environ minus every credential-shaped var, for shell subprocesses."""
+    return {k: v for k, v in os.environ.items() if not _SENSITIVE_ENV.search(k)}
+
+
 # ---------------------------------------------------------------------------
 # Data Structures
 # ---------------------------------------------------------------------------
@@ -873,7 +889,7 @@ class ToolExecutor:
                 "shell": shell,
             }
 
-        env = os.environ.copy()
+        env = _scrubbed_subprocess_env()
         env.setdefault("PYTHONIOENCODING", "utf-8")
         env.setdefault("PYTHONUTF8", "1")
 
@@ -979,7 +995,7 @@ class ToolExecutor:
         interp = bash or shutil.which("sh") or "/bin/sh"
         argv = [interp, "-lc", command] if interp.endswith("bash") else [interp, "-c", command]
 
-        env = os.environ.copy()
+        env = _scrubbed_subprocess_env()
         env.setdefault("PYTHONIOENCODING", "utf-8")
 
         process = await asyncio.create_subprocess_exec(
@@ -2187,6 +2203,7 @@ class ToolExecutor:
         max_results: int = 10,
         mode: str = "overview",
         language: str = "auto",
+        timeout_ms: int | None = None,
         **_: Any,
     ) -> dict[str, Any]:
         """Multi-engine web search via hollow-search-core (falls back to Zhipu web search)."""
@@ -2194,13 +2211,13 @@ class ToolExecutor:
 
         try:
             return await HollowSearchCoreClient().search(
-                query=query, mode=mode, max_results=max_results, language=language)
+                query=query, mode=mode, max_results=max_results, language=language, timeout_ms=timeout_ms)
         except ResearchRuntimeError as error:
             # TEMP fallback: when hollow-search-core is down (e.g. on the cloud server),
             # serve search from Zhipu's web-search API until the self-built engine ships.
             from tools.zhipu_search_client import search_fallback as _zsf
             fb = await _zsf(query, mode=mode, max_results=max_results, language=language,
-                            engine=settings.zhipu_search_engine_std)  # 普通档 (search_std)
+                            engine=settings.zhipu_search_engine_std, timeout_ms=timeout_ms)  # 普通档 (search_std)
             if fb is not None:
                 return fb
             return {"success": False, "error": error.to_dict(), "query": query}
@@ -2293,6 +2310,7 @@ class ToolExecutor:
         max_pages: int = 8,
         build_evidence: bool = True,
         skill: str = "none",
+        timeout_ms: int | None = None,
         **_: Any,
     ) -> dict[str, Any]:
         """High-level research workflow built on the existing Research Core pipeline."""
@@ -2316,6 +2334,7 @@ class ToolExecutor:
                 max_results=max_results,
                 max_pages=max_pages,
                 build_evidence=build_evidence,
+                timeout_ms=timeout_ms,
             )
         except ResearchRuntimeError as error:
             fb = await self._composed_deep_research_fallback(query, max_results=max_results, max_pages=max_pages)
@@ -2371,6 +2390,7 @@ class ToolExecutor:
         mode: str = "overview",
         max_results: int = 20,
         language: str = "auto",
+        timeout_ms: int | None = None,
         **_: Any,
     ) -> dict[str, Any]:
         from tools.research_runtime_client import HollowSearchCoreClient, ResearchRuntimeError
@@ -2381,11 +2401,12 @@ class ToolExecutor:
                 mode=mode,
                 max_results=max_results,
                 language=language,
+                timeout_ms=timeout_ms,
             )
         except ResearchRuntimeError as error:
             from tools.zhipu_search_client import search_fallback as _zsf
             fb = await _zsf(query, mode=mode, max_results=max_results, language=language,
-                            engine=settings.zhipu_search_engine_std)  # 普通档 (search_std)
+                            engine=settings.zhipu_search_engine_std, timeout_ms=timeout_ms)  # 普通档 (search_std)
             if fb is not None:
                 return fb
             return {"success": False, "error": error.to_dict(), "query": query}
@@ -2419,6 +2440,7 @@ class ToolExecutor:
         max_results: int = 15,
         max_pages: int = 8,
         build_evidence: bool = True,
+        timeout_ms: int | None = None,
         **_: Any,
     ) -> dict[str, Any]:
         from tools.research_runtime_client import HollowSearchCoreClient, ResearchRuntimeError
@@ -2430,6 +2452,7 @@ class ToolExecutor:
                 max_results=max_results,
                 max_pages=max_pages,
                 build_evidence=build_evidence,
+                timeout_ms=timeout_ms,
             )
         except ResearchRuntimeError as error:
             # Composed fallback: Zhipu search -> Scrapling fetch of the top pages. No

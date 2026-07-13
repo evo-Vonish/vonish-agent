@@ -9,7 +9,6 @@ import {
   Code2,
   FileText,
   FolderTree,
-  GitBranch,
   GraduationCap,
   Layers,
   PenLine,
@@ -87,8 +86,8 @@ const MODE_CONTENT = {
       },
     ],
   },
-  work: {
-    note: '以日常办公为中心，适合资料整理、文档/PPT/表格处理、报告产出和文件交付。',
+  build: {
+    note: '把想法变成交付物：办公文档、PPT、表格、报告，以及代码理解、修复、审查与本地工具调用。',
     tasks: [
       {
         icon: Presentation,
@@ -111,11 +110,6 @@ const MODE_CONTENT = {
         desc: '检查 workspace，整理目录和文件说明',
         prompt: 'Inspect the current workspace files, summarize what is inside, and propose a clean organization plan.',
       },
-    ],
-  },
-  code: {
-    note: '以开发编程为中心，适合代码理解、修复、重构、测试、Git 检查和本地工具调用。',
-    tasks: [
       {
         icon: Terminal,
         chip: 'Inspect',
@@ -129,13 +123,6 @@ const MODE_CONTENT = {
         title: 'Debug & fix errors',
         desc: '追踪日志、修复、验证',
         prompt: 'Search through build logs and error traces. Identify root causes of failures, apply fixes, and verify the solution works.',
-      },
-      {
-        icon: GitBranch,
-        chip: 'Review',
-        title: 'Review Git changes',
-        desc: '查看 diff、风险和测试缺口',
-        prompt: 'Review the current Git changes. Focus on bugs, regressions, risky diffs, and missing tests.',
       },
       {
         icon: Code2,
@@ -157,6 +144,7 @@ export function WelcomeScreen() {
     sendMessage,
     stopGeneration,
     isStreaming,
+    isLoadingConversation,
     inputText,
     setInputText,
     selectedModelId,
@@ -166,9 +154,11 @@ export function WelcomeScreen() {
     removeAttachment,
   } = useChatStore();
   const referenceCount = useReferenceStore((state) => state.references.length);
-  const modeCount = useModeStore((state) => state.activeModes.length);
+  const modeCount = useModeStore((state) => state.pendingModes.length);
   const activeMode = useUIStore((state) => state.activeMode);
-  const content = MODE_CONTENT[activeMode];
+  // WelcomeScreen only renders for chat/build surfaces (design uses DesignWorkspace);
+  // fall back to chat content defensively if ever mounted under another surface.
+  const content = MODE_CONTENT[activeMode === 'build' ? 'build' : 'chat'];
   const username = useAuthStore((state) => state.user?.username) || 'Vonish';
   // Computed once per mount — static, no looping animation.
   const [greeting] = useState(() => getGreeting(username));
@@ -176,8 +166,9 @@ export function WelcomeScreen() {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const selectedModel = models.find((model) => model.id === selectedModelId);
-  const hasContextBar = attachments.length > 0 || referenceCount > 0;
-  const canSend = Boolean(draft.trim()) || attachments.length > 0 || referenceCount > 0;
+  const hasResourceBar = attachments.length > 0 || referenceCount > 0;
+  const hasContextBar = hasResourceBar || modeCount > 0;
+  const canSend = Boolean(draft.trim()) || attachments.length > 0 || referenceCount > 0 || modeCount > 0;
 
   useEffect(() => {
     if (inputText !== draft) setDraft(inputText);
@@ -185,11 +176,13 @@ export function WelcomeScreen() {
 
   const sendDraft = useCallback(() => {
     const trimmed = draft.trim();
-    if ((!trimmed && attachments.length === 0 && referenceCount === 0) || isStreaming) return;
+    // isLoadingConversation: never send into a conversation whose load hasn't
+    // been confirmed complete (half-loaded sends race the incoming messages).
+    if ((!trimmed && attachments.length === 0 && referenceCount === 0 && modeCount === 0) || isStreaming || isLoadingConversation) return;
     void sendMessage(trimmed);
     setDraft('');
     setInputText('');
-  }, [attachments.length, draft, isStreaming, referenceCount, sendMessage, setInputText]);
+  }, [attachments.length, draft, isStreaming, isLoadingConversation, modeCount, referenceCount, sendMessage, setInputText]);
 
   const handleFilesSelected = useCallback(
     (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -210,7 +203,7 @@ export function WelcomeScreen() {
   );
 
   const placeholder =
-    activeMode === 'work' || activeMode === 'code'
+    activeMode === 'build'
       ? 'Describe a task or ask a question'
       : 'How can I help you today?';
 
@@ -232,7 +225,7 @@ export function WelcomeScreen() {
 
         {/* Composer card */}
         <div className="anim-rise anim-rise-2 mt-7 w-full max-w-[780px]">
-          {hasContextBar && (
+          {hasResourceBar && (
             <ComposerContextBar
               attachments={attachments.map((attachment) => ({
                 id: attachment.id,
@@ -245,7 +238,7 @@ export function WelcomeScreen() {
               className="rounded-t-2xl border border-b-0 border-white/[0.08] bg-surface-elevated"
             />
           )}
-          <ModeChips />
+          {modeCount > 0 && <ModeChips stacked={hasResourceBar} />}
           <div
             className={cn(
               'relative border border-white/[0.08] bg-surface-elevated p-4 shadow-[0_18px_44px_rgba(0,0,0,0.30)]',
@@ -262,9 +255,9 @@ export function WelcomeScreen() {
                 setInputText(event.target.value);
               }}
               onKeyDown={handleKeyDown}
-              disabled={isStreaming}
+              disabled={isStreaming || isLoadingConversation}
               rows={3}
-              placeholder={isStreaming ? 'Generating...' : placeholder}
+              placeholder={isLoadingConversation ? '正在加载会话中…' : isStreaming ? 'Generating...' : placeholder}
               className="min-h-[90px] w-full resize-none bg-transparent text-[16px] leading-6 text-foreground outline-none placeholder:text-foreground-subtle disabled:opacity-55"
             />
             <div className="mt-2 flex items-center justify-between gap-3">
@@ -293,7 +286,7 @@ export function WelcomeScreen() {
                     'relative grid h-8 w-8 place-items-center rounded-full transition-colors hover:bg-white/[0.06]',
                     modeCount > 0 ? 'text-primary' : 'text-foreground-muted hover:text-foreground',
                   )}
-                  title="工具板块 · Modes"
+                  title="添加能力卡片"
                 >
                   <Layers className="h-4 w-4" />
                   {modeCount > 0 && (

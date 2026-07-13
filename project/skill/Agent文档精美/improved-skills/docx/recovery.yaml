@@ -1,152 +1,90 @@
 # DOCX Recovery Playbook — 错误恢复手册
 
 recovery:
-  # === P0级错误恢复（必须修复）===
   P0:
-    - error: "unexpected child element 'rFonts'"
-      validator: "V0_3"
-      cause: "RunProperties中RunFonts不是第一个子元素"
+    - error: "PLACEHOLDER_LEFTOVER"
+      cause: "存在 TODO/待补充/占位符/Lorem ipsum"
       fix:
-        - step: "定位所有RunProperties和StyleRunProperties"
-        - step: "将RunFonts移到第一个子元素位置"
-        - step: "重新编译"
-      prevention: "编写C#时使用辅助函数确保顺序"
-      
-    - error: "gridCol[0].w=2500 != tc[0].tcW=0"
-      validator: "V0_4"
-      cause: "TableCellWidth使用Auto类型"
-      fix:
-        - step: "将TableCellWidth从Auto改为Dxa"
-        - step: "显式设置Width值与GridColumn匹配"
-        - step: "重新编译"
-      prevention: "创建表格时使用统一列宽变量"
-      
-    - error: "File contains corrupted data"
-      validator: "V0_1"
-      cause: "同名文件已存在，OpenXML无法覆盖"
-      fix:
-        - step: "删除旧文件: rm -f output.docx"
-        - step: "重新运行build"
-      prevention: "build前检查并删除旧文件"
-      
-    - error: "build输出images = 0"
-      validator: "V0_5"
-      cause: "图片路径错误或图片未嵌入"
-      fix:
-        - step: "检查图片路径是否存在"
-        - step: "检查AddImage调用参数"
-        - step: "确保图片在Paragraph之前插入"
-        - step: "重新编译"
-      prevention: "添加图片前验证路径"
-      
-    - error: "检测到占位符文本"
-      validator: "V0_6"
-      cause: "模板内容未替换"
-      fix:
-        - step: "全文搜索[TODO]/[Company Name]/Lorem ipsum"
-        - step: "替换为实际内容"
-        - step: "重新编译"
-      prevention: "交付前运行文本扫描"
+        - step: "定位 validation_report.top_issues 中的 section/element"
+        - step: "用真实内容替换占位符"
+        - step: "重新调用 generate_document"
+      prevention: "提交 sections 前全文扫描占位符"
 
-  # === P1级错误恢复（需向用户说明）===
+    - error: "TABLE_ROW_INCONSISTENT / TABLE_EMPTY"
+      cause: "表格行列数不一致或只有表头"
+      fix:
+        - step: "补齐每一行列数"
+        - step: "确认至少有一行数据"
+        - step: "补充 caption"
+        - step: "重新调用 generate_document"
+      prevention: "构造表格 rows 时先写表头，再逐行检查长度"
+
+    - error: "HEADING_LEVEL_SKIP / EMPTY_HEADING_TEXT"
+      cause: "标题层级跳级或标题为空"
+      fix:
+        - step: "重排 H1-H4 层级"
+        - step: "补齐标题文本"
+        - step: "重新调用 generate_document"
+      prevention: "每个 section 明确 heading_level"
+
   P1:
-    - error: "缺少用户要求的section"
-      validator: "V1_2"
-      cause: "artifact_plan执行不完整"
+    - error: "MISSING_COVER_BOOKEND"
+      cause: "非信件文档没有起始封面"
       fix:
-        - step: "重新读取artifact_plan"
-        - step: "检查sections列表"
-        - step: "补充缺失section"
-      fallback: "如时间不足，向用户说明哪些section待补充"
-      
-    - error: "语言不一致"
-      validator: "V1_3"
-      cause: "混合使用多语言"
-      fix:
-        - step: "统一所有文本为用户请求语言"
-        - step: "专业术语保留原语言（需标注）"
-      fallback: "如混合是用户要求（如中英混合），保留"
+        - step: "添加 cover-page section"
+        - step: "补 title/subtitle/meta"
+        - step: "如有素材，加入 image/chart/diagram 作为视觉锚点"
 
-  # === P2级错误恢复（建议修复）===
+    - error: "MISSING_CLOSING_BOOKEND"
+      cause: "非信件文档没有结论/建议/下一步收束页"
+      fix:
+        - step: "添加 closing-summary section"
+        - step: "写综合结论、行动建议或下一步"
+        - step: "加入最终图表/diagram/关键指标卡片（如适合）"
+
   P2:
-    - error: "封面纯文本无背景"
-      validator: "V2_1"
+    - error: "BOOKEND_TOO_PLAIN"
+      cause: "封面或结尾页只有标题/日期/单段文字"
       fix:
-        - step: "读取design_tokens.cover_styles"
-        - step: "选择匹配的风格生成背景"
-        - step: "重新插入封面背景"
-      
-    - error: "配色非预设方案"
-      validator: "V2_2"
-      fix:
-        - step: "从artifact_plan读取palette名称"
-        - step: "从design_tokens获取对应色值"
-        - step: "批量替换代码中的颜色"
-        - step: "重新编译"
-      
-    - error: "无页眉页脚"
-      validator: "V2_3"
-      fix:
-        - step: "添加HeaderPart和FooterPart"
-        - step: "在SectionProperties中添加引用"
-        - step: "重新编译"
-      
-    - error: "目录不可更新"
-      validator: "V2_4"
-      fix:
-        - step: "添加UpdateFieldsOnOpen { Val = true }"
-        - step: "重新编译"
-      
-    - error: "中文正文无首行缩进"
-      validator: "V2_5"
-      fix:
-        - step: "在Normal样式中添加FirstLine=480"
-        - step: "重新编译"
+        - step: "重写 cover-page 或 closing-summary"
+        - step: "增加 subtitle、视觉锚点、图表、diagram 或更明确的信息层级"
+        - step: "让封面和结尾页相互呼应但不完全重复"
 
-  # === 通用恢复模式 ===
+    - error: "LONG_DOCUMENT_NO_VISUAL_SUPPORT"
+      cause: "长文没有任何表格、图表、diagram 或图片"
+      fix:
+        - step: "找出数据、流程、对比或结构化信息"
+        - step: "添加 three-line-table 或 figure-with-caption section"
+        - step: "为图表/表格补 caption 和简短解读"
+
+    - error: "TOO_MANY_PLAIN_SECTIONS"
+      cause: "大多数 section 都是 report-section 正文堆叠"
+      fix:
+        - step: "把数据段改成 three-line-table"
+        - step: "把流程/架构/关系段改成 diagram"
+        - step: "把关键观点改成 quote-block 或配图 section"
+
+    - error: "CONTENT_TOO_DENSE"
+      cause: "单段过长"
+      fix:
+        - step: "拆成 2-3 段"
+        - step: "必要时改成表格/编号列表/diagram"
+
   generic:
-    - name: "REGENERATE_FROM_SCRATCH"
-      description: "从头重新生成"
-      when: "P0错误无法快速定位或修复"
+    - name: "REGENERATE_WITH_STRONGER_VISUAL_SYSTEM"
+      when: "文档可生成但看起来像默认模板"
       steps:
-        - "删除所有生成的临时文件"
-        - "回到S1步骤重新执行"
-        - "记录错误原因避免重复"
-        
-    - name: "CODE_FIX_REORDER"
-      description: "修复元素顺序"
-      when: "Schema验证失败（元素顺序）"
-      steps:
-        - "读取OpenXML Schema顺序要求"
-        - "调整代码中元素创建顺序"
-        - "重新编译验证"
-        
-    - name: "CODE_FIX_WIDTHS"
-      description: "修复表格宽度"
-      when: "表格列宽不匹配"
-      steps:
-        - "检查GridColumn宽度定义"
-        - "检查TableCellWidth定义"
-        - "统一为Dxa类型并匹配数值"
-        - "重新编译验证"
-        
-    - name: "CONTENT_FIX_PLACEHOLDERS"
-      description: "修复占位符"
-      when: "检测到占位符文本"
-      steps:
-        - "搜索所有占位符模式"
-        - "替换为实际内容或删除"
-        - "重新编译验证"
+        - "重新写 visual_system brief"
+        - "重做 cover-page 和 closing-summary"
+        - "至少加入一个表格/图/diagram（若内容适合）"
+        - "重新调用 generate_document"
 
-  # === 恢复决策树 ===
-  decision_tree:
-    - if: "P0错误"
-      then: "必须修复，不修复不交付"
-    - if: "P1错误"
-      then: "优先修复，无法修复则向用户说明"
-    - if: "P2错误≥2个"
-      then: "建议修复，记录改进点"
-    - if: "P2错误<2个"
-      then: "可交付，注明待改进"
-    - if: "P3错误"
-      then: "不阻塞交付，作为建议"
+decision_tree:
+  - if: "P0错误"
+    then: "必须修复，不修复不交付"
+  - if: "P1错误"
+    then: "优先修复；若用户要求极简 plain 文档才可说明跳过"
+  - if: "P2质量警告影响成品观感"
+    then: "重生成修复"
+  - if: "P3偏好问题"
+    then: "不阻塞，可作为后续优化"

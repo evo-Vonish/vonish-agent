@@ -15,7 +15,7 @@ import { BrowserRenderer } from './BrowserRenderer';
 import { ReaderRenderer } from './ReaderRenderer';
 import { TerminalRenderer } from './TerminalRenderer';
 import { SideChatTab } from './SideChatTab';
-import { WorkbenchFileComposer } from './WorkbenchFileComposer';
+import { Composer } from '@/components/composer';
 
 // File extensions we can hand off to the OS default app (Office / PDF viewer).
 const OFFICE_EXTS = new Set(['docx', 'doc', 'pptx', 'ppt', 'xlsx', 'xls', 'pdf', 'csv']);
@@ -268,7 +268,7 @@ export function WorkbenchPanel() {
               </div>
             ))}
         </div>
-        {activeTab?.type === 'file' && <WorkbenchFileComposer tab={activeTab} />}
+        {activeTab?.type === 'file' && activeTab.path && <Composer fileTab={activeTab} />}
       </div>
 
       {pendingClose && (

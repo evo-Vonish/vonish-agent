@@ -149,7 +149,7 @@ class ChatStreamRequest(BaseModel):
     directory_access_mode: str = Field(default="request_external", description="locked_workspace / request_external")
     chat_mode: str = Field(
         default="chat",
-        description="UI surface the turn was sent from: 'chat' (result-first) / 'work' / 'code' (process-first)",
+        description="UI surface the turn was sent from: 'chat' (result-first) / 'build' (make-something) / 'design' (design workspace). Legacy 'work'/'code' normalize to 'build'.",
     )
     resources: list[dict[str, Any]] = Field(
         default_factory=list, description="Attached resource references"
@@ -158,7 +158,11 @@ class ChatStreamRequest(BaseModel):
         default_factory=list, description="User-selected workbench references"
     )
     modes: list[str] = Field(
-        default_factory=list, description="Tool modes activated from the composer mode drawer (e.g. research, deck)"
+        default_factory=list, description="One-shot capability cards attached to this turn (e.g. research, deck)"
+    )
+    design_context: dict[str, Any] | None = Field(
+        default=None,
+        description="Design-surface workspace snapshot: {pages, active_page_id, active, events}. Rendered into the message-tail note on design turns only.",
     )
 
 
@@ -175,20 +179,215 @@ class ThinkingSummaryRequest(BaseModel):
     model: str = Field(default="deepseek-v4-pro", description="Model to use")
 
 
+# Chat SURFACE modes (distinct from the tool-pack modes above). The frontend
+# sends one of these; legacy persisted turns may still send 'work'/'code'.
+_VALID_CHAT_MODES = {"chat", "build", "design"}
+
+
+def _normalize_chat_mode(value: Any) -> str:
+    """Coerce an incoming chat SURFACE mode to a known surface.
+
+    Legacy 'work'/'code' fold into 'build'; anything unknown also falls back to
+    'build' (never crash, never drop the turn). 'chat' and 'design' pass through.
+    """
+    v = str(value or "").strip().lower()
+    if v in _VALID_CHAT_MODES:
+        return v
+    return "build"
+
+
 def _format_modes(modes: list[str]) -> str:
-    """Render user-activated tool modes into a forcing directive for the model."""
+    """Render one-shot capability cards as a cache-safe tail system note."""
     from agent.mode_registry import MODES
 
     valid = [m for m in modes if m in MODES]
     if not valid:
         return ""
-    names = "、".join(MODES[m].title for m in valid)
+    entries = ", ".join(f"{m} ({MODES[m].title})" for m in valid)
     return (
-        f"[用户已启用工具板块 / Activated tool modes: {names}]\n"
-        "The user explicitly activated these modes for this task. You MUST use their tools and follow "
-        "their injected workflow rules (the relevant tools + guidance are already loaded into your "
-        "context). Treat this as a directive, not an option — read and apply the mode's guidance before answering."
+        f"[本轮能力卡片 / Turn capability cards: {entries}]\n"
+        "The user attached these capability cards to this turn. They are hints, not preloaded context. "
+        f"Call load_mode with modes={[m for m in valid]!r} before using the associated gated tools, then continue the user's task. "
+        "Do not call load_mode again for a mode already loaded during this run, and do not use every card mechanically when it is irrelevant."
     )
+
+
+# Design-surface workspace tail-note rendering. The two section labels below are
+# LOAD-BEARING: DESIGN_MODE_RULES in prompt_blocks.py references them verbatim, so
+# they must stay byte-for-byte identical.
+_DESIGN_PAGES_CAP = 30
+_DESIGN_EVENTS_CAP = 10
+_DESIGN_EVENT_MAX_CHARS = 300
+
+
+def _design_float(value: Any) -> float:
+    """Coerce a size-ish value to float, defaulting to 0.0 (never raises)."""
+    if isinstance(value, bool):
+        return 0.0
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _design_rel_time(value: Any) -> str | None:
+    """Render an ms-epoch timestamp as a relative Chinese time, or None if invalid.
+
+    刚刚 (<1min) / N分钟前 / N小时前 / N天前. Bools, non-numbers and
+    non-positive values are treated as missing → None (fragment omitted).
+    """
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    if value <= 0:
+        return None
+    delta = time.time() - value / 1000.0
+    if delta < 0:
+        delta = 0.0
+    if delta < 60:
+        return "刚刚"
+    if delta < 3600:
+        return f"{int(delta // 60)}分钟前"
+    if delta < 86400:
+        return f"{int(delta // 3600)}小时前"
+    return f"{int(delta // 86400)}天前"
+
+
+def _design_revision(value: Any) -> int | None:
+    """Coerce a page/active revision to a non-negative int, or None if invalid.
+
+    Bools, non-numbers, non-integral floats and negatives are all treated as
+    missing → None (the '修订 N' fragment is then omitted). Never raises.
+    """
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value if value >= 0 else None
+    if isinstance(value, float) and value.is_integer() and value >= 0:
+        return int(value)
+    return None
+
+
+_DESIGN_SELECTION_TEXT_CAP = 80
+
+
+def _design_active_block(active: Any) -> str | None:
+    """Render the ActiveWorkspaceContext lines, or None for missing/malformed input.
+
+    Shape (the caller prefixes the blank line when appending):
+      当前主工作位置：页面「<title>」(id=<page_id>[, 修订 N])[ · 视图: <mode>]
+      当前选中元素：<tag>[ [data-design-id=<id>]] · <dom_path> · 文本 "<text截80>"   (only when selection present)
+      工作规则：除非用户明确要求跨页面对比、迁移或合并，所有修改默认只针对当前主工作位置的页面。
+
+    A malformed active (non-dict, or missing/empty page_id) yields None so the
+    whole block is skipped — never raises.
+    """
+    if not isinstance(active, dict):
+        return None
+    page_id = active.get("page_id")
+    if page_id in (None, ""):
+        return None
+
+    title = str(active.get("title") or "")
+    loc_segs = [f"id={page_id}"]
+    revision = _design_revision(active.get("revision"))
+    if revision is not None:
+        loc_segs.append(f"修订 {revision}")
+    loc_line = f"当前主工作位置：页面「{title}」(" + ", ".join(loc_segs) + ")"
+    design_mode = active.get("design_mode")
+    if isinstance(design_mode, str) and design_mode.strip():
+        loc_line += f" · 视图: {design_mode.strip()}"
+
+    lines: list[str] = [loc_line]
+
+    selection = active.get("selection")
+    if isinstance(selection, dict):
+        tag = str(selection.get("tag") or "")
+        dom_path = str(selection.get("dom_path") or "")
+        text = str(selection.get("text") or "")
+        design_id = selection.get("design_id")
+        head = tag
+        if design_id not in (None, ""):
+            head = f"{tag} [data-design-id={design_id}]"
+        lines.append(
+            f'当前选中元素：{head} · {dom_path} · 文本 "{text[:_DESIGN_SELECTION_TEXT_CAP]}"'
+        )
+
+    lines.append(
+        "工作规则：除非用户明确要求跨页面对比、迁移或合并，所有修改默认只针对当前主工作位置的页面。"
+    )
+    return "\n".join(lines)
+
+
+def _design_context_note(ctx: dict | None) -> str | None:
+    """Render the design-workspace snapshot into an ephemeral tail system note.
+
+    Returns None for missing/empty/malformed input (never raises). Shape matches
+    the shared contract: a [Design 工作区状态] page inventory plus an optional
+    [工作区事件] section. Both labels are load-bearing (see the module comment).
+    """
+    if not isinstance(ctx, dict):
+        return None
+
+    raw_pages = ctx.get("pages")
+    pages = (
+        [p for p in raw_pages if isinstance(p, dict) and p.get("id") and p.get("title")]
+        if isinstance(raw_pages, list)
+        else []
+    )
+
+    active_raw = ctx.get("active_page_id")
+    active_id = str(active_raw) if active_raw not in (None, "") else None
+
+    # Active page sorts first (and only it gets the ▶ marker); others keep order.
+    ordered = list(pages)
+    if active_id is not None:
+        for idx, page in enumerate(ordered):
+            if str(page.get("id")) == active_id:
+                ordered.insert(0, ordered.pop(idx))
+                break
+
+    total = len(ordered)
+    shown = ordered[:_DESIGN_PAGES_CAP]
+
+    raw_events = ctx.get("events")
+    events: list[str] = []
+    if isinstance(raw_events, list):
+        for evt in raw_events:
+            if isinstance(evt, str) and evt.strip():
+                events.append(evt[:_DESIGN_EVENT_MAX_CHARS])
+                if len(events) >= _DESIGN_EVENTS_CAP:
+                    break
+
+    if not shown and not events:
+        return None
+
+    lines: list[str] = ["[Design 工作区状态]", f"页面清单（共 {total} 页）："]
+    for page in shown:
+        pid = str(page.get("id"))
+        title = str(page.get("title"))
+        marker = "▶ " if (active_id is not None and pid == active_id) else ""
+        if page.get("has_html"):
+            size = f"有内容 ({_design_float(page.get('html_bytes')) / 1024.0:.1f}KB)"
+        else:
+            size = "空白"
+        segs = [f"id={pid}", size]
+        revision = _design_revision(page.get("revision"))
+        if revision is not None:
+            segs.append(f"修订 {revision}")
+        rel = _design_rel_time(page.get("updated_at"))
+        if rel:
+            segs.append(f"更新于 {rel}")
+        lines.append(f"- {marker}「{title}」 " + " · ".join(segs))
+    if total > _DESIGN_PAGES_CAP:
+        lines.append(f"…另有 {total - _DESIGN_PAGES_CAP} 页未列出")
+
+    note = "\n".join(lines)
+    active_block = _design_active_block(ctx.get("active"))
+    if active_block:
+        note += "\n\n" + active_block
+    if events:
+        note += "\n\n" + "\n".join(["[工作区事件]"] + [f"- {evt}" for evt in events])
+    return note
 
 
 def _format_references(refs: list[dict[str, Any]]) -> str:
@@ -319,24 +518,29 @@ async def chat_stream(
             f"{request.message}\n\n{references_text}" if request.message.strip() else references_text
         )
 
-    # Composer mode drawer: activate the chosen tool modes for this conversation (so
-    # their tools + rules inject into the system prompt) and add a forcing directive.
-    from agent.mode_registry import MODES as _MODES, load_modes as _load_modes
+    # Composer capability cards are one-shot hints. They never mutate loaded-mode
+    # state here and never alter the cached system prompt. AgentLoop appends this
+    # as an ephemeral system message at the model-message tail.
+    from agent.mode_registry import MODES as _MODES
 
     active_modes = [m for m in (request.modes or []) if m in _MODES]
-    if active_modes:
-        _load_modes(conversation_id, active_modes)
-        modes_text = _format_modes(active_modes)
-        if modes_text:
-            effective_message = (
-                f"{effective_message}\n\n{modes_text}" if effective_message.strip() else modes_text
-            )
+    modes_text = _format_modes(active_modes)
+
+    # Design surface only: append the workspace-state snapshot (pages inventory +
+    # events) as an ephemeral message-tail system note. This never touches the
+    # cached system-prompt prefix. Non-design turns keep the exact prior behaviour.
+    turn_system_note = modes_text or None
+    if _normalize_chat_mode(request.chat_mode) == "design":
+        design_note = _design_context_note(request.design_context)
+        turn_system_note = "\n\n".join(p for p in (modes_text, design_note) if p) or None
 
     user_content: list[dict[str, Any]] = [{"type": "text", "text": request.message}]
     if resource_refs:
         user_content.append({"type": "files", "files": resource_refs})
     if references_in:
         user_content.append({"type": "references", "references": references_in})
+    if active_modes:
+        user_content.append({"type": "modes", "modes": active_modes})
 
     selected_workspace_id = request.workspace_id or conversation_id
     user_turn_id: str | None = None
@@ -923,7 +1127,7 @@ async def chat_stream(
         try:
             async for produced in agent_loop.run(
                 conversation_id=conversation_id,
-                user_input=effective_message or "Please review the referenced content.",
+                user_input=effective_message or "Please continue with the capability card attached to this turn.",
                 model_id=request.model,
                 enable_thinking=True,
                 api_key=api_key_value,
@@ -933,7 +1137,8 @@ async def chat_stream(
                 workspace_id=request.workspace_id,
                 permission_mode=request.permission_mode,
                 directory_access_mode=request.directory_access_mode,
-                chat_mode=request.chat_mode,
+                chat_mode=_normalize_chat_mode(request.chat_mode),
+                turn_system_note=turn_system_note,
             ):
                 await run_state.publish(await _handle_produced_event(produced))
         except Exception as exc:
@@ -1203,4 +1408,3 @@ async def polish_text(
     except Exception as e:
         logger.error(f"Polish failed: {e}")
         raise HTTPException(status_code=500, detail=str(e))
-

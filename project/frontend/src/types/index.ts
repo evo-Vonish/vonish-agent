@@ -1,3 +1,26 @@
+/**
+ * Canonical chat SURFACE mode union (sidebar tabs / uiStore.activeMode /
+ * conversation.mode / backend chat_mode). This is DISTINCT from the tool-pack
+ * "mode" system (load_mode / ModeDrawer). Old persisted conversations may carry
+ * the legacy 'work' / 'code' surfaces — both fold into 'build'.
+ */
+export type ChatMode = 'chat' | 'build' | 'design';
+
+/**
+ * Normalize any raw mode value (from the backend, localStorage, or an old
+ * persisted row) onto the current surface union. Legacy 'work' and 'code' both
+ * collapse into 'build'; a missing/undefined mode stays 'chat' (the historical
+ * default); any other unknown non-empty value maps to 'build' so a conversation
+ * is NEVER dropped. Non-destructive — this maps at the API/store boundary and
+ * does not rewrite the persisted DB value.
+ */
+export function normalizeChatMode(raw: unknown): ChatMode {
+  if (raw === 'chat' || raw === 'build' || raw === 'design') return raw;
+  if (raw === 'work' || raw === 'code') return 'build';
+  if (raw === undefined || raw === null || raw === '') return 'chat';
+  return 'build';
+}
+
 export interface Message {
   id: string;
   role: 'user' | 'assistant' | 'system' | 'tool';
@@ -25,6 +48,8 @@ export interface Message {
   toolCalls?: ToolCall[];
   files?: UploadedFileMeta[];
   references?: Reference[];
+  /** One-shot capability cards attached to this user turn. */
+  modes?: string[];
   timestamp: number;
   status?: 'sending' | 'streaming' | 'complete' | 'error';
 }
@@ -196,7 +221,7 @@ export interface Conversation {
   createdAt: number;
   updatedAt: number;
   messageCount: number;
-  mode?: 'chat' | 'work' | 'code';
+  mode?: ChatMode;
   metadata?: Record<string, unknown>;
 }
 

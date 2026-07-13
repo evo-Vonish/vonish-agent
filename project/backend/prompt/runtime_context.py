@@ -21,7 +21,6 @@ from __future__ import annotations
 import platform
 import shutil
 import sys
-from datetime import datetime
 from functools import lru_cache
 
 from core.config import settings
@@ -72,18 +71,14 @@ def probe_environment() -> dict:
     }
 
 
-def _workspace_line(conversation_id: str) -> str:
-    """Coarse, cache-friendly workspace status: path + missing/empty/non-empty."""
+def _workspace_root(conversation_id: str) -> str:
+    """The workspace PATH only — stable per conversation, so cache-safe in the
+    system prompt. The live *state* (empty/non-empty, file counts) changes every
+    turn and is intentionally NOT here; it goes to the tail reminder instead."""
     try:
         from services.git_service import workspace_root
 
-        root = workspace_root(conversation_id)
-        if not root.is_dir():
-            return f"{root} (not created yet — created on first write)"
-        has_entries = any(root.iterdir())
-        git_state = "initialized" if (root / ".git").exists() else "not initialized"
-        bucket = "non-empty" if has_entries else "empty"
-        return f"{root} ({bucket} · git timeline {git_state})"
+        return str(workspace_root(conversation_id))
     except Exception as exc:  # never let the prompt build fail on a probe
         logger.warning("runtime_context workspace probe failed: %s", exc)
         return "unavailable"
@@ -129,8 +124,11 @@ def build_runtime_context(model, conversation_id: str, chat_mode: str) -> str:
             "server fonts are installed"
         ),
         f"- Conversation: {str(conversation_id)[:8]} · surface mode: {chat_mode}",
-        f"- Date: {datetime.now().strftime('%Y-%m-%d (%A)')}",
-        f"- Workspace root: {_workspace_line(conversation_id)}",
+        f"- Workspace root: {_workspace_root(conversation_id)}",
         "- Deliverables belong in `outputs/` inside the workspace.",
+        # NOTE: the current date and live workspace state are DELIBERATELY absent
+        # here — they change between turns and would bust the system-prompt cache
+        # prefix. They are injected fresh at the message TAIL each round via
+        # agent.tail_reminders (append-only, cache-safe).
     ]
     return "\n".join(lines)

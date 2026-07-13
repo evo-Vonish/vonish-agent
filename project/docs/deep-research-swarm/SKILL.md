@@ -17,6 +17,27 @@ Orchestrate multi-agent epistemic triangulation: diverge across research dimensi
 
 **Adaptive routing** ensures the pipeline fits the task: wide-search topics get a two-stage parallel swarm (breadth then depth); file-based tasks skip or augment external search; focused queries go straight to dimension decomposition.
 
+## Research Is Not Search
+
+When the user asks for "research", "deep research", "investigate", "调研", or "深度研究", do not complete the request with a single search call or a list of snippets. A valid research run must include:
+
+1. Intent routing and scope definition.
+2. Multiple independent sources or clearly justified file-only evidence.
+3. Source fetching/extraction or equivalent evidence inspection.
+4. Evidence curation: usable findings, conflicts, gaps, freshness limits.
+5. Synthesis or a handoff into a writing/report artifact workflow.
+
+`research_search` is only a low-level discovery step. `research` / `deep_research` or an equivalent multi-step workflow is the expected path for research.
+
+## Research Article / Report Deliverable
+
+If the user asks for a "research article", "research report", "研究文章", "研究报告", whitepaper, or any written research deliverable:
+
+- First run the research evidence workflow in this skill.
+- Then read and follow the `report-writing` skill.
+- Create an actual written artifact, not only a chat summary. If no exact format is specified, deliver Markdown plus a formatted DOCX by default.
+- Save research artifacts under `{workspace}/research/` and written deliverables under the workspace/output path required by the writing/artifact tool.
+
 ## Browser Use Policy
 
 Browser automation is an auxiliary research aid, not a required phase. Prefer the research/search/fetch pipeline for ordinary source discovery and page extraction.

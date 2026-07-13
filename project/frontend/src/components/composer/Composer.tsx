@@ -13,7 +13,9 @@ import { InteractionBar } from './InteractionBar';
 import { ReferenceBar } from './ReferenceBar';
 import { SessionOptionsRow } from './SessionOptionsRow';
 import { WorkflowStatusBar } from './WorkflowStatusBar';
-import { useReferenceStore } from '@/stores/referenceStore';
+import { useReferenceStore, type NewReference } from '@/stores/referenceStore';
+import { useSelectionStore } from '@/stores/selectionStore';
+import { useWorkbenchStore, type WorkbenchTab } from '@/stores/workbenchStore';
 import {
   useScopedConversationId,
   useScopedDraft,
@@ -23,6 +25,37 @@ import {
 
 interface ComposerProps {
   className?: string;
+  /** When set, this is the SAME composer moved onto an open workbench file:
+   *  it auto-attaches the file (or a selection within it) as a reference on send
+   *  and shows a "当前文件" chip. Absent = the normal center/side composer. */
+  fileTab?: WorkbenchTab;
+}
+
+/** A reference chip describing an open workbench file (auto-attached on send). */
+function fileTabReference(tab: WorkbenchTab): NewReference {
+  return {
+    sourceType: 'file-selection',
+    sourceId: tab.id,
+    title: tab.title || tab.path || '当前文件',
+    preview: `当前打开文件：${tab.path || tab.title}`,
+    location: { filePath: tab.path, workspaceId: tab.workspaceId ?? undefined },
+    payload: { scope: 'active-file', kind: tab.kind, mimeType: tab.mimeType, editable: tab.editable },
+  };
+}
+
+function refTargetsTab(ref: NewReference | null | undefined, tab: WorkbenchTab): boolean {
+  const loc = ref?.location;
+  if (!loc?.filePath || !tab.path || loc.filePath !== tab.path) return false;
+  return !(tab.workspaceId && loc.workspaceId && tab.workspaceId !== loc.workspaceId);
+}
+
+/** Guess whether a file prompt edits vs merely inspects — drives the preview badge. */
+function inferFileActivity(prompt: string): 'thinking' | 'modifying' {
+  return /(改|修改|编辑|删|删除|替换|更新|修复|重写|调整|优化|edit|modify|change|remove|delete|replace|fix|rewrite|update)/i.test(
+    prompt,
+  )
+    ? 'modifying'
+    : 'thinking';
 }
 
 const LINE_HEIGHT = 22;
@@ -30,13 +63,13 @@ const MAX_COLLAPSED_ROWS = 3;
 const MIN_ROWS = 1;
 const MAX_EXPANDED_HEIGHT = 320;
 const ACCEPTED_FILES = '.txt,.md,.markdown,.pdf,.doc,.docx,.ppt,.pptx,.jpg,.jpeg,.png,.webp,.gif';
-const modePlaceholders = {
+const modePlaceholders: Record<'chat' | 'build' | 'design', string> = {
   chat: 'Ask, compare, or reason through evidence',
-  work: 'Describe a task or ask a question',
-  code: 'Describe a task or ask a question',
+  build: 'Describe a task or ask a question',
+  design: '描述你想要的设计…',
 };
 
-export function Composer({ className }: ComposerProps) {
+export function Composer({ className, fileTab }: ComposerProps) {
   const [text, setText] = useState('');
   const [expanded, setExpanded] = useState(false);
   const [polishing, setPolishing] = useState(false);
@@ -64,8 +97,16 @@ export function Composer({ className }: ComposerProps) {
   const isStreaming = useScopedIsStreaming();
   const pendingInteraction = useScopedPendingInteraction();
   const referenceCount = useReferenceStore((state) => state.references.length);
-  const modeCount = useModeStore((state) => state.activeModes.length);
+  const addReference = useReferenceStore((state) => state.addReference);
+  const references = useReferenceStore((state) => state.references);
+  const currentSelection = useSelectionStore((state) => state.current);
+  const setFileActivity = useWorkbenchStore((state) => state.setFileActivity);
+  const modeCount = useModeStore((state) => state.pendingModes.length);
   const activeMode = useUIStore((state) => state.activeMode);
+  // The design surface strips session-scaffolding affordances (workspace
+  // selector, capability cards) — the design chat column drives the canvas,
+  // not a general-purpose session.
+  const isDesign = activeMode === 'design';
   const composerFocusNonce = useUIStore((state) => state.composerFocusNonce);
   const { t } = useI18n();
   // Attachments, editing and the context-usage limit are CENTER-ONLY affordances
@@ -104,11 +145,32 @@ export function Composer({ className }: ComposerProps) {
     setOriginalText('');
   };
 
+  const isLoadingConversation = useChatStore((s) => s.isLoadingConversation);
+
   const handleSend = useCallback(() => {
     const trimmed = text.trim();
     // References/attachments only participate on the center conversation this phase.
-    const extras = isCenter ? scopedAttachments.length + referenceCount : 0;
-    if ((!trimmed && extras === 0) || isStreaming || contextLimitReached) return;
+    const extras = isCenter ? scopedAttachments.length + referenceCount + modeCount : 0;
+    // isLoadingConversation: block sends into a conversation whose message load
+    // hasn't been confirmed complete (owner rule — no acting on half-loaded state).
+    if ((!trimmed && extras === 0) || isStreaming || contextLimitReached || (isCenter && isLoadingConversation)) return;
+    // Workbench file composer: auto-attach the file (or a selection within it) as
+    // a reference so "改这个文件" always carries its target — same behavior the
+    // old clone had, now on the real composer.
+    if (fileTab?.path) {
+      const selDraft = currentSelection?.draft;
+      const alreadyReferenced = references.some((ref) => refTargetsTab(ref, fileTab));
+      const ref = refTargetsTab(selDraft, fileTab)
+        ? selDraft ?? null
+        : alreadyReferenced
+          ? null
+          : fileTabReference(fileTab);
+      if (ref) addReference(ref);
+      useSelectionStore.getState().setSelection(null);
+      if (trimmed) {
+        setFileActivity(fileTab.id, { status: inferFileActivity(trimmed), prompt: trimmed, startedAt: Date.now() });
+      }
+    }
     void sendMessage(trimmed, scopedConversationId ? { targetConversationId: scopedConversationId } : undefined);
     setText('');
     setInputText('');
@@ -117,16 +179,28 @@ export function Composer({ className }: ComposerProps) {
       textareaRef.current.style.height = 'auto';
     }
   }, [
+    addReference,
     contextLimitReached,
+    currentSelection,
+    fileTab,
     isCenter,
+    isLoadingConversation,
     isStreaming,
+    references,
     referenceCount,
+    modeCount,
     scopedAttachments.length,
     scopedConversationId,
     sendMessage,
+    setFileActivity,
     setInputText,
     text,
   ]);
+
+  // Clear the file preview badge when this file's turn finishes streaming.
+  useEffect(() => {
+    if (fileTab && !isStreaming) setFileActivity(fileTab.id, null);
+  }, [fileTab, isStreaming, setFileActivity]);
 
   const handleStop = useCallback(() => {
     if (scopedConversationId) stopGenerationForConversation(scopedConversationId);
@@ -182,7 +256,8 @@ export function Composer({ className }: ComposerProps) {
 
   const canSend =
     !contextLimitReached &&
-    (Boolean(text.trim()) || (isCenter && (scopedAttachments.length > 0 || referenceCount > 0)));
+    !(isCenter && isLoadingConversation) &&
+    (Boolean(text.trim()) || (isCenter && (scopedAttachments.length > 0 || referenceCount > 0 || modeCount > 0)));
   const showExpandToggle = text.length > 0;
 
   // Context ring gauge geometry (matches design's .ring atom).
@@ -199,14 +274,24 @@ export function Composer({ className }: ComposerProps) {
       className={cn('relative z-20 flex-shrink-0 border-t border-border bg-background/86 px-4 py-3 shadow-[0_-18px_48px_rgba(0,0,0,0.28)] backdrop-blur-xl', className)}
     >
       <div className="mx-auto max-w-[700px]">
-        {/* Workspace selector — only before conversation starts (center only) */}
-        {isCenter && (
+        {/* Workspace selector — only before conversation starts (center only,
+            not on the design surface) */}
+        {isCenter && !isDesign && (
           <div className="mb-2 flex items-center gap-1">
             <SessionOptionsRow />
           </div>
         )}
 
         {isCenter && <WorkflowStatusBar />}
+
+        {/* Workbench file context — the same composer, now anchored to an open
+            file. Shows which file the message will reference. */}
+        {fileTab?.path && (
+          <div className="mb-1.5 flex items-center gap-2 rounded-md border border-border bg-surface px-3 py-1.5 text-xs text-foreground-muted">
+            <Sparkles className="h-3.5 w-3.5 shrink-0 text-primary" />
+            <span className="min-w-0 flex-1 truncate">当前文件：{fileTab.path}</span>
+          </div>
+        )}
 
         {/* The interactive approve/answer bar is center-only (it reads/acts on the
             current conversation). In the side panel we show a passive notice so the
@@ -266,18 +351,20 @@ export function Composer({ className }: ComposerProps) {
               />
             )}
 
-            {isCenter && <ModeChips />}
+            {isCenter && !isDesign && modeCount > 0 && (
+              <ModeChips stacked={scopedAttachments.length > 0 || referenceCount > 0} />
+            )}
 
             {/* ── Composer card ── */}
             <div
               className={cn(
                 'relative rounded-[13px] border shadow-[0_18px_44px_rgba(0,0,0,0.45)] transition-all duration-200',
                 contextLimitReached ? 'border-error/35' : 'border-border focus-within:border-primary/50',
-                isCenter && (scopedAttachments.length > 0 || referenceCount > 0) && 'rounded-t-none',
+                isCenter && (scopedAttachments.length > 0 || referenceCount > 0 || modeCount > 0) && 'rounded-t-none',
               )}
               style={{ background: 'rgba(16,17,19,0.96)' }}
             >
-              {isCenter && <ModeDrawer />}
+              {isCenter && !isDesign && <ModeDrawer />}
 
               {contextLimitReached ? (
                 /* ── A6 hard block: entire input area replaced ── */
@@ -367,24 +454,26 @@ export function Composer({ className }: ComposerProps) {
 
                         <ConfigPanel />
 
-                        <button
-                          type="button"
-                          onClick={() => useModeStore.getState().toggleDrawer()}
-                          className={cn(
-                            'relative flex h-[30px] w-[30px] flex-shrink-0 items-center justify-center rounded-lg border transition-colors',
-                            modeCount > 0
-                              ? 'border-primary/40 text-primary'
-                              : 'border-border text-foreground-muted hover:border-primary/40 hover:text-primary',
-                          )}
-                          title="工具板块 · Modes"
-                        >
-                          <Layers className="h-4 w-4" />
-                          {modeCount > 0 && (
-                            <span className="absolute -right-1 -top-1 grid h-3.5 w-3.5 place-items-center rounded-full bg-primary text-[8px] font-semibold text-background">
-                              {modeCount}
-                            </span>
-                          )}
-                        </button>
+                        {!isDesign && (
+                          <button
+                            type="button"
+                            onClick={() => useModeStore.getState().toggleDrawer()}
+                            className={cn(
+                              'relative flex h-[30px] w-[30px] flex-shrink-0 items-center justify-center rounded-lg border transition-colors',
+                              modeCount > 0
+                                ? 'border-primary/40 text-primary'
+                                : 'border-border text-foreground-muted hover:border-primary/40 hover:text-primary',
+                            )}
+                            title="添加能力卡片"
+                          >
+                            <Layers className="h-4 w-4" />
+                            {modeCount > 0 && (
+                              <span className="absolute -right-1 -top-1 grid h-3.5 w-3.5 place-items-center rounded-full bg-primary text-[8px] font-semibold text-background">
+                                {modeCount}
+                              </span>
+                            )}
+                          </button>
+                        )}
 
                         <ModelSelectorPill />
 

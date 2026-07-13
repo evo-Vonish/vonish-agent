@@ -57,7 +57,7 @@ Agent 引擎是系统的核心，负责模型交互、工具调用和多轮循�
 
 **关键组件**:
 - **Agent Loop** (`agent_loop.py`): 主循环控制器，管理 think -> act -> observe 循环
-- **Model Adapter** (`model_adapter.py`): 统一 DeepSeek 和 Kimi 的调用接口
+- **Model Adapter** (`model_adapter.py`): 统一 DeepSeek V4 Pro、Kimi K2.7 Code 和 GLM-5.2 的调用接口
 - **Tool Registry** (`tool_registry.py`): 工具白名单注册与发现
 - **Tool Executor** (`tool_executor.py`): 工具调用执行引擎
 - **Tool Parser** (`tool_parser.py`): 解析模型输出的 JSON 工具调用
@@ -112,5 +112,5 @@ Services 层提供上传、解析、嵌入、搜索和爬虫等业务能力。
 | ORM | SQLAlchemy (async) |
 | 数据库 | PostgreSQL 16 |
 | 向量搜索 | pgvector |
-| 模型 API | DeepSeek V4, Kimi K2 |
+| 模型 API | DeepSeek V4 Pro, Kimi K2.7 Code, GLM-5.2 |
 | 部署 | Docker + Docker Compose |

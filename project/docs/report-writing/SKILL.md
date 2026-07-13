@@ -26,6 +26,12 @@ Orchestrate the full lifecycle of professional long-form reports: outline design
 conversion. Put system-like rules, task details, input paths, and output paths
 into `Agent.prompt`; newly created subagents do not inherit parent context.
 
+## Trigger Contract
+
+Use this skill after the evidence phase whenever the user asks for a research article, research report, 研究文章, 研究报告, whitepaper, professional analysis, or any written research deliverable. The deliverable is a file-first artifact, not a chat-only response.
+
+Do not confuse this with ordinary web search. Search tools collect evidence; this skill turns the evidence into a structured written artifact.
+
 If the user explicitly requests an output format, deliver that format. If the user does not specify a format, deliver `.docx` by default. Workflow artifacts may still be generated in Markdown (`.md`) as intermediate files; when `.docx` delivery is needed, use the docx skill's md2docx route to convert the generated Markdown artifact.
 
 ## Workflow Decision Tree
@@ -101,7 +107,7 @@ The downstream pipeline (Stage 1–4) is identical regardless of artifact source
 
 **Process**:
 1. Parse outline: extract chapters, word counts, dependencies
-2. **Resolve all writer configuration** before creating any sub-agent (style, color scheme, instructions — see content.md)
+2. **Resolve all writer configuration** before creating any sub-agent (style, visual system, chart/table expectations, instructions — see content.md)
 3. Chapter grouping: independent → parallelize; dependent → serialize with context handoff
    **Round dispatch** (for stages with 3+ chapters):
    Parallel tasks CANNOT see each other's output. Before dispatching, analyze dependencies:
@@ -133,6 +139,7 @@ Each editor can pass or delegate rewrites. Rewrites happen in-place.
 2. **Deduplicate citations by URL**: footnote definitions sharing the same URL are merged; keep each section's `[^id]` references as written (the downstream docx/pdf conversion renumbers by appearance). Identical `[^id]` defs that repeat across sections are collapsed to one.
 3. Final validation: cross-references, heading hierarchy, every `[^id]` reference has a matching definition
 4. Convert to `.docx` by default using the docx skill's md2docx route. **Read [docx-format.md](./docx-format.md) before conversion** to ensure the output meets professional document standards (cover page, TOC, typography, tables, page layout). User-specified format overrides. Both `.md` and formatted file are delivered.
+5. For a polished `.docx`, preserve the report bookends in the final structure: a designed cover page at the start and a closing/recommendations or closing-summary page at the end. The cover establishes context; the closing synthesizes the decision, next step, or takeaway.
 
 ## Core Principles
 
@@ -147,13 +154,15 @@ Each editor can pass or delegate rewrites. Rewrites happen in-place.
 9. **Citation integrity.** Writers cite sources with standard Markdown footnotes — `[^id]` in body text plus a `[^id]: Title. Date. URL` definition at the end of their section. Build each footnote directly from the search result's Title / URL / Date. See [citation.md](./citation.md).
 10. **User-provided sources reach writers.** Research-stage extractions (dim files) inevitably lose exact figures, formulas, and nuanced arguments. When the user supplied reference files or URLs, include the relevant original paths in each writer's task prompt — even though research agents already read them. Select per-chapter, not dump all.
 11. **Strict UTF-8.** When reading or concatenating `_sec{NN}.md` files during assembly, always use `encoding='utf-8'` with no error handler. On `UnicodeDecodeError`, re-dispatch the writer for the corrupted section. Never fall back to `latin-1`, `gbk`, `cp1252`, `errors='ignore'`, or `errors='replace'` — these convert a detectable error into silent mojibake in the delivered `.docx`.
+12. **Designed visual system.** Unless the user explicitly asks for default/plain formatting, never deliver a document that looks like Word defaults. Define a deliberate visual system: non-default-looking typography through the artifact engine, coordinated figures/tables, purposeful spacing, and designed cover/closing bookends.
+13. **Visual evidence where useful.** When data, process, product context, or comparison is central to the report, include tables, charts, diagrams, or captioned figures. Do not make a long document paragraph-only when a visual would improve comprehension.
 
 ## Reference Files
 
 | File | When to Read | Content |
 |------|-------------|---------|
 | [outline.md](./outline.md) | Before Stage 1 | Outline methodology, format spec, sub-agent strategy |
-| [content.md](./content.md) | Before Stage 2 | Resolution principle, prompt templates, writing standards, color schemes |
+| [content.md](./content.md) | Before Stage 2 | Resolution principle, prompt templates, writing standards, visual system briefs |
 | [review.md](./review.md) | Before Stage 3 | Editor roles, review criteria, quality gates |
 | [citation.md](./citation.md) | Before Stage 2 and assembly | Standard footnote format, source tiers, URL dedup |
 | [styles/*.md](./styles/) | Before Stage 2 | Domain-specific voice, tone, conventions |

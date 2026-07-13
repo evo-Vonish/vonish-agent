@@ -12,7 +12,7 @@ AI Agent 工作台 — 多模型、多工具、流式 SSE、Workspace 隔离、�
 |----|------|
 | 后端 | Python 3.12 + FastAPI + SQLAlchemy (async) + SQLite |
 | 前端 | React 18 + TypeScript + Vite + Tailwind CSS + Zustand |
-| 模型 | DeepSeek V4 Pro (主), Kimi (备) |
+| 模型 | DeepSeek V4 Pro, Kimi K2.7 Code, GLM-5.2 |
 | 依赖 | openai SDK, jupyter_client, python-pptx, python-docx, PyPDF2 |
 
 ## 2. 启动方式
@@ -53,7 +53,7 @@ VonishAgent/
         agent_loop.py          # Agent 循环、context 构建、SSE 流、pause/resume
         tool_executor.py       # 工具调度 + 所有 handler
         tool_registry.py       # 工具注册 (16 个工具)
-        model_adapter.py       # DeepSeek/Kimi 适配器
+        model_adapter.py       # DeepSeek/Kimi/GLM 适配器
         interaction_tools.py   # ask_user_question/request_approval/set_todo_list
         tool_handlers/
           search_workspace.py  # grep 工具

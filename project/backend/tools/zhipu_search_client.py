@@ -56,6 +56,7 @@ async def search(
     recency: str = "noLimit",
     content_size: str | None = None,
     mode: str = "overview",
+    timeout_ms: int | None = None,
 ) -> dict[str, Any]:
     """Run a Zhipu web search and return a hollow-search-core-compatible result dict.
 
@@ -96,7 +97,8 @@ async def search(
     }
 
     try:
-        async with httpx.AsyncClient(timeout=httpx.Timeout(30.0, connect=8.0), trust_env=False) as client:
+        request_timeout = max(3.0, min(float(timeout_ms or 30_000) / 1000.0, 120.0))
+        async with httpx.AsyncClient(timeout=httpx.Timeout(request_timeout, connect=min(8.0, request_timeout)), trust_env=False) as client:
             resp = await client.post(f"{base}{_SEARCH_PATH}", json=payload, headers=headers)
             try:
                 body = resp.json()
@@ -165,7 +167,7 @@ def _error_detail(payload: Any) -> str:
 
 async def search_fallback(
     query: str, mode: str = "overview", max_results: int = 10, language: str | None = None,
-    engine: str | None = None,
+    engine: str | None = None, timeout_ms: int | None = None,
 ) -> dict[str, Any] | None:
     """Best-effort fallback used by the tool handlers when hollow-search-core is down.
 
@@ -181,7 +183,7 @@ async def search_fallback(
     if not is_configured():
         return None
     try:
-        result = await search(query, max_results=max_results, mode=mode, engine=engine)
+        result = await search(query, max_results=max_results, mode=mode, engine=engine, timeout_ms=timeout_ms)
         result["fallback"] = True
         result["fallback_reason"] = "hollow-search-core unavailable; used Zhipu web search"
         return result

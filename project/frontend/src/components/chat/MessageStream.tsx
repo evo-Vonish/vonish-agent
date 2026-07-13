@@ -4,8 +4,9 @@ import type { Message } from '@/types';
 import { MessageBubble } from './MessageBubble';
 import { WelcomeScreen } from './WelcomeScreen';
 import { useChatStore } from '@/stores/chatStore';
+import { useUIStore } from '@/stores/uiStore';
 import { useScopedMessages, useScopedIsStreaming, useScopedConversationId } from '@/hooks/useConversationScope';
-import { Loader2, MessageSquare } from 'lucide-react';
+import { Loader2, MessageSquare, Palette } from 'lucide-react';
 
 interface MessageStreamProps {
   className?: string;
@@ -79,6 +80,7 @@ export function MessageStream({ className }: MessageStreamProps) {
   const isStreaming = useScopedIsStreaming();
   const scopedConversationId = useScopedConversationId();
   const isCenterScope = useChatStore((s) => scopedConversationId === s.currentConversationId);
+  const activeMode = useUIStore((s) => s.activeMode);
   const editingTurn = useChatStore((s) => s.editingTurn);
   const isLoadingConversation = useChatStore((s) => s.isLoadingConversation);
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -221,7 +223,7 @@ export function MessageStream({ className }: MessageStreamProps) {
     return (
       <div className="flex flex-1 items-center justify-center py-10" role="status" aria-live="polite">
         <Loader2 className="h-5 w-5 animate-spin text-foreground-subtle" />
-        <span className="ml-2 text-sm text-foreground-subtle">正在加载对话…</span>
+        <span className="ml-2 text-sm text-foreground-subtle">正在加载会话中…</span>
       </div>
     );
   }
@@ -230,7 +232,25 @@ export function MessageStream({ className }: MessageStreamProps) {
   // model selector and task chips all target the current conversation, so
   // rendering it inside a side scope would silently drive the main agent.
   if (messages.length === 0) {
-    if (isCenterScope) return <WelcomeScreen />;
+    if (isCenterScope) {
+      // Design surface hosts this stream in a ~340px column — the full-page
+      // WelcomeScreen hero doesn't fit. Show a compact empty state instead;
+      // chat/build still get the WelcomeScreen (byte-identical behavior).
+      if (activeMode === 'design') {
+        return (
+          <div className="flex flex-1 flex-col items-center justify-center gap-2.5 px-6 py-10 text-center">
+            <span className="grid h-10 w-10 place-items-center rounded-xl border border-border bg-surface text-primary">
+              <Palette className="h-5 w-5" />
+            </span>
+            <div className="text-[13px] font-medium text-foreground">设计会话</div>
+            <div className="max-w-[280px] text-[12px] leading-5 text-foreground-muted">
+              描述你想要的设计，Claude 会把产物呈现在右侧画布。用下方输入框开始。
+            </div>
+          </div>
+        );
+      }
+      return <WelcomeScreen />;
+    }
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-2.5 px-6 py-10 text-center">
         <span className="grid h-10 w-10 place-items-center rounded-xl border border-border bg-surface text-primary">

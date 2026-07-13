@@ -1,3 +1,4 @@
+import { normalizeChatMode } from '@/types';
 import type {
   Conversation,
   GitDiffResult,
@@ -20,7 +21,8 @@ interface BackendConversation {
   created_at: string;
   updated_at: string;
   message_count: number;
-  mode?: 'chat' | 'work' | 'code';
+  // Raw backend value: may still be a legacy 'work' / 'code' surface for old rows.
+  mode?: string;
   metadata?: Record<string, unknown>;
 }
 
@@ -52,6 +54,38 @@ interface BackendModel {
 export interface StreamEvent {
   event: string;
   data: Record<string, unknown>;
+}
+
+/**
+ * Design-surface workspace snapshot sent as an ephemeral message-tail note.
+ * Field names are the on-the-wire contract the backend renders verbatim; only
+ * sent when the turn originates from the design surface. `events` are already
+ * human-readable Chinese lines composed by the caller.
+ */
+export interface DesignContextPayload {
+  pages: {
+    id: string;
+    title: string;
+    updated_at: number;
+    has_html: boolean;
+    html_bytes: number;
+    revision: number;
+  }[];
+  active_page_id: string | null;
+  /** Replaceable singleton "current work location" block (rebuilt every send). */
+  active: {
+    page_id: string | null;
+    title: string | null;
+    revision: number | null;
+    design_mode: string;
+    selection: {
+      design_id: string | null;
+      tag: string;
+      dom_path: string;
+      text: string;
+    } | null;
+  };
+  events: string[];
 }
 
 const STREAM_IDLE_TIMEOUT_MS = 45_000;
@@ -100,9 +134,8 @@ function modelDescription(model: BackendModel): string {
 }
 
 function toConversation(conversation: BackendConversation): Conversation {
-  const mode = conversation.mode === 'work' || conversation.mode === 'code' || conversation.mode === 'chat'
-    ? conversation.mode
-    : 'chat';
+  // Read-boundary normalization: legacy 'work' / 'code' rows fold into 'build'.
+  const mode = normalizeChatMode(conversation.mode);
   return {
     id: conversation.id,
     title: conversation.title,
@@ -217,7 +250,7 @@ export async function createConversation(
   title: string,
   model: string,
   metadata: Record<string, unknown> = {},
-  mode: 'chat' | 'work' | 'code' = 'chat',
+  mode: ConversationMode = 'chat',
 ): Promise<Conversation> {
   const response = await fetch('/api/conversations', {
     method: 'POST',
@@ -239,7 +272,7 @@ export async function createConversation(
 
 export async function updateConversationMode(
   conversationId: string,
-  mode: 'chat' | 'work' | 'code',
+  mode: ConversationMode,
 ): Promise<Conversation> {
   const response = await fetch(`/api/conversations/${conversationId}/mode`, {
     method: 'PATCH',
@@ -446,6 +479,7 @@ interface BackendMessage {
   tool_calls?: ToolCall[] | null;
   files?: UploadedFileMeta[] | null;
   references?: Reference[] | null;
+  modes?: string[] | null;
   timestamp: string;
 }
 
@@ -753,6 +787,7 @@ export interface TimelineReplayResult {
     message?: string;
     resources?: UploadedFileMeta[];
     references?: Reference[];
+    modes?: string[];
   };
   rollback?: Record<string, unknown>;
   error?: string;
@@ -943,6 +978,7 @@ export async function streamChat(
     references?: Array<Record<string, unknown>>;
     chatMode?: string;
     modes?: string[];
+    designContext?: DesignContextPayload;
   },
 ): Promise<void> {
   const response = await fetch(`/api/chat/${conversationId}/stream`, {
@@ -960,6 +996,9 @@ export async function streamChat(
       directory_access_mode: options?.directoryAccessMode || 'request_external',
       chat_mode: options?.chatMode || 'chat',
       modes: options?.modes ?? [],
+      // Only present on design-surface turns; omitted entirely otherwise so
+      // non-design sends carry an identical body.
+      ...(options?.designContext ? { design_context: options.designContext } : {}),
       references: options?.references ?? [],
       resources: resources.map((file) => ({
         uri: file.resourceUri,

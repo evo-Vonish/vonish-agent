@@ -3,7 +3,7 @@ import { Menu, PanelRight } from 'lucide-react';
 import { useUIStore } from '@/stores/uiStore';
 import { useWorkbenchStore } from '@/stores/workbenchStore';
 import { MessageStream } from '@/components/chat';
-import { CodeModePlaceholder } from '@/components/chat/CodeModePlaceholder';
+import { DesignWorkspace } from '@/components/design';
 import { Composer } from '@/components/composer';
 import { WorkbenchPanel, SelectionToolbar, InlineAIPrompt } from '@/components/workbench';
 import { useActiveWorkbenchFileComposer } from '@/components/workbench/fileComposerState';
@@ -112,10 +112,10 @@ export function AgentIDEShell() {
           )}
 
           <main className="flex min-w-0 flex-1 flex-col">
-            {conversationOpen && <TopBar />}
+            {conversationOpen && activeMode !== 'design' && <TopBar />}
             <div className="relative flex min-h-0 flex-1 flex-col">
-              {activeMode === 'code' ? (
-                <CodeModePlaceholder />
+              {activeMode === 'design' ? (
+                <DesignWorkspace />
               ) : (
                 <>
                   <MessageStream />

@@ -44,7 +44,8 @@ def test_block_contains_identity_env_conversation_workspace():
     # legitimately contain the full id).
     conv_line = next(line for line in block.splitlines() if line.startswith("- Conversation:"))
     assert "abcd1234" in conv_line and "abcd1234-ffff" not in conv_line
-    assert re.search(r"- Date: \d{4}-\d{2}-\d{2}", block)
+    # Date is DELIBERATELY absent from the frozen block (it lives in the tail).
+    assert "Date:" not in block
     assert "Workspace root:" in block
 
 

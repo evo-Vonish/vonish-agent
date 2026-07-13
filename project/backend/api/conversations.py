@@ -47,12 +47,12 @@ class CreateConversationRequest(BaseModel):
     title: str = Field(default="新对话")
     model: str = Field(default="deepseek-v4-pro")
     context_profile: str = Field(default="balanced")
-    mode: str = Field(default="chat", description="UI surface: chat | work | code")
+    mode: str = Field(default="chat", description="UI surface: chat | build | design")
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 
 class UpdateConversationModeRequest(BaseModel):
-    mode: str = Field(..., description="Move the conversation to this mode: chat | work | code")
+    mode: str = Field(..., description="Move the conversation to this mode: chat | build | design")
 
 
 class RenameConversationRequest(BaseModel):
@@ -97,7 +97,7 @@ class CreateProjectRequest(BaseModel):
     directory_path: str | None = Field(default=None)
     model: str = Field(default="deepseek-v4-pro")
     first_conversation_title: str = Field(default="新对话")
-    mode: str = Field(default="work", description="UI surface for the first project conversation")
+    mode: str = Field(default="build", description="UI surface for the first project conversation")
 
 
 class DeleteAllConversationsRequest(BaseModel):
@@ -136,13 +136,35 @@ class ConversationSearchResponse(BaseModel):
     total: int
 
 
-_VALID_MODES = {"chat", "work", "code"}
+# Chat SURFACE modes. Legacy persisted rows may still hold 'work'/'code'; they
+# are NOT migrated in the DB, only normalized to 'build' at this API boundary.
+_VALID_MODES = {"chat", "build", "design"}
+_LEGACY_MODE_MAP = {"work": "build", "code": "build"}
+# DB-stored strings that surface under a normalized mode. Because legacy rows are
+# left in place, filtering by 'build' must also match persisted 'work'/'code'.
+_MODE_DB_ALIASES: dict[str, tuple[str, ...]] = {"build": ("build", "work", "code")}
 
 
 def _normalize_mode(value: Any) -> str:
-    """Coerce any incoming mode to a known surface, defaulting to 'chat'."""
-    v = str(value or "chat").lower()
-    return v if v in _VALID_MODES else "chat"
+    """Coerce any incoming/stored mode to a known surface.
+
+    Legacy 'work'/'code' fold into 'build'; any other unknown token also maps to
+    'build' so no conversation is ever dropped. A genuinely empty/None value
+    defaults to 'chat'. This is read-time only — DB rows are never rewritten.
+    """
+    v = str(value or "chat").strip().lower()
+    if v in _VALID_MODES:
+        return v
+    return _LEGACY_MODE_MAP.get(v, "build")
+
+
+def _mode_db_values(normalized_mode: str) -> tuple[str, ...]:
+    """DB `mode` strings a normalized surface should match when filtering.
+
+    Legacy 'work'/'code' rows are not migrated, so a 'build' filter must also
+    match them; other surfaces match their own value only.
+    """
+    return _MODE_DB_ALIASES.get(normalized_mode, (normalized_mode,))
 
 
 def _conv_to_response(conv: Conversation, msg_count: int = 0) -> ConversationResponse:
@@ -270,7 +292,7 @@ async def create_conversation(
 async def list_conversations(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
-    mode: str | None = Query(default=None, description="Filter by UI surface: chat | work | code"),
+    mode: str | None = Query(default=None, description="Filter by UI surface: chat | build | design"),
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -279,7 +301,7 @@ async def list_conversations(
     # Count total
     count_q = select(func.count(Conversation.id)).where(Conversation.user_id == uid)
     if mode_filter:
-        count_q = count_q.where(Conversation.mode == mode_filter)
+        count_q = count_q.where(Conversation.mode.in_(_mode_db_values(mode_filter)))
     total = (await db.execute(count_q)).scalar() or 0
 
     # Fetch page with message count
@@ -291,7 +313,7 @@ async def list_conversations(
         .limit(page_size)
     )
     if mode_filter:
-        q = q.where(Conversation.mode == mode_filter)
+        q = q.where(Conversation.mode.in_(_mode_db_values(mode_filter)))
     rows = (await db.execute(q)).scalars().all()
 
     # Get message counts in one query
@@ -507,7 +529,7 @@ async def delete_all_conversations(
 @router.get("/conversations/search", response_model=ConversationSearchResponse)
 async def search_conversations_legacy(
     q: str = Query(default="", description="Search query across conversation titles and messages"),
-    mode: str | None = Query(default=None, description="Optional mode filter: chat | work | code"),
+    mode: str | None = Query(default=None, description="Optional mode filter: chat | build | design"),
     glob: bool = Query(default=False, description="Treat * and ? as SQL LIKE wildcards"),
     limit: int = Query(default=80, ge=1, le=200),
     db: AsyncSession = Depends(get_db),
@@ -698,6 +720,7 @@ class MessageItem(BaseModel):
     tool_calls: list[dict[str, Any]] | None = None
     files: list[dict[str, Any]] | None = None
     references: list[dict[str, Any]] | None = None
+    modes: list[str] | None = None
     timestamp: str
 
 
@@ -745,6 +768,10 @@ def _extract_text_unsafe(content: Any) -> str:
                                 title = ref.get("title") or ref.get("sourceType") or "reference"
                                 preview = str(ref.get("preview") or "")[:1200]
                                 texts.append(f"[引用] {title}\n{preview}")
+                elif btype == "modes":
+                    modes = block.get("modes")
+                    if isinstance(modes, list) and modes:
+                        texts.append(f"[能力卡片] {', '.join(str(mode) for mode in modes)}")
                 elif btype == "segments":
                     segs = block.get("segments")
                     if not isinstance(segs, list):
@@ -872,6 +899,16 @@ def _extract_references(content: list[dict] | None) -> list[dict[str, Any]] | No
     return None
 
 
+def _extract_modes(content: list[dict] | None) -> list[str] | None:
+    """Extract one-shot capability cards attached to a user message."""
+    if not content:
+        return None
+    for block in content:
+        if block.get("type") == "modes" and isinstance(block.get("modes"), list):
+            return [str(mode) for mode in block["modes"] if str(mode).strip()]
+    return None
+
+
 def _make_snippet(text: str, query_lower: str, snippet_len: int = 60) -> tuple[str, list[list[int]]]:
     """Extract snippet around first match and compute highlight ranges.
 
@@ -962,6 +999,7 @@ async def get_conversation_messages(
             tool_calls=_extract_tool_calls(m.content),
             files=_extract_files(m.content),
             references=_extract_references(m.content),
+            modes=_extract_modes(m.content),
             timestamp=m.created_at.isoformat() if m.created_at else "",
         )
         for m in msgs
@@ -971,7 +1009,7 @@ async def get_conversation_messages(
 @router.get("/conversation-search", response_model=ConversationSearchResponse)
 async def search_conversations(
     q: str = Query(..., min_length=1, description="Search query"),
-    mode: str | None = Query(default=None, description="Filter by UI surface: chat | work | code"),
+    mode: str | None = Query(default=None, description="Filter by UI surface: chat | build | design"),
     glob: bool = Query(default=False, description="Treat * and ? as glob wildcards"),
     limit: int = Query(default=80, ge=1, le=200),
     db: AsyncSession = Depends(get_db),
@@ -996,7 +1034,7 @@ async def search_conversations(
 
     base_filters = [Conversation.user_id == uid]
     if mode_filter:
-        base_filters.append(Conversation.mode == mode_filter)
+        base_filters.append(Conversation.mode.in_(_mode_db_values(mode_filter)))
 
     conv_map: dict[UUID, Conversation] = {}
     conv_matches: dict[UUID, list[SearchMatch]] = {}
@@ -1077,7 +1115,7 @@ async def search_conversations(
             ConversationSearchResult(
                 conversation_id=str(cid),
                 title=conv.title,
-                mode=conv.mode or "chat",
+                mode=_normalize_mode(getattr(conv, "mode", None)),
                 updated_at=conv.updated_at.isoformat() if conv.updated_at else "",
                 message_count=msg_counts.get(cid, 0),
                 matches=conv_matches.get(cid, []),
@@ -1123,6 +1161,11 @@ def _anonymize(text: str, conversation_id: str) -> str:
     text = re.sub(r'[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}', '<UUID>', text, flags=re.IGNORECASE)
     text = re.sub(r'[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}', '<EMAIL>', text)
     text = re.sub(r'(api[_-]?key|token|secret|password)["\']?\s*[:=]\s*["\']?[^"\'\s,}]+', r'\1=<REDACTED>', text, flags=re.IGNORECASE)
+    # Credentials embedded in a connection-string URL userinfo (scheme://user:PASSWORD@host)
+    # — e.g. DATABASE_URL=postgresql+asyncpg://vonishapp:<pw>@postgres:5432/db. The key
+    # here is DATABASE_URL (no api_key/token/secret/password token) and the value is a URL,
+    # so the rule above misses it; redact the password segment between ':' and '@'.
+    text = re.sub(r'(://[^\s:/@]*:)[^\s/@]+(@)', r'\1<REDACTED>\2', text)
     text = text.replace(conversation_id, '<CONVERSATION_ID>')
     return text
 

@@ -64,9 +64,21 @@ artifact_plan:
         
   # === 视觉规范 ===
   visual:
-    palette: "ocean"  # ocean/sunset/forest/berry/vibrant/corporate/pastel/earth
     density: "medium"  # low / medium / high
-    cover_style: "swiss_grid"  # swiss_grid / hero / magazine / minimal
+    visual_system: "professional editorial system"  # describe, do not name a canned palette
+    cover_style: "hero_photo_or_line_shape_system"  # hero_photo / generated_visual / line_shape_system
+    background_policy: "no_plain_solid_backgrounds"
+    font_policy: "designed"  # designed/plain/default_if_requested
+    image_direction: "generated hero visuals first; real photos when factual context matters"
+    line_shape_language: "frames, dividers, masks, connectors, grid rhythm"
+    bookends:
+      required: true
+      opening: "cover"
+      closing: "closing_summary"
+      coordination: "same visual system, different composition"
+    visual_assets:
+      prefer_generated: true
+      use_search_when: "real-world/licensed photo is required"
     
   # === 验证要求 ===
   validation:
@@ -94,7 +106,7 @@ artifact_plan:
 ```
 用户请求
   → 解析需求（格式、受众、场景）
-    → 选择visual profile（palette + density + cover_style）
+    → 定义visual system（字体气质 + 图片方向 + 线条/形状语言 + density + cover_style）
       → 定义content sections（每section标注输出格式）
         → 生成完整Artifact Plan YAML
           → 用户确认（可选）
@@ -109,7 +121,7 @@ artifact_plan:
 
 1. **读取Artifact Plan**（如果存在）
 2. **筛选自己的sections** — 只处理 `formats` 包含自己格式的section
-3. **遵循visual规范** — 使用plan中定义的palette、cover_style
+3. **遵循visual规范** — 使用plan中定义的视觉系统、cover_style、图片方向、线条/形状语言
 4. **在validation gate中检查** — 验证plan中require_xxx为true的项
 
 ### 读取示例（DOCX）
@@ -118,8 +130,8 @@ artifact_plan:
 1. 读取 artifact_plan.yaml
 2. 筛选 sections where formats contains "docx"
    → executive_summary, market_analysis, financial_forecast
-3. 使用 visual.palette="ocean" 选择配色
-4. 使用 visual.cover_style="swiss_grid" 设计封面
+3. 使用 visual.visual_system 组织字体层级、图片方向和线条/形状语言
+4. 使用 visual.cover_style 设计封面
 5. 为 market_analysis 和 financial_forecast 插入图表
 6. 验证: require_sources=true → 确保有来源引用
 7. 验证: require_charts=true → 确保图表已生成
@@ -132,8 +144,8 @@ artifact_plan:
 2. 筛选 sections where formats contains "pptx"
    → executive_summary, market_analysis, financial_forecast
 3. 使用 visual.density="medium" 控制信息密度
-4. 每页一个section，图表优先于文字
-5. 验证: require_visual_review=true → 截图检查
+4. 每页一个section，图表/照片/线条形状优先于纯文字
+5. 验证: require_visual_review=true → 截图检查，确认无纯色平板背景
 ```
 
 ### 读取示例（XLSX）
@@ -174,8 +186,8 @@ artifact_plan:
         formats: ["xlsx"]
         key_points: 3
   visual:
-    palette: "corporate"
     density: "medium"
+    visual_system: "professional report system with designed typography and restrained visual structure"
   validation:
     require_sources: false
     require_charts: true
@@ -190,7 +202,9 @@ artifact_plan:
 
 | 维度 | 一致性检查 |
 |------|------------|
-| 配色 | 所有格式使用同一palette |
+| 视觉系统 | 所有格式使用同一视觉语言，而不是机械套同一配色名 |
+| 字体 | 所有格式使用明确设计字体栈，不使用默认字体，除非用户要求 |
+| 首尾页 | DOCX/PPTX都有协调的起始页和末尾页 |
 | 标题 | DOCX/PPT/PDF标题完全一致 |
 | 数据 | XLSX中的数据与DOCX/PPTX中的数据一致 |
 | 来源 | 所有格式引用相同的来源 |
@@ -211,8 +225,8 @@ outputs:
   - { format: "xlsx", priority: "primary", required: true }
   - { format: "docx", priority: "secondary", required: false }
 visual:
-  palette: "ocean"
   density: "medium"
+  visual_system: "investor-grade editorial deck/report system with strong cover visual"
   cover_style: "hero"
 validation:
   require_sources: true
@@ -231,9 +245,9 @@ outputs:
   - { format: "pdf", priority: "primary", required: true }
   - { format: "xlsx", priority: "secondary", required: false }
 visual:
-  palette: "corporate"
   density: "high"
-  cover_style: "minimal"
+  visual_system: "academic but deliberately typeset, with diagrams or evidence figures where useful"
+  cover_style: "line_shape_system"
 validation:
   require_sources: true
   require_charts: false
@@ -251,9 +265,9 @@ outputs:
   - { format: "pptx", priority: "primary", required: true }
   - { format: "xlsx", priority: "primary", required: true }
 visual:
-  palette: "sunset"
   density: "medium"
-  cover_style: "swiss_grid"
+  visual_system: "annual-review editorial system with photo/diagram moments and clear data hierarchy"
+  cover_style: "hero_photo_or_line_shape_system"
 validation:
   require_sources: true
   require_charts: true

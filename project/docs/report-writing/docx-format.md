@@ -10,6 +10,8 @@ A professional DOCX report must include these structural elements, in this order
 - Date of completion
 - Author / organization (if applicable)
 - Version number (if applicable)
+- Uses a deliberate theme and non-default font stack unless the user requests a plain/default document
+- Visually coordinates with the closing page without copying it exactly
 
 ### 2. Table of Contents
 - Auto-generated, with page numbers
@@ -34,6 +36,7 @@ A professional DOCX report must include these structural elements, in this order
 - Synthesizes across chapters, not summarizes each sequentially
 - Recommendations are actionable and specific
 - Addresses limitations honestly
+- Must function as the document's closing page for polished deliverables. It may be titled "Conclusion", "Recommendations", "Closing Summary", "Next Steps", or the user's preferred equivalent.
 
 ### 6. References / Bibliography
 - Numbered or author-date format
@@ -45,31 +48,13 @@ A professional DOCX report must include these structural elements, in this order
 
 ## Typography & Layout Standards
 
-### Chinese Documents
-| Element | Font | Size | Weight | Color |
-|---------|------|------|--------|-------|
-| Body text | 宋体 (SimSun) or 思源黑体 (Noto Sans SC) | 小四 (12pt) | Regular | Black |
-| H1 (Title) | 黑体 (SimHei) | 小二 (18pt) | Bold | Black |
-| H2 (Chapter) | 黑体 (SimHei) | 小三 (15pt) | Bold | Black |
-| H3 (Section) | 黑体 (SimHei) | 四号 (14pt) | Bold | Black |
-| H4 (Subsection) | 黑体 (SimHei) | 小四 (12pt) | Bold | Black |
-| Table header | 黑体 (SimHei) | 小四 (12pt) | Bold | Black |
-| Table body | 宋体 (SimSun) | 小四 (12pt) | Regular | Black |
-| Footnote | 宋体 (SimSun) | 小五 (9pt) | Regular | Gray (#666666) |
-| Page number | 宋体 (SimSun) | 小五 (9pt) | Regular | Black |
+Use the DOCX Artifact Engine's theme system for actual fonts, spacing, heading hierarchy, and table treatment. Do not hardcode default Word fonts or a fixed palette unless the user explicitly asks for a plain/default document or supplies brand guidelines.
 
-### English Documents
-| Element | Font | Size | Weight | Color |
-|---------|------|------|--------|-------|
-| Body text | Times New Roman or Arial | 12pt | Regular | Black |
-| H1 (Title) | Arial | 18pt | Bold | Black |
-| H2 (Chapter) | Arial | 15pt | Bold | Black |
-| H3 (Section) | Arial | 14pt | Bold | Black |
-| H4 (Subsection) | Arial | 12pt | Bold | Black |
-| Table header | Arial | 12pt | Bold | Black |
-| Table body | Times New Roman | 12pt | Regular | Black |
-| Footnote | Times New Roman | 9pt | Regular | Gray (#666666) |
-| Page number | Times New Roman | 9pt | Regular | Black |
+### Typography Principles
+- Heading and body typography must feel intentionally paired, not like untouched Word defaults.
+- Chinese and Latin text should each receive appropriate font roles from the engine; do not mix random font families by hand.
+- Use a clear H1-H4 hierarchy. H5 is forbidden — flatten or merge into H4.
+- Captions, source notes, and footnotes should be visually quieter than body text but remain legible.
 
 ### Page Layout
 - Paper size: A4 (210mm × 297mm)
@@ -92,7 +77,8 @@ A professional DOCX report must include these structural elements, in this order
 - Numbered: "Figure 1: Title" below the figure
 - Source attribution below the figure
 - Minimum 300 DPI for images
-- Charts use the assigned color scheme from `content.md`
+- Charts should coordinate with the artifact's visual system and avoid the default matplotlib look.
+- Use figures/charts/diagrams when they clarify the argument. Do not deliver a data-heavy report as prose only unless the user explicitly requests text-only.
 
 ### Footnotes
 - Superscript numbers in body text
@@ -119,7 +105,7 @@ A professional DOCX report must include these structural elements, in this order
 ### Task Brief / Implementation Plan
 - Compact layout: 1.15 line spacing, smaller margins (2cm all sides)
 - Use task tables with Gantt-style timeline
-- Code blocks in monospace font (Courier New or Consolas)
+- Code blocks use the engine's monospace role and should be visually distinct from prose.
 - Mermaid diagrams rendered as vector images
 - Color-code priority levels: red (Must), yellow (Should), green (Could)
 
@@ -133,14 +119,17 @@ A professional DOCX report must include these structural elements, in this order
 
 Before delivering, verify:
 - [ ] Cover page present with title and date
+- [ ] Closing / recommendations / closing-summary page present
 - [ ] Table of Contents generated and page numbers correct
 - [ ] All heading levels numbered sequentially (H2, H3, H4)
 - [ ] No H5 or deeper nesting
 - [ ] Page numbers appear on all pages (except cover)
 - [ ] Font consistency: one body font, one heading font throughout
+- [ ] No default-looking Word typography/theme unless explicitly requested
 - [ ] Line spacing uniform across body text
 - [ ] Tables are three-line style with numbered captions
 - [ ] Figures have numbered captions and source notes
+- [ ] Data-heavy or visual topics include at least one table, chart, diagram, or figure where useful
 - [ ] Footnotes are properly formatted and linked
 - [ ] References follow specified format (GB/T 7714 or APA)
 - [ ] No widows/orphans at page breaks (where possible)

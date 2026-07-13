@@ -115,32 +115,43 @@ class PythonSession:
             )
             os.makedirs(os.path.dirname(connection_file), exist_ok=True)
 
-            # SECRET SCRUB (defense-in-depth): jupyter_client merges extra_env onto a
-            # COPY of the backend os.environ, so the kernel would otherwise inherit
-            # SECRET_KEY / provider API keys / DATABASE_URL etc. and any user code could
-            # read every credential via os.environ. Blank every credential-shaped var
-            # here. Mitigation until the OS-isolated container sandbox (①) replaces the
-            # in-process kernel with a clean, zero-secret environment.
+            # SECRET SCRUB (defense-in-depth): the kernel is a subprocess that would
+            # otherwise inherit the backend's full os.environ — SECRET_KEY / provider
+            # API keys / DATABASE_URL etc. — and any user code could read every
+            # credential via os.environ. Build a CLEAN launch env that drops every
+            # credential-shaped var and pass it to start_kernel(env=...).
+            #
+            # NOTE: KernelManager has NO `extra_env` trait in jupyter_client 8.x, so the
+            # previous `KernelManager(extra_env=...)` was a SILENT NO-OP — the kernel
+            # still saw every secret (verified by a length-only live probe: 5/5 creds
+            # leaked). The launch env MUST go through start_kernel(env=...). Mitigation
+            # until the OS-isolated container sandbox (①) replaces the in-process kernel.
             _sensitive = re.compile(
                 r"(SECRET|PASSWORD|PASSWD|TOKEN|API[_-]?KEY|ACCESS[_-]?KEY|PRIVATE[_-]?KEY"
                 r"|CREDENTIAL|PEPPER|DATABASE_URL|_DSN|_KEY$)",
                 re.IGNORECASE,
             )
-            _scrubbed = {k: "" for k in os.environ if _sensitive.search(k)}
+            _clean_env = {k: v for k, v in os.environ.items() if not _sensitive.search(k)}
+            _clean_env.update(
+                {
+                    "PYTHONDONTWRITEBYTECODE": "1",
+                    "MPLBACKEND": "Agg",
+                    # Kernel runs user code in the workspace; it must not import backend
+                    # modules, so scope PYTHONPATH to the workspace root only.
+                    "PYTHONPATH": str(self.workspace_root),
+                }
+            )
             self._km = KernelManager(
                 kernel_name="python3",
                 connection_file=connection_file,
-                extra_env={
-                    "PYTHONDONTWRITEBYTECODE": "1",
-                    "MPLBACKEND": "Agg",
-                    "PYTHONPATH": str(self.workspace_root),
-                    **_scrubbed,
-                },
             )
 
             # Start kernel in thread to not block event loop.
             # cwd must be the session workspace, not the backend process cwd.
-            await asyncio.to_thread(self._km.start_kernel, cwd=str(self.workspace_root))
+            # env= is the ONLY path that actually scopes the kernel's environment.
+            await asyncio.to_thread(
+                self._km.start_kernel, cwd=str(self.workspace_root), env=_clean_env
+            )
             self._kc = self._km.client()
             self._kernel_alive = True
 
