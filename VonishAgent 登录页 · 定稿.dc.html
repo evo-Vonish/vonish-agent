@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet data-dc-atomics>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&amp;family=Noto+Sans+SC:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#17181B;font-family:'Space Grotesk','Noto Sans SC','PingFang SC',-apple-system,'Microsoft YaHei',sans-serif}
+input::placeholder,textarea::placeholder{color:inherit;opacity:.35}
+body[data-vn-freeze] *{animation-play-state:paused !important}
+@media (prefers-reduced-motion: reduce){*{animation:none !important}}
+@keyframes vnSpin{to{transform:rotate(360deg)}}
+@keyframes vnBlink{0%,48%{opacity:1}52%,100%{opacity:0}}
+@keyframes vnPulse{0%,100%{opacity:.25}50%{opacity:1}}
+@keyframes vnPC{0%,16%{opacity:0}18%{opacity:1}93%{opacity:1}97%,100%{opacity:0}}
+@keyframes vnS1{0%,20%{opacity:0}21%,24%{opacity:1}25%,100%{opacity:0}}
+@keyframes vnS2{0%,26%{opacity:0}27%,30%{opacity:1}31%,100%{opacity:0}}
+@keyframes vnS3{0%,32%{opacity:0}33%,36%{opacity:1}37%,100%{opacity:0}}
+@keyframes vnS4{0%,38%{opacity:0}39%,42%{opacity:1}43%,100%{opacity:0}}
+@keyframes vnS5{0%,44%{opacity:0}45%,48%{opacity:1}49%,100%{opacity:0}}
+@keyframes vnC1{0%,25%{opacity:0}27%{opacity:1}93%{opacity:1}97%,100%{opacity:0}}
+@keyframes vnC2{0%,31%{opacity:0}33%{opacity:1}93%{opacity:1}97%,100%{opacity:0}}
+@keyframes vnC3{0%,37%{opacity:0}39%{opacity:1}93%{opacity:1}97%,100%{opacity:0}}
+@keyframes vnC4{0%,43%{opacity:0}45%{opacity:1}93%{opacity:1}97%,100%{opacity:0}}
+@keyframes vnC5{0%,49%{opacity:0}51%{opacity:1}93%{opacity:1}97%,100%{opacity:0}}
+@keyframes vnGL{0%,58%{opacity:0}60%{opacity:1}93%{opacity:1}97%,100%{opacity:0}}
+@keyframes vnGW{0%,60%{opacity:0}68%{opacity:.9}88%{opacity:.5}96%,100%{opacity:0}}
+@keyframes vnRing{0%{transform:scale(.14);opacity:0}10%{opacity:.5}100%{transform:scale(1);opacity:0}}
+@keyframes vnWire{to{stroke-dashoffset:-56}}
+@keyframes vnDrift{0%{background-position:0 0}100%{background-position:120px -120px}}
+@keyframes vnBreathe{0%,100%{transform:scale(1);opacity:.65}50%{transform:scale(1.06);opacity:1}}
+@media (max-width:900px){
+[data-vnr="root"]{display:flex !important;flex-direction:column-reverse !important;min-width:0 !important;height:auto !important;min-height:100vh !important}
+[data-vnr="form"]{flex:1 1 auto !important;padding:26px 20px 22px !important}
+[data-vnr="field"]{flex:0 0 300px !important;height:300px !important;border-bottom:1px solid rgba(235,230,220,0.08)}
+[data-vnr="stage"]{transform:scale(.5) !important}
+[data-vnr="legend"]{left:14px !important;right:14px !important;top:12px !important;letter-spacing:1px !important;font-size:9px !important}
+[data-vnr="caption"]{display:none !important}
+}
+</style>
+</helmet>
+
+<div data-screen-label="VonishAgent 登录 · 定稿" data-vnr="root" style="width:100vw;min-width:1024px;height:100vh;min-height:640px;display:grid;grid-template-columns:440px 1fr;background:#17181B;color:#EAE5DA;font-family:'Space Grotesk','Noto Sans SC','PingFang SC',-apple-system,'Microsoft YaHei',sans-serif;position:relative;overflow:hidden;box-sizing:border-box">
+
+  <div data-vnr="form" style="position:relative;background:#101113;border-right:1px solid rgba(235,230,220,0.08);padding:40px 48px 32px;display:flex;flex-direction:column;z-index:3;box-sizing:border-box;overflow:auto">
+    <div style="display:flex;align-items:center;gap:10px;flex:none">
+      <span style="width:10px;height:10px;background:#E3A455;transform:rotate(45deg);border-radius:2px"></span>
+      <span style="font-size:15px;font-weight:600;letter-spacing:.3px">Vonish</span>
+      <span style="font-family:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace;font-size:11.5px;color:#6E6960;letter-spacing:1px">agent</span>
+    </div>
+
+    <sc-if value="{{ showLogin }}" hint-placeholder-val="{{ true }}">
+      <div style="margin-top:44px">
+        <div style="font-size:24px;font-weight:600">欢迎回来</div>
+        <div style="margin-top:9px;font-size:13px;color:#8B8578">登录以继续你的工作台</div>
+      </div>
+      <div style="display:flex;gap:22px;margin-top:28px;border-bottom:1px solid rgba(235,230,220,0.09)">
+        <div style="padding-bottom:10px;font-size:13.5px;font-weight:600;border-bottom:2px solid #E3A455;margin-bottom:-1px">登录</div>
+        <div onClick="{{ setRegister }}" style="padding-bottom:10px;font-size:13.5px;color:#6E6960;cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px" style-hover="color:#B9B3A6">注册</div>
+      </div>
+      <div style="margin-top:24px;display:flex;flex-direction:column;gap:16px">
+        <div>
+          <div style="font-size:12px;letter-spacing:.5px;color:#8B8578">用户名</div>
+          <input placeholder="你的用户名" style="box-sizing:border-box;margin-top:8px;width:100%;height:44px;padding:0 14px;background:rgba(235,230,220,0.05);border:1px solid rgba(235,230,220,0.1);border-radius:10px;color:#EAE5DA;font-size:13.5px;outline:none;font-family:inherit" style-focus="border-color:rgba(227,164,85,0.65);box-shadow:0 0 0 3px rgba(227,164,85,0.14)">
+        </div>
+        <div>
+          <div style="display:flex;justify-content:space-between;align-items:baseline">
+            <div style="font-size:12px;letter-spacing:.5px;color:#8B8578">密码</div>
+            <a href="#" style="font-size:11px;color:#6E6960;text-decoration:none" style-hover="color:#E3A455">忘记密码?</a>
+          </div>
+          <input type="password" placeholder="••••••••" style="box-sizing:border-box;margin-top:8px;width:100%;height:44px;padding:0 14px;background:rgba(235,230,220,0.05);border:1px solid rgba(235,230,220,0.1);border-radius:10px;color:#EAE5DA;font-size:13.5px;outline:none;font-family:inherit" style-focus="border-color:rgba(227,164,85,0.65);box-shadow:0 0 0 3px rgba(227,164,85,0.14)">
+        </div>
+        <button type="button" style="margin-top:4px;height:46px;border:none;border-radius:10px;background:#E3A455;color:#241708;font-size:14px;font-weight:600;letter-spacing:.5px;cursor:pointer;font-family:inherit" style-hover="background:#F0B96B" style-active="transform:scale(.99)">进入工作台</button>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{ showRegInvite }}" hint-placeholder-val="{{ false }}">
+      <div style="margin-top:44px">
+        <div style="font-size:24px;font-weight:600">创建账户</div>
+        <div style="margin-top:9px;font-size:13px;color:#8B8578">第 1 步 · 先获得令牌,再完成注册</div>
+      </div>
+      <div style="display:flex;gap:22px;margin-top:28px;border-bottom:1px solid rgba(235,230,220,0.09)">
+        <div onClick="{{ setLogin }}" style="padding-bottom:10px;font-size:13.5px;color:#6E6960;cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px" style-hover="color:#B9B3A6">登录</div>
+        <div style="padding-bottom:10px;font-size:13.5px;font-weight:600;border-bottom:2px solid #E3A455;margin-bottom:-1px">注册</div>
+      </div>
+      <div style="display:flex;background:rgba(235,230,220,0.06);border-radius:10px;padding:3px;margin-top:22px">
+        <div style="flex:1;text-align:center;padding:8px 0;font-size:12.5px;font-weight:600;background:rgba(235,230,220,0.12);border-radius:8px">邀请码注册</div>
+        <div onClick="{{ setModeApply }}" style="flex:1;text-align:center;padding:8px 0;font-size:12.5px;color:#8B8578;cursor:pointer" style-hover="color:#EAE5DA">申请注册</div>
+      </div>
+      <div style="margin-top:22px">
+        <div style="font-size:12px;letter-spacing:.5px;color:#8B8578">邀请码</div>
+        <input ref="{{ inviteRef }}" placeholder="VN-XXXX-XXXX" style="box-sizing:border-box;margin-top:8px;width:100%;height:44px;padding:0 14px;background:rgba(235,230,220,0.05);border:1px solid rgba(235,230,220,0.1);border-radius:10px;color:#E3A455;font-size:13px;letter-spacing:1px;outline:none;font-family:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace" style-focus="border-color:rgba(227,164,85,0.65);box-shadow:0 0 0 3px rgba(227,164,85,0.14)">
+        <sc-if value="{{ errInvite }}" hint-placeholder-val="{{ false }}"><div style="margin-top:8px;font-size:11.5px;color:#FF6B7D">请填写邀请码</div></sc-if>
+        <div style="margin-top:10px;font-size:11.5px;color:#6E6960;line-height:1.6">验证通过后立即获得注册令牌。</div>
+        <button type="button" onClick="{{ verifyInvite }}" style="box-sizing:border-box;margin-top:18px;width:100%;height:46px;border:none;border-radius:10px;background:#E3A455;color:#241708;font-size:14px;font-weight:600;letter-spacing:.5px;cursor:pointer;font-family:inherit" style-hover="background:#F0B96B" style-active="transform:scale(.99)">验证并获取令牌</button>
+        <div onClick="{{ gotoToken }}" style="margin-top:16px;text-align:center;font-size:12px;color:#8B8578;cursor:pointer" style-hover="color:#E3A455">已有令牌?直接填写 →</div>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{ showRegApply }}" hint-placeholder-val="{{ false }}">
+      <div style="margin-top:44px">
+        <div style="font-size:24px;font-weight:600">创建账户</div>
+        <div style="margin-top:9px;font-size:13px;color:#8B8578">第 1 步 · 提交申请,审核通过后获得令牌</div>
+      </div>
+      <div style="display:flex;gap:22px;margin-top:28px;border-bottom:1px solid rgba(235,230,220,0.09)">
+        <div onClick="{{ setLogin }}" style="padding-bottom:10px;font-size:13.5px;color:#6E6960;cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px" style-hover="color:#B9B3A6">登录</div>
+        <div style="padding-bottom:10px;font-size:13.5px;font-weight:600;border-bottom:2px solid #E3A455;margin-bottom:-1px">注册</div>
+      </div>
+      <div style="display:flex;background:rgba(235,230,220,0.06);border-radius:10px;padding:3px;margin-top:22px">
+        <div onClick="{{ setModeInvite }}" style="flex:1;text-align:center;padding:8px 0;font-size:12.5px;color:#8B8578;cursor:pointer" style-hover="color:#EAE5DA">邀请码注册</div>
+        <div style="flex:1;text-align:center;padding:8px 0;font-size:12.5px;font-weight:600;background:rgba(235,230,220,0.12);border-radius:8px">申请注册</div>
+      </div>
+      <div style="margin-top:20px;display:flex;flex-direction:column;gap:13px">
+        <div>
+          <div style="font-size:12px;letter-spacing:.5px;color:#8B8578">你是谁</div>
+          <input ref="{{ whoRef }}" placeholder="名字 / 昵称 / 职业" style="box-sizing:border-box;margin-top:7px;width:100%;height:42px;padding:0 14px;background:rgba(235,230,220,0.05);border:1px solid rgba(235,230,220,0.1);border-radius:10px;color:#EAE5DA;font-size:13.5px;outline:none;font-family:inherit" style-focus="border-color:rgba(227,164,85,0.65);box-shadow:0 0 0 3px rgba(227,164,85,0.14)">
+        </div>
+        <div>
+          <div style="font-size:12px;letter-spacing:.5px;color:#8B8578">如何得知本项目</div>
+          <input ref="{{ howRef }}" placeholder="朋友推荐 / 社区 / 其他" style="box-sizing:border-box;margin-top:7px;width:100%;height:42px;padding:0 14px;background:rgba(235,230,220,0.05);border:1px solid rgba(235,230,220,0.1);border-radius:10px;color:#EAE5DA;font-size:13.5px;outline:none;font-family:inherit" style-focus="border-color:rgba(227,164,85,0.65);box-shadow:0 0 0 3px rgba(227,164,85,0.14)">
+        </div>
+        <div>
+          <div style="font-size:12px;letter-spacing:.5px;color:#8B8578">与开发者的关系</div>
+          <input ref="{{ relRef }}" placeholder="同事 / 网友 / 未曾相识" style="box-sizing:border-box;margin-top:7px;width:100%;height:42px;padding:0 14px;background:rgba(235,230,220,0.05);border:1px solid rgba(235,230,220,0.1);border-radius:10px;color:#EAE5DA;font-size:13.5px;outline:none;font-family:inherit" style-focus="border-color:rgba(227,164,85,0.65);box-shadow:0 0 0 3px rgba(227,164,85,0.14)">
+        </div>
+        <div>
+          <div style="font-size:12px;letter-spacing:.5px;color:#8B8578">其他想说的 <span style="color:#6E6960">(可选)</span></div>
+          <textarea ref="{{ noteRef }}" rows="2" placeholder="想让开发者知道的任何事" style="box-sizing:border-box;margin-top:7px;width:100%;padding:11px 14px;background:rgba(235,230,220,0.05);border:1px solid rgba(235,230,220,0.1);border-radius:10px;color:#EAE5DA;font-size:13px;outline:none;font-family:inherit;resize:none;line-height:1.5"></textarea>
+        </div>
+        <sc-if value="{{ errApply }}" hint-placeholder-val="{{ false }}"><div style="font-size:11.5px;color:#FF6B7D">「你是谁」是必填的</div></sc-if>
+        <button type="button" onClick="{{ submitApply }}" style="height:45px;border:none;border-radius:10px;background:#E3A455;color:#241708;font-size:14px;font-weight:600;letter-spacing:.5px;cursor:pointer;font-family:inherit" style-hover="background:#F0B96B" style-active="transform:scale(.99)">提交申请</button>
+        <div onClick="{{ gotoToken }}" style="text-align:center;font-size:12px;color:#8B8578;cursor:pointer" style-hover="color:#E3A455">已有令牌?直接填写 →</div>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{ showRegToken }}" hint-placeholder-val="{{ false }}">
+      <div style="margin-top:44px">
+        <div style="font-size:24px;font-weight:600">填写令牌</div>
+        <div style="margin-top:9px;font-size:13px;color:#8B8578">令牌验证通过后,进入第 2 步创建账号</div>
+      </div>
+      <div style="display:flex;gap:22px;margin-top:28px;border-bottom:1px solid rgba(235,230,220,0.09)">
+        <div onClick="{{ setLogin }}" style="padding-bottom:10px;font-size:13.5px;color:#6E6960;cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px" style-hover="color:#B9B3A6">登录</div>
+        <div style="padding-bottom:10px;font-size:13.5px;font-weight:600;border-bottom:2px solid #E3A455;margin-bottom:-1px">注册</div>
+      </div>
+      <sc-if value="{{ submittedBanner }}" hint-placeholder-val="{{ false }}">
+        <div style="margin-top:22px;display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border:1px solid rgba(227,164,85,0.35);border-radius:10px;background:rgba(227,164,85,0.07)">
+          <span style="color:#E3A455;font-size:13px;line-height:1.5">✓</span>
+          <span style="font-size:12px;color:#B9B3A6;line-height:1.6">申请已提交给开发者。审核通过后,令牌会发送给你——收到后回到这里填写。</span>
+        </div>
+      </sc-if>
+      <div style="margin-top:22px">
+        <div style="font-size:12px;letter-spacing:.5px;color:#8B8578">令牌</div>
+        <input ref="{{ tokenRef }}" placeholder="VN-XXXX-XXXX" style="box-sizing:border-box;margin-top:8px;width:100%;height:44px;padding:0 14px;background:rgba(235,230,220,0.05);border:1px solid rgba(235,230,220,0.1);border-radius:10px;color:#E3A455;font-size:13px;letter-spacing:1px;outline:none;font-family:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace" style-focus="border-color:rgba(227,164,85,0.65);box-shadow:0 0 0 3px rgba(227,164,85,0.14)">
+        <sc-if value="{{ errToken }}" hint-placeholder-val="{{ false }}"><div style="margin-top:8px;font-size:11.5px;color:#FF6B7D">请填写令牌</div></sc-if>
+        <button type="button" onClick="{{ verifyToken }}" style="box-sizing:border-box;margin-top:18px;width:100%;height:46px;border:none;border-radius:10px;background:#E3A455;color:#241708;font-size:14px;font-weight:600;letter-spacing:.5px;cursor:pointer;font-family:inherit" style-hover="background:#F0B96B" style-active="transform:scale(.99)">验证令牌</button>
+        <div onClick="{{ setModeInvite }}" style="margin-top:16px;text-align:center;font-size:12px;color:#8B8578;cursor:pointer" style-hover="color:#E3A455">← 返回注册方式</div>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{ showStep2 }}" hint-placeholder-val="{{ false }}">
+      <div style="margin-top:44px">
+        <div style="font-size:24px;font-weight:600">完成注册</div>
+        <div style="margin-top:9px;font-size:13px;color:#8B8578">第 2 步 · 设置你的账号,与令牌绑定</div>
+      </div>
+      <div style="margin-top:26px;display:inline-flex;align-items:center;gap:8px;padding:8px 13px;border:1px solid rgba(227,164,85,0.4);border-radius:9px;background:rgba(227,164,85,0.08);font-family:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace;font-size:11.5px;color:#E3A455;align-self:flex-start">✓ 令牌已验证 · {{ token }}</div>
+      <div style="margin-top:22px;display:flex;flex-direction:column;gap:16px">
+        <div>
+          <div style="font-size:12px;letter-spacing:.5px;color:#8B8578">新账号用户名</div>
+          <input ref="{{ userRef }}" placeholder="将用于登录与展示" style="box-sizing:border-box;margin-top:8px;width:100%;height:44px;padding:0 14px;background:rgba(235,230,220,0.05);border:1px solid rgba(235,230,220,0.1);border-radius:10px;color:#EAE5DA;font-size:13.5px;outline:none;font-family:inherit" style-focus="border-color:rgba(227,164,85,0.65);box-shadow:0 0 0 3px rgba(227,164,85,0.14)">
+        </div>
+        <div>
+          <div style="font-size:12px;letter-spacing:.5px;color:#8B8578">登录密码</div>
+          <input ref="{{ passRef }}" type="password" placeholder="••••••••" style="box-sizing:border-box;margin-top:8px;width:100%;height:44px;padding:0 14px;background:rgba(235,230,220,0.05);border:1px solid rgba(235,230,220,0.1);border-radius:10px;color:#EAE5DA;font-size:13.5px;outline:none;font-family:inherit" style-focus="border-color:rgba(227,164,85,0.65);box-shadow:0 0 0 3px rgba(227,164,85,0.14)">
+        </div>
+        <sc-if value="{{ errReg }}" hint-placeholder-val="{{ false }}"><div style="font-size:11.5px;color:#FF6B7D">用户名与密码都需要填写</div></sc-if>
+        <button type="button" onClick="{{ completeRegister }}" style="margin-top:2px;height:46px;border:none;border-radius:10px;background:#E3A455;color:#241708;font-size:14px;font-weight:600;letter-spacing:.5px;cursor:pointer;font-family:inherit" style-hover="background:#F0B96B" style-active="transform:scale(.99)">完成注册</button>
+        <div onClick="{{ gotoToken }}" style="text-align:center;font-size:12px;color:#8B8578;cursor:pointer" style-hover="color:#E3A455">← 使用其他令牌</div>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{ showWelcome }}" hint-placeholder-val="{{ false }}">
+      <div style="margin-top:120px">
+        <span style="display:block;width:16px;height:16px;background:#E3A455;transform:rotate(45deg);border-radius:2px;box-shadow:0 0 24px rgba(227,164,85,0.6)"></span>
+        <div style="margin-top:26px;font-size:26px;font-weight:600">欢迎,{{ username }}</div>
+        <div style="margin-top:10px;font-size:13px;color:#8B8578;line-height:1.7">账号已创建,并与你的令牌完成绑定。已跳过登录,正在为你准备工作台。</div>
+        <div style="margin-top:30px;display:flex;flex-direction:column;gap:13px;font-family:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace;font-size:12px">
+          <div style="display:flex;align-items:center;gap:10px">
+            <sc-if value="{{ wVerifying }}" hint-placeholder-val="{{ false }}"><span style="width:9px;height:9px;border:1.5px solid rgba(227,164,85,0.9);border-top-color:transparent;border-radius:50%;animation:vnSpin 1.25s linear infinite;flex:none"></span></sc-if>
+            <sc-if value="{{ wOk }}" hint-placeholder-val="{{ false }}"><span style="color:#E3A455;flex:none">✓</span></sc-if>
+            <span style="color:#B9B3A6">验证账号状态<sc-if value="{{ wOk }}" hint-placeholder-val="{{ false }}"><span style="color:#8B8578"> · 正常</span></sc-if></span>
+          </div>
+          <sc-if value="{{ wOk }}" hint-placeholder-val="{{ false }}">
+            <div style="display:flex;align-items:center;gap:10px"><span style="color:#E3A455;flex:none">✓</span><span style="color:#B9B3A6">令牌有效 · 会话已建立</span></div>
+          </sc-if>
+          <sc-if value="{{ wReady }}" hint-placeholder-val="{{ false }}">
+            <div style="margin-top:8px;display:flex;align-items:center;gap:10px;color:#E3A455"><span>正在进入工作台</span><span style="display:inline-block;width:6px;height:12px;background:#E3A455;animation:vnBlink .75s steps(1) infinite"></span></div>
+          </sc-if>
+        </div>
+        <div onClick="{{ resetDemo }}" style="margin-top:44px;font-family:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace;font-size:10.5px;color:#4E4A42;cursor:pointer;letter-spacing:.5px" style-hover="color:#8B8578">↺ 重新演示流程</div>
+      </div>
+    </sc-if>
+
+    <div style="flex:1;min-height:24px"></div>
+    <div style="border-top:1px solid rgba(235,230,220,0.08);padding-top:14px;display:flex;justify-content:space-between;font-family:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace;font-size:10px;color:#6E6960;flex:none">
+      <span>account.vonish.dev · 已加密</span>
+      <span style="display:flex;align-items:center;gap:6px"><span style="width:5px;height:5px;border-radius:50%;background:#E3A455"></span>会话受保护</span>
+    </div>
+  </div>
+
+  <div ref="{{ fieldRef }}" data-vnr="field" onPointerDown="{{ panStart }}" onDoubleClick="{{ panReset }}" style="position:relative;overflow:hidden;cursor:grab;user-select:none;touch-action:none">
+    <div ref="{{ panRef }}" style="position:absolute;inset:0;will-change:transform">
+      <div style="position:absolute;inset:-1400px;background:repeating-linear-gradient(0deg,rgba(235,230,220,0.045) 0 1px,transparent 1px 24px),repeating-linear-gradient(90deg,rgba(235,230,220,0.045) 0 1px,transparent 1px 24px),repeating-linear-gradient(0deg,rgba(235,230,220,0.07) 0 1px,transparent 1px 120px),repeating-linear-gradient(90deg,rgba(235,230,220,0.07) 0 1px,transparent 1px 120px);animation:vnDrift 7.5s linear infinite"></div>
+      <div style="position:absolute;left:-260px;top:-380px;width:1150px;height:900px;border-radius:50%;background:radial-gradient(closest-side,rgba(227,164,85,0.075),transparent 72%);animation:vnBreathe 5s ease-in-out infinite"></div>
+
+      <div data-vnr="stage" style="position:absolute;left:50%;top:50%;width:1000px;height:900px;margin-left:-500px;margin-top:-450px">
+        <div style="position:absolute;left:965px;top:390px;width:0;height:0">
+          <div style="position:absolute;left:-320px;top:-320px;width:640px;height:640px;border:1px solid rgba(227,164,85,0.45);border-radius:50%;opacity:0;transform:scale(.14);animation:vnRing 15s linear infinite"></div>
+          <div style="position:absolute;left:-320px;top:-320px;width:640px;height:640px;border:1px solid rgba(227,164,85,0.45);border-radius:50%;opacity:0;transform:scale(.14);animation:vnRing 15s linear infinite;animation-delay:-5s"></div>
+          <div style="position:absolute;left:-320px;top:-320px;width:640px;height:640px;border:1px solid rgba(235,230,220,0.3);border-radius:50%;opacity:0;transform:scale(.14);animation:vnRing 15s linear infinite;animation-delay:-10s"></div>
+        </div>
+
+        <svg width="1000" height="900" viewBox="0 0 1000 900" style="position:absolute;inset:0;pointer-events:none">
+          <path d="M275 336 C305 336 300 316 330 316" fill="none" stroke="rgba(235,230,220,0.3)" stroke-width="1.5" stroke-dasharray="7 7" style="animation:vnWire 1.5s linear infinite"></path>
+          <path d="M505 366 C550 366 530 168 575 168" fill="none" stroke="rgba(235,230,220,0.22)" stroke-width="1.5" stroke-dasharray="7 7" style="animation:vnWire 1.5s linear infinite"></path>
+          <path d="M505 390 C550 390 530 273 575 273" fill="none" stroke="rgba(235,230,220,0.22)" stroke-width="1.5" stroke-dasharray="7 7" style="animation:vnWire 1.5s linear infinite"></path>
+          <path d="M505 414 C550 414 530 378 575 378" fill="none" stroke="rgba(235,230,220,0.22)" stroke-width="1.5" stroke-dasharray="7 7" style="animation:vnWire 1.5s linear infinite"></path>
+          <path d="M505 438 C550 438 530 483 575 483" fill="none" stroke="rgba(235,230,220,0.22)" stroke-width="1.5" stroke-dasharray="7 7" style="animation:vnWire 1.5s linear infinite"></path>
+          <path d="M505 462 C550 462 530 588 575 588" fill="none" stroke="rgba(235,230,220,0.22)" stroke-width="1.5" stroke-dasharray="7 7" style="animation:vnWire 1.5s linear infinite"></path>
+          <path d="M750 168 C795 168 755 390 800 390" fill="none" stroke="rgba(227,164,85,0.38)" stroke-width="1.5" stroke-dasharray="7 7" style="animation:vnWire 1.5s linear infinite"></path>
+          <path d="M750 273 C795 273 755 390 800 390" fill="none" stroke="rgba(227,164,85,0.38)" stroke-width="1.5" stroke-dasharray="7 7" style="animation:vnWire 1.5s linear infinite"></path>
+          <path d="M750 378 C795 378 755 390 800 390" fill="none" stroke="rgba(227,164,85,0.38)" stroke-width="1.5" stroke-dasharray="7 7" style="animation:vnWire 1.5s linear infinite"></path>
+          <path d="M750 483 C795 483 755 390 800 390" fill="none" stroke="rgba(227,164,85,0.38)" stroke-width="1.5" stroke-dasharray="7 7" style="animation:vnWire 1.5s linear infinite"></path>
+          <path d="M750 588 C795 588 755 390 800 390" fill="none" stroke="rgba(227,164,85,0.38)" stroke-width="1.5" stroke-dasharray="7 7" style="animation:vnWire 1.5s linear infinite"></path>
+        </svg>
+
+        <div style="position:absolute;left:40px;top:320px;width:235px;background:rgba(16,17,19,0.92);border:1px solid rgba(235,230,220,0.14);border-radius:10px;box-shadow:0 14px 30px rgba(0,0,0,0.4)" style-hover="transform:translateY(-3px);border-color:rgba(227,164,85,0.55);box-shadow:0 22px 44px rgba(0,0,0,0.55)">
+          <div style="padding:8px 12px;border-bottom:1px solid rgba(235,230,220,0.08);display:flex;align-items:center;gap:8px;background:rgba(227,164,85,0.07);border-radius:10px 10px 0 0">
+            <span style="width:7px;height:7px;background:#E3A455;transform:rotate(45deg);flex:none"></span>
+            <span style="font-family:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace;font-size:10px;letter-spacing:1.5px;color:#B9B3A6">事件 · 你 ❯</span>
+          </div>
+          <div style="padding:11px 12px;font-size:12px;line-height:1.6;color:#EAE5DA">帮我研究 2026 AI Agent 趋势,做一份 PPT。<span style="display:inline-block;width:6px;height:12px;background:#E3A455;vertical-align:-2px;animation:vnBlink .75s steps(1) infinite"></span></div>
+          <span style="position:absolute;right:-5px;top:11px;width:10px;height:10px;border-radius:50%;border:1.5px solid rgba(227,164,85,0.7);background:#17181B;box-sizing:border-box"></span>
+        </div>
+
+        <div style="position:absolute;left:330px;top:300px;width:175px;background:rgba(16,17,19,0.92);border:1px solid rgba(235,230,220,0.14);border-radius:10px;box-shadow:0 14px 30px rgba(0,0,0,0.4)" style-hover="transform:translateY(-3px);border-color:rgba(227,164,85,0.55);box-shadow:0 22px 44px rgba(0,0,0,0.55)">
+          <div style="padding:8px 12px;border-bottom:1px solid rgba(235,230,220,0.08);display:flex;align-items:center;gap:8px;background:rgba(235,230,220,0.04);border-radius:10px 10px 0 0">
+            <span style="width:7px;height:7px;border:1.5px solid rgba(235,230,220,0.5);flex:none;box-sizing:border-box"></span>
+            <span style="font-family:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace;font-size:10px;letter-spacing:1.5px;color:#B9B3A6">vonish · 拆解</span>
+          </div>
+          <div style="padding:8px 12px 10px">
+            <div style="font-size:11px;color:#B9B3A6">已拆解<span style="opacity:1;animation:vnPC 15s linear infinite"> · 5 步</span></div>
+            <div style="margin-top:6px;display:flex;flex-direction:column">
+              <div style="height:24px;display:flex;align-items:center;justify-content:flex-end;font-family:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace;font-size:9.5px;color:#6E6960">01 检索 ●</div>
+              <div style="height:24px;display:flex;align-items:center;justify-content:flex-end;font-family:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace;font-size:9.5px;color:#6E6960">02 读料 ●</div>
+              <div style="height:24px;display:flex;align-items:center;justify-content:flex-end;font-family:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace;font-size:9.5px;color:#6E6960">03 浏览 ●</div>
+              <div style="height:24px;display:flex;align-items:center;justify-content:flex-end;font-family:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace;font-size:9.5px;color:#6E6960">04 归纳 ●</div>
+              <div style="height:24px;display:flex;align-items:center;justify-content:flex-end;font-family:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace;font-size:9.5px;color:#6E6960">05 排版 ●</div>
+            </div>
+          </div>
+          <span style="position:absolute;left:-5px;top:11px;width:10px;height:10px;border-radius:50%;border:1.5px solid rgba(235,230,220,0.45);background:#17181B;box-sizing:border-box"></span>
+        </div>
+
+        <div style="position:absolute;left:575px;top:140px;width:175px;background:rgba(16,17,19,0.92);border:1px solid rgba(235,230,220,0.14);border-radius:9px;box-shadow:0 10px 24px rgba(0,0,0,0.35);padding:9px 12px 10px" style-hover="transform:translateY(-3px);border-color:rgba(227,164,85,0.55);box-shadow:0 18px 38px rgba(0,0,0,0.5)">
+          <div style="display:flex;align-items:center;gap:9px">
+            <span style="position:relative;width:13px;height:11px;display:inline-block;flex:none"><span style="position:absolute;left:1px;top:1px;width:7px;height:7px;border:1.5px solid rgba(227,164,85,0.9);border-top-color:transparent;border-radius:50%;opacity:0;animation:vnSpin 1.25s linear infinite,vnS1 15s linear infinite"></span><span style="position:absolute;left:0;top:-1px;color:#E3A455;font-size:11px;opacity:1;animation:vnC1 15s linear infinite">✓</span></span>
+            <span style="font-family:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace;font-size:11.5px;color:#EAE5DA">web_search</span>
+          </div>
+          <div style="margin-top:5px;font-size:10px;color:#6E6960">检索公开来源</div>
+          <span style="position:absolute;left:-5px;top:22px;width:10px;height:10px;border-radius:50%;border:1.5px solid rgba(235,230,220,0.45);background:#17181B;box-sizing:border-box"></span>
+          <span style="position:absolute;right:-5px;top:22px;width:10px;height:10px;border-radius:50%;border:1.5px solid rgba(227,164,85,0.6);background:#17181B;box-sizing:border-box"></span>
+        </div>
+        <div style="position:absolute;left:575px;top:245px;width:175px;background:rgba(16,17,19,0.92);border:1px solid rgba(235,230,220,0.14);border-radius:9px;box-shadow:0 10px 24px rgba(0,0,0,0.35);padding:9px 12px 10px" style-hover="transform:translateY(-3px);border-color:rgba(227,164,85,0.55);box-shadow:0 18px 38px rgba(0,0,0,0.5)">
+          <div style="display:flex;align-items:center;gap:9px">
+            <span style="position:relative;width:13px;height:11px;display:inline-block;flex:none"><span style="position:absolute;left:1px;top:1px;width:7px;height:7px;border:1.5px solid rgba(227,164,85,0.9);border-top-color:transparent;border-radius:50%;opacity:0;animation:vnSpin 1.25s linear infinite,vnS2 15s linear infinite"></span><span style="position:absolute;left:0;top:-1px;color:#E3A455;font-size:11px;opacity:1;animation:vnC2 15s linear infinite">✓</span></span>
+            <span style="font-family:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace;font-size:11.5px;color:#EAE5DA">read_file</span>
+          </div>
+          <div style="margin-top:5px;font-size:10px;color:#6E6960">读取你给的资料</div>
+          <span style="position:absolute;left:-5px;top:22px;width:10px;height:10px;border-radius:50%;border:1.5px solid rgba(235,230,220,0.45);background:#17181B;box-sizing:border-box"></span>
+          <span style="position:absolute;right:-5px;top:22px;width:10px;height:10px;border-radius:50%;border:1.5px solid rgba(227,164,85,0.6);background:#17181B;box-sizing:border-box"></span>
+        </div>
+        <div style="position:absolute;left:575px;top:350px;width:175px;background:rgba(16,17,19,0.92);border:1px solid rgba(235,230,220,0.14);border-radius:9px;box-shadow:0 10px 24px rgba(0,0,0,0.35);padding:9px 12px 10px" style-hover="transform:translateY(-3px);border-color:rgba(227,164,85,0.55);box-shadow:0 18px 38px rgba(0,0,0,0.5)">
+          <div style="display:flex;align-items:center;gap:9px">
+            <span style="position:relative;width:13px;height:11px;display:inline-block;flex:none"><span style="position:absolute;left:1px;top:1px;width:7px;height:7px;border:1.5px solid rgba(227,164,85,0.9);border-top-color:transparent;border-radius:50%;opacity:0;animation:vnSpin 1.25s linear infinite,vnS3 15s linear infinite"></span><span style="position:absolute;left:0;top:-1px;color:#E3A455;font-size:11px;opacity:1;animation:vnC3 15s linear infinite">✓</span></span>
+            <span style="font-family:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace;font-size:11.5px;color:#EAE5DA">browse</span>
+          </div>
+          <div style="margin-top:5px;font-size:10px;color:#6E6960">深入页面核对</div>
+          <span style="position:absolute;left:-5px;top:22px;width:10px;height:10px;border-radius:50%;border:1.5px solid rgba(235,230,220,0.45);background:#17181B;box-sizing:border-box"></span>
+          <span style="position:absolute;right:-5px;top:22px;width:10px;height:10px;border-radius:50%;border:1.5px solid rgba(227,164,85,0.6);background:#17181B;box-sizing:border-box"></span>
+        </div>
+        <div style="position:absolute;left:575px;top:455px;width:175px;background:rgba(16,17,19,0.92);border:1px solid rgba(235,230,220,0.14);border-radius:9px;box-shadow:0 10px 24px rgba(0,0,0,0.35);padding:9px 12px 10px" style-hover="transform:translateY(-3px);border-color:rgba(227,164,85,0.55);box-shadow:0 18px 38px rgba(0,0,0,0.5)">
+          <div style="display:flex;align-items:center;gap:9px">
+            <span style="position:relative;width:13px;height:11px;display:inline-block;flex:none"><span style="position:absolute;left:1px;top:1px;width:7px;height:7px;border:1.5px solid rgba(227,164,85,0.9);border-top-color:transparent;border-radius:50%;opacity:0;animation:vnSpin 1.25s linear infinite,vnS4 15s linear infinite"></span><span style="position:absolute;left:0;top:-1px;color:#E3A455;font-size:11px;opacity:1;animation:vnC4 15s linear infinite">✓</span></span>
+            <span style="font-family:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace;font-size:11.5px;color:#EAE5DA">summarize</span>
+          </div>
+          <div style="margin-top:5px;font-size:10px;color:#6E6960">归纳核心要点</div>
+          <span style="position:absolute;left:-5px;top:22px;width:10px;height:10px;border-radius:50%;border:1.5px solid rgba(235,230,220,0.45);background:#17181B;box-sizing:border-box"></span>
+          <span style="position:absolute;right:-5px;top:22px;width:10px;height:10px;border-radius:50%;border:1.5px solid rgba(227,164,85,0.6);background:#17181B;box-sizing:border-box"></span>
+        </div>
+        <div style="position:absolute;left:575px;top:560px;width:175px;background:rgba(16,17,19,0.92);border:1px solid rgba(235,230,220,0.14);border-radius:9px;box-shadow:0 10px 24px rgba(0,0,0,0.35);padding:9px 12px 10px" style-hover="transform:translateY(-3px);border-color:rgba(227,164,85,0.55);box-shadow:0 18px 38px rgba(0,0,0,0.5)">
+          <div style="display:flex;align-items:center;gap:9px">
+            <span style="position:relative;width:13px;height:11px;display:inline-block;flex:none"><span style="position:absolute;left:1px;top:1px;width:7px;height:7px;border:1.5px solid rgba(227,164,85,0.9);border-top-color:transparent;border-radius:50%;opacity:0;animation:vnSpin 1.25s linear infinite,vnS5 15s linear infinite"></span><span style="position:absolute;left:0;top:-1px;color:#E3A455;font-size:11px;opacity:1;animation:vnC5 15s linear infinite">✓</span></span>
+            <span style="font-family:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace;font-size:11.5px;color:#EAE5DA">ppt.create</span>
+          </div>
+          <div style="margin-top:5px;font-size:10px;color:#6E6960">排出 12 页幻灯片</div>
+          <span style="position:absolute;left:-5px;top:22px;width:10px;height:10px;border-radius:50%;border:1.5px solid rgba(235,230,220,0.45);background:#17181B;box-sizing:border-box"></span>
+          <span style="position:absolute;right:-5px;top:22px;width:10px;height:10px;border-radius:50%;border:1.5px solid rgba(227,164,85,0.6);background:#17181B;box-sizing:border-box"></span>
+        </div>
+
+        <div style="position:absolute;left:800px;top:330px;width:165px;background:rgba(22,19,14,0.95);border:1px solid rgba(227,164,85,0.5);border-radius:10px;box-shadow:0 16px 36px rgba(0,0,0,0.5)" style-hover="transform:translateY(-3px);border-color:#E3A455;box-shadow:0 24px 50px rgba(0,0,0,0.6)">
+          <div style="position:absolute;inset:0;border-radius:10px;background:radial-gradient(120px 90px at 50% 60%,rgba(227,164,85,0.14),transparent);opacity:0;animation:vnGW 15s linear infinite;pointer-events:none"></div>
+          <div style="padding:8px 12px;border-bottom:1px solid rgba(227,164,85,0.2);display:flex;align-items:center;gap:8px">
+            <span style="width:7px;height:7px;background:#E3A455;transform:rotate(45deg);flex:none"></span>
+            <span style="font-family:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace;font-size:10px;letter-spacing:1.5px;color:#E3A455">交付 · deliver</span>
+          </div>
+          <div style="padding:10px 12px 12px">
+            <div style="display:flex;align-items:flex-end;gap:4px;height:30px;padding:0 2px">
+              <div style="width:7px;height:40%;background:rgba(227,164,85,0.45);border-radius:1.5px"></div>
+              <div style="width:7px;height:70%;background:rgba(227,164,85,0.65);border-radius:1.5px"></div>
+              <div style="width:7px;height:100%;background:#E3A455;border-radius:1.5px"></div>
+              <div style="width:7px;height:55%;background:rgba(227,164,85,0.5);border-radius:1.5px"></div>
+            </div>
+            <div style="margin-top:8px;font-family:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace;font-size:10.5px;color:#EAE5DA;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">2026 AI Agent 趋势.pptx</div>
+            <div style="margin-top:4px;font-size:10.5px;color:#E3A455;opacity:1;animation:vnGL 15s linear infinite">✓ 已交付 · 12 页</div>
+          </div>
+          <span style="position:absolute;left:-5px;top:56px;width:10px;height:10px;border-radius:50%;border:1.5px solid rgba(227,164,85,0.7);background:#17181B;box-sizing:border-box"></span>
+          <span style="position:absolute;right:-5px;top:56px;width:10px;height:10px;border-radius:50%;background:#E3A455;box-shadow:0 0 14px rgba(227,164,85,0.8)"></span>
+        </div>
+      </div>
+    </div>
+
+    <div data-vnr="legend" style="position:absolute;top:34px;left:44px;right:44px;display:flex;justify-content:space-between;font-family:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace;font-size:10.5px;letter-spacing:2px;color:#6E6960;pointer-events:none">
+      <span>OBSERVATION · 按住画布拖动 · 双击回中</span>
+      <span style="display:flex;align-items:center;gap:7px"><span style="width:5px;height:5px;border-radius:50%;background:#E3A455;animation:vnPulse 3s ease-in-out infinite"></span>LIVE</span>
+    </div>
+    <div data-vnr="caption" style="position:absolute;left:44px;bottom:30px;font-family:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace;font-size:10px;color:rgba(235,230,220,0.35);letter-spacing:1px;pointer-events:none">蓝图观察区 · 连线常流 · 涟漪自交付引脚荡开 · 15s 无缝循环</div>
+  </div>
+</div>
+
+<template id="__bundler_thumbnail" data-bg-color="#17181B"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="#17181B"></rect><circle cx="50" cy="50" r="19" fill="none" stroke="#E3A455" stroke-opacity="0.35" stroke-width="1.5"></circle><circle cx="50" cy="50" r="12" fill="none" stroke="#E3A455" stroke-opacity="0.6" stroke-width="1.5"></circle><rect x="45" y="45" width="10" height="10" fill="#E3A455" transform="rotate(45 50 50)"></rect></svg></template>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;showRegister&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;表单&quot;},&quot;freezeMotion&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;动画&quot;}}">
+class Component extends DCLogic {
+  state = {
+    view: this.props.showRegister ? 'register' : 'login',
+    mode: 'invite', submitted: false,
+    token: '', username: '', wPhase: 0, err: ''
+  };
+  panRef = React.createRef();
+  fieldRef = React.createRef();
+  inviteRef = React.createRef();
+  tokenRef = React.createRef();
+  whoRef = React.createRef();
+  howRef = React.createRef();
+  relRef = React.createRef();
+  noteRef = React.createRef();
+  userRef = React.createRef();
+  passRef = React.createRef();
+  _p = { x: 0, y: 0, sx: 0, sy: 0, ox: 0, oy: 0, dragging: false };
+  _tm = [];
+
+  _gen() {
+    const s = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    const r = (n) => Array.from({ length: n }, () => s[Math.floor(Math.random() * s.length)]).join('');
+    return 'VN-' + r(4) + '-' + r(4);
+  }
+  _val(ref) { return ref.current ? ref.current.value.trim() : ''; }
+  _clearTimers() { this._tm.forEach(clearTimeout); this._tm = []; }
+
+  setLogin = () => this.setState({ view: 'login', err: '' });
+  setRegister = () => this.setState({ view: 'register', err: '' });
+  setModeInvite = () => this.setState({ view: 'register', mode: 'invite', err: '' });
+  setModeApply = () => this.setState({ view: 'register', mode: 'apply', err: '' });
+  gotoToken = () => this.setState({ view: 'register', mode: 'token', err: '' });
+
+  verifyInvite = () => {
+    if (!this._val(this.inviteRef)) { this.setState({ err: 'invite' }); return; }
+    this.setState({ token: this._gen(), view: 'step2', err: '' });
+  };
+  submitApply = () => {
+    if (!this._val(this.whoRef)) { this.setState({ err: 'apply' }); return; }
+    this.setState({ mode: 'token', submitted: true, err: '' });
+  };
+  verifyToken = () => {
+    const v = this._val(this.tokenRef);
+    if (!v) { this.setState({ err: 'token' }); return; }
+    this.setState({ token: v.toUpperCase(), view: 'step2', err: '' });
+  };
+  completeRegister = () => {
+    const u = this._val(this.userRef), p = this._val(this.passRef);
+    if (!u || !p) { this.setState({ err: 'reg' }); return; }
+    this._clearTimers();
+    this.setState({ username: u, view: 'welcome', wPhase: 0, err: '' });
+    this._tm.push(setTimeout(() => this.setState({ wPhase: 1 }), 1100));
+    this._tm.push(setTimeout(() => this.setState({ wPhase: 2 }), 2200));
+  };
+  resetDemo = () => {
+    this._clearTimers();
+    this.setState({ view: 'login', mode: 'invite', submitted: false, token: '', username: '', wPhase: 0, err: '' });
+  };
+
+  panStart = (e) => {
+    if (e.button !== undefined && e.button !== 0) return;
+    const p = this._p;
+    p.dragging = true;
+    p.sx = e.clientX; p.sy = e.clientY;
+    p.ox = p.x; p.oy = p.y;
+    if (this.fieldRef.current) this.fieldRef.current.style.cursor = 'grabbing';
+    window.addEventListener('pointermove', this._onMove);
+    window.addEventListener('pointerup', this._onUp);
+  };
+  _onMove = (e) => {
+    const p = this._p;
+    if (!p.dragging) return;
+    const cl = (v, m) => Math.max(-m, Math.min(m, v));
+    p.x = cl(p.ox + (e.clientX - p.sx), 280);
+    p.y = cl(p.oy + (e.clientY - p.sy), 230);
+    const el = this.panRef.current;
+    if (el) el.style.transform = 'translate(' + p.x + 'px,' + p.y + 'px)';
+  };
+  _onUp = () => {
+    const p = this._p;
+    p.dragging = false;
+    if (this.fieldRef.current) this.fieldRef.current.style.cursor = 'grab';
+    window.removeEventListener('pointermove', this._onMove);
+    window.removeEventListener('pointerup', this._onUp);
+  };
+  panReset = () => {
+    const p = this._p;
+    p.x = 0; p.y = 0;
+    const el = this.panRef.current;
+    if (el) {
+      el.style.transition = 'transform .35s cubic-bezier(.2,.8,.25,1)';
+      el.style.transform = 'translate(0px,0px)';
+      setTimeout(() => { if (el) el.style.transition = ''; }, 400);
+    }
+  };
+
+  renderVals() {
+    const s = this.state;
+    return {
+      showLogin: s.view === 'login',
+      showRegInvite: s.view === 'register' && s.mode === 'invite',
+      showRegApply: s.view === 'register' && s.mode === 'apply',
+      showRegToken: s.view === 'register' && s.mode === 'token',
+      showStep2: s.view === 'step2',
+      showWelcome: s.view === 'welcome',
+      submittedBanner: s.submitted,
+      errInvite: s.err === 'invite', errApply: s.err === 'apply',
+      errToken: s.err === 'token', errReg: s.err === 'reg',
+      token: s.token, username: s.username,
+      wVerifying: s.view === 'welcome' && s.wPhase === 0,
+      wOk: s.view === 'welcome' && s.wPhase >= 1,
+      wReady: s.view === 'welcome' && s.wPhase >= 2,
+      setLogin: this.setLogin, setRegister: this.setRegister,
+      setModeInvite: this.setModeInvite, setModeApply: this.setModeApply,
+      gotoToken: this.gotoToken,
+      verifyInvite: this.verifyInvite, submitApply: this.submitApply,
+      verifyToken: this.verifyToken, completeRegister: this.completeRegister,
+      resetDemo: this.resetDemo,
+      panRef: this.panRef, fieldRef: this.fieldRef,
+      panStart: this.panStart, panReset: this.panReset,
+      inviteRef: this.inviteRef, tokenRef: this.tokenRef,
+      whoRef: this.whoRef, howRef: this.howRef, relRef: this.relRef, noteRef: this.noteRef,
+      userRef: this.userRef, passRef: this.passRef
+    };
+  }
+  componentDidMount() { this._fz(); }
+  componentDidUpdate(prevProps) {
+    if (prevProps && prevProps.showRegister !== this.props.showRegister) {
+      this.setState({ view: this.props.showRegister ? 'register' : 'login' });
+    }
+    this._fz();
+  }
+  componentWillUnmount() { this._clearTimers(); this._onUp(); }
+  _fz() {
+    if (this.props.freezeMotion) document.body.setAttribute('data-vn-freeze', '1');
+    else document.body.removeAttribute('data-vn-freeze');
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,20 @@
+# Keep the app-backend image lean on the 3.8G box.
+**/__pycache__
+**/*.pyc
+**/.pytest_cache
+**/.venv
+**/node_modules
+**/dist
+*.log
+*.db
+*.db-wal
+*.db-shm
+.env
+.git
+tests/
+**/tests/
+# Node search runtime + browser runtime are disabled in v1 — their (Windows-built)
+# node_modules must never enter the image; source is small and harmless if copied,
+# but we exclude the built runtimes' deps to be safe.
+tool_runtimes/*/node_modules
+tool_runtimes/*/dist

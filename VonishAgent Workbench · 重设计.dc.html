@@ -1,0 +1,651 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet data-dc-atomics="">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&amp;family=Noto+Sans+SC:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#17181B;font-family:'Space Grotesk','Noto Sans SC','PingFang SC',-apple-system,'Microsoft YaHei',sans-serif}
+input::placeholder,textarea::placeholder{color:inherit;opacity:.35}
+body[data-vn-freeze] *{animation-play-state:paused !important}
+::-webkit-scrollbar{width:8px;height:8px}
+::-webkit-scrollbar-thumb{background:rgba(235,230,220,.12);border-radius:4px;border:2px solid #17181B}
+::-webkit-scrollbar-track{background:transparent}
+::selection{background:rgba(227,164,85,.3)}
+@media (prefers-reduced-motion: reduce){*{animation:none !important}}
+@keyframes vnSpin{to{transform:rotate(360deg)}}
+@keyframes vnBlink{0%,48%{opacity:1}52%,100%{opacity:0}}
+@keyframes vnPulse{0%,100%{opacity:.25}50%{opacity:1}}
+@keyframes vnRing{0%{transform:scale(.14);opacity:0}10%{opacity:.5}100%{transform:scale(1);opacity:0}}
+@keyframes vnDrift{0%{background-position:0 0}100%{background-position:120px -120px}}
+@keyframes vnBreathe{0%,100%{transform:scale(1);opacity:.7}50%{transform:scale(1.025);opacity:.9}}
+@keyframes vnFlowY{0%{background-position:0 0}100%{background-position:0 28px}}
+@media (max-width:920px){
+[data-vnr="root"]{min-width:0 !important}
+[data-vnr="mid"]{grid-template-columns:1fr !important}
+[data-vnr="side"]{display:none !important}
+[data-vnr="wb"]{position:fixed !important;left:0 !important;right:0 !important;top:82px !important;bottom:30px !important;z-index:40 !important;display:none !important;border-left:none !important}
+[data-vnr="wb"][data-mopen="1"]{display:flex !important}
+[data-vnr="mswitch"]{display:inline-flex !important}
+[data-vnr="stream"]{padding:20px 14px 10px !important}
+[data-vnr="composerwrap"]{padding:0 12px 12px !important}
+[data-vnr="composerrow"]{flex-wrap:wrap;row-gap:8px}
+[data-vnr="toolgrid"]{grid-template-columns:1fr !important}
+[data-vnr="hidesm"]{display:none !important}
+[data-vnr="crumbname"]{max-width:132px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:inline-block;vertical-align:bottom}
+}
+</style>
+</helmet>
+
+<div data-vnr="root" style="width:100vw;min-width:1440px;height:100vh;min-height:760px;display:grid;grid-template-rows:82px 1fr 30px;background:#17181B;color:#EAE5DA;font-family:'Space Grotesk','Noto Sans SC','PingFang SC',-apple-system,'Microsoft YaHei',sans-serif;position:relative;overflow:hidden;box-sizing:border-box">
+
+  <sc-if value="{{ gridOn }}" hint-placeholder-val="{{ true }}">
+    <div style="position:absolute;inset:-140px;background:repeating-linear-gradient(0deg,rgba(235,230,220,0.032) 0 1px,transparent 1px 24px),repeating-linear-gradient(90deg,rgba(235,230,220,0.032) 0 1px,transparent 1px 24px),repeating-linear-gradient(0deg,rgba(235,230,220,0.05) 0 1px,transparent 1px 120px),repeating-linear-gradient(90deg,rgba(235,230,220,0.05) 0 1px,transparent 1px 120px);animation:vnDrift 18s linear infinite;pointer-events:none"></div>
+  </sc-if>
+  <sc-if value="{{ gridOff }}" hint-placeholder-val="{{ false }}">
+    <div style="position:absolute;inset:-140px;background:repeating-linear-gradient(0deg,rgba(235,230,220,0.032) 0 1px,transparent 1px 24px),repeating-linear-gradient(90deg,rgba(235,230,220,0.032) 0 1px,transparent 1px 24px),repeating-linear-gradient(0deg,rgba(235,230,220,0.05) 0 1px,transparent 1px 120px),repeating-linear-gradient(90deg,rgba(235,230,220,0.05) 0 1px,transparent 1px 120px);pointer-events:none"></div>
+  </sc-if>
+  <div style="position:absolute;left:-300px;top:-420px;width:1200px;height:940px;border-radius:50%;background:radial-gradient(closest-side,rgba(227,164,85,0.055),transparent 72%);animation:vnBreathe 5s ease-in-out infinite;pointer-events:none"></div>
+
+  <div data-screen-label="顶栏" style="position:relative;z-index:5;display:flex;flex-direction:column;background:rgba(16,17,19,0.94);border-bottom:1px solid rgba(235,230,220,0.08)">
+    <div style="flex:1;display:flex;align-items:center;gap:20px;padding:0 20px">
+      <div style="display:flex;align-items:center;gap:10px;flex:none">
+        <span style="width:10px;height:10px;background:#E3A455;transform:rotate(45deg);border-radius:2px"></span>
+        <span style="font-size:14.5px;font-weight:600;letter-spacing:.3px">Vonish</span>
+        <span style="font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:11px;color:#6E6960;letter-spacing:1px">agent</span>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px;font-size:12.5px;color:#8B8578">
+        <span style="cursor:pointer" style-hover="color:#EAE5DA">工作台</span>
+        <span style="color:#4E4A42">/</span>
+        <span data-vnr="crumbname" style="color:#EAE5DA;font-weight:500">2026 Agent 趋势研究</span>
+        <span style="font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:9.5px;color:#6E6960;border:1px solid rgba(235,230,220,0.12);border-radius:5px;padding:1px 6px;cursor:pointer" style-hover="color:#E3A455;border-color:rgba(227,164,85,0.4)">重命名</span>
+      </div>
+      <div style="flex:1"></div>
+      <span data-vnr="mswitch" onClick="{{ toggleWbM }}" style="display:none;align-items:center;gap:7px;padding:6px 12px;border:1px solid rgba(227,164,85,0.4);border-radius:99px;color:#E3A455;font-size:11.5px;cursor:pointer;flex:none;background:rgba(227,164,85,0.07)"><sc-if value="{{ wbMClosed }}" hint-placeholder-val="{{ true }}"><span>⧉ Workbench</span></sc-if><sc-if value="{{ wbMOpen }}" hint-placeholder-val="{{ false }}"><span>✕ 关闭面板</span></sc-if></span>
+      <div style="display:flex;align-items:center;gap:9px;padding:5px 11px;border:1px solid rgba(235,230,220,0.12);border-radius:99px;cursor:pointer" style-hover="border-color:rgba(227,164,85,0.45)">
+        <span style="width:7px;height:7px;background:#E3A455;transform:rotate(45deg);border-radius:1.5px"></span>
+        <span style="font-size:12px;color:#B9B3A6">kai</span>
+        <span style="font-size:9px;color:#6E6960">▾</span>
+      </div>
+    </div>
+    <div style="height:26px;display:flex;align-items:center;gap:18px;padding:0 20px;border-top:1px solid rgba(235,230,220,0.05);font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:9.5px;letter-spacing:1.5px;color:#6E6960">
+      <span>MODE · <span style="color:#B9B3A6">{{ modeLabel }}</span></span>
+      <span>MODEL · <span style="color:#B9B3A6">{{ modelName }}</span></span>
+      <span data-vnr="hidesm">CTX · <span style="color:#E3A455">21%</span></span>
+      <span data-vnr="hidesm">SESSION · VN-2607</span>
+      <div style="flex:1"></div>
+      <span style="display:flex;align-items:center;gap:6px"><span style="width:4px;height:4px;border-radius:50%;background:#E3A455;animation:vnPulse 3s ease-in-out infinite"></span>LIVE</span>
+    </div>
+  </div>
+
+  <div data-vnr="mid" style="position:relative;z-index:2;display:grid;grid-template-columns:256px 1fr 560px;overflow:hidden">
+
+    <div data-screen-label="侧边栏" data-vnr="side" style="background:rgba(16,17,19,0.92);border-right:1px solid rgba(235,230,220,0.08);display:flex;flex-direction:column;padding:14px 12px 12px;overflow-y:auto">
+      <div onClick="{{ goWelcome }}" style="display:flex;align-items:center;justify-content:center;gap:8px;height:38px;border:1px dashed rgba(227,164,85,0.45);border-radius:10px;color:#E3A455;font-size:12.5px;font-weight:600;cursor:pointer;flex:none" style-hover="background:rgba(227,164,85,0.08)"><span style="font-size:14px">+</span>新建会话</div>
+      <div style="display:flex;background:rgba(235,230,220,0.05);border-radius:9px;padding:3px;margin-top:12px;flex:none">
+        <sc-if value="{{ modeAuto }}" hint-placeholder-val="{{ true }}">
+          <div style="flex:1;text-align:center;padding:6px 0;font-size:11.5px;font-weight:600;background:rgba(235,230,220,0.1);border-radius:7px">chat</div>
+          <div onClick="{{ setModeChat }}" style="flex:1;text-align:center;padding:6px 0;font-size:11.5px;color:#8B8578;cursor:pointer" style-hover="color:#EAE5DA">work</div>
+        </sc-if>
+        <sc-if value="{{ modeChat }}" hint-placeholder-val="{{ false }}">
+          <div onClick="{{ setModeAuto }}" style="flex:1;text-align:center;padding:6px 0;font-size:11.5px;color:#8B8578;cursor:pointer" style-hover="color:#EAE5DA">chat</div>
+          <div style="flex:1;text-align:center;padding:6px 0;font-size:11.5px;font-weight:600;background:rgba(235,230,220,0.1);border-radius:7px">work</div>
+        </sc-if>
+      </div>
+      <div style="margin-top:18px;font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:9px;letter-spacing:2px;color:#6E6960;padding:0 6px;flex:none">今天</div>
+      <sc-if value="{{ onChat }}" hint-placeholder-val="{{ true }}">
+        <div style="margin-top:8px;padding:10px 12px;border-radius:10px;background:rgba(227,164,85,0.09);border:1px solid rgba(227,164,85,0.3);cursor:pointer;flex:none">
+          <div style="display:flex;align-items:center;gap:8px"><span style="width:6px;height:6px;border-radius:50%;background:#E3A455;flex:none"></span><span style="font-size:12.5px;color:#EAE5DA;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">2026 Agent 趋势研究</span></div>
+          <div style="margin-top:4px;padding-left:14px;font-size:10.5px;color:#8B8578">PPT · ✓ 已交付</div>
+        </div>
+      </sc-if>
+      <sc-if value="{{ onWelcome }}" hint-placeholder-val="{{ false }}">
+        <div onClick="{{ goS1 }}" style="margin-top:8px;padding:10px 12px;border-radius:10px;border:1px solid transparent;cursor:pointer;flex:none" style-hover="background:rgba(235,230,220,0.04)">
+          <div style="display:flex;align-items:center;gap:8px"><span style="width:6px;height:6px;border-radius:50%;background:#E3A455;flex:none"></span><span style="font-size:12.5px;color:#B9B3A6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">2026 Agent 趋势研究</span></div>
+          <div style="margin-top:4px;padding-left:14px;font-size:10.5px;color:#6E6960">PPT · ✓ 已交付</div>
+        </div>
+      </sc-if>
+      <div style="margin-top:4px;padding:10px 12px;border-radius:10px;border:1px solid transparent;cursor:pointer;flex:none" style-hover="background:rgba(235,230,220,0.04)">
+        <div style="display:flex;align-items:center;gap:8px"><span style="width:6px;height:6px;border-radius:50%;border:1.5px solid rgba(227,164,85,0.8);border-top-color:transparent;box-sizing:border-box;animation:vnSpin 1.25s linear infinite;flex:none"></span><span style="font-size:12.5px;color:#B9B3A6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">竞品定价监测</span></div>
+        <div style="margin-top:4px;padding-left:14px;font-size:10.5px;color:#6E6960">运行中 · 第 2/5 步</div>
+      </div>
+      <div style="margin-top:16px;font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:9px;letter-spacing:2px;color:#6E6960;padding:0 6px;flex:none">更早</div>
+      <div style="margin-top:8px;padding:9px 12px;border-radius:10px;cursor:pointer;flex:none" style-hover="background:rgba(235,230,220,0.04)">
+        <div style="display:flex;align-items:center;gap:8px"><span style="width:6px;height:6px;border-radius:50%;background:rgba(235,230,220,0.2);flex:none"></span><span style="font-size:12.5px;color:#8B8578;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">周报汇总 W27</span></div>
+      </div>
+      <div style="padding:9px 12px;border-radius:10px;cursor:pointer;flex:none" style-hover="background:rgba(235,230,220,0.04)">
+        <div style="display:flex;align-items:center;gap:8px"><span style="width:6px;height:6px;border-radius:50%;background:rgba(235,230,220,0.2);flex:none"></span><span style="font-size:12.5px;color:#8B8578;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">数据清洗脚本</span></div>
+      </div>
+      <div style="flex:1;min-height:20px"></div>
+      <div style="display:flex;align-items:center;gap:8px;padding:8px 6px;border-top:1px solid rgba(235,230,220,0.07);flex:none">
+        <span style="font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:10px;color:#6E6960;cursor:pointer;border:1px solid rgba(235,230,220,0.12);border-radius:6px;padding:4px 8px" style-hover="color:#B9B3A6">⇤ 折叠</span>
+        <div style="flex:1"></div>
+        <span style="font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:10px;color:#6E6960">v2.6</span>
+      </div>
+    </div>
+
+    <div data-screen-label="聊天流" style="position:relative;display:flex;flex-direction:column;overflow:hidden">
+
+      <sc-if value="{{ onChat }}" hint-placeholder-val="{{ true }}">
+      <div data-vnr="stream" style="flex:1;overflow-y:auto;padding:28px 36px 16px">
+        <div style="max-width:760px;margin:0 auto;position:relative;padding-left:34px">
+          <div style="position:absolute;left:9px;top:8px;bottom:4px;width:1px;background:repeating-linear-gradient(180deg,rgba(235,230,220,0.28) 0 7px,transparent 7px 14px);animation:vnFlowY 3s linear infinite"></div>
+
+          <div style="position:relative;background:rgba(16,17,19,0.92);border:1px solid rgba(235,230,220,0.14);border-radius:11px;margin-bottom:18px">
+            <span style="position:absolute;left:-30px;top:17px;width:26px;border-top:1px dashed rgba(235,230,220,0.25)"></span>
+            <span style="position:absolute;left:-9px;top:13px;width:9px;height:9px;border-radius:50%;border:1.5px solid rgba(227,164,85,0.7);background:#17181B;box-sizing:border-box"></span>
+            <div style="padding:7px 13px;border-bottom:1px solid rgba(235,230,220,0.07);display:flex;align-items:center;gap:8px;background:rgba(227,164,85,0.07);border-radius:11px 11px 0 0">
+              <span style="width:6px;height:6px;background:#E3A455;transform:rotate(45deg);flex:none"></span>
+              <span style="font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:9.5px;letter-spacing:1.5px;color:#B9B3A6">事件 · 你 ❯</span>
+              <div style="flex:1"></div>
+              <span style="font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:9px;color:#6E6960">14:02</span>
+            </div>
+            <div style="padding:12px 14px;font-size:13.5px;line-height:1.7">帮我研究 2026 AI Agent 趋势,做一份 PPT。</div>
+          </div>
+
+          <div style="position:relative;border:1px dashed rgba(235,230,220,0.2);border-radius:11px;margin-bottom:18px;background:rgba(16,17,19,0.5)">
+            <span style="position:absolute;left:-30px;top:17px;width:26px;border-top:1px dashed rgba(235,230,220,0.25)"></span>
+            <span style="position:absolute;left:-9px;top:13px;width:9px;height:9px;border-radius:50%;border:1.5px solid rgba(235,230,220,0.4);background:#17181B;box-sizing:border-box"></span>
+            <div onClick="{{ toggleThink }}" style="padding:8px 13px;display:flex;align-items:center;gap:9px;cursor:pointer">
+              <span style="font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:9.5px;letter-spacing:1.5px;color:#8B8578">思考 · 4.2s</span>
+              <span style="flex:1;font-size:11.5px;color:#6E6960;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">先圈定信源范围,再决定叙事骨架…</span>
+              <sc-if value="{{ thinkClosed }}" hint-placeholder-val="{{ true }}"><span style="font-size:10px;color:#6E6960">▾</span></sc-if>
+              <sc-if value="{{ thinkOpen }}" hint-placeholder-val="{{ false }}"><span style="font-size:10px;color:#E3A455">▴</span></sc-if>
+            </div>
+            <sc-if value="{{ thinkOpen }}" hint-placeholder-val="{{ false }}">
+              <div style="padding:2px 14px 12px;font-size:12px;line-height:1.8;color:#8B8578;border-top:1px dashed rgba(235,230,220,0.12)">需要区分「模型趋势」与「Agent 工程趋势」两条线;信源优先近 90 天;PPT 以 12 页为上限,叙事采用「现状 → 拐点 → 预测」三段式;图表用横向对比而非时间轴,信息密度更高。</div>
+            </sc-if>
+          </div>
+
+          <div style="position:relative;background:rgba(16,17,19,0.92);border:1px solid rgba(235,230,220,0.14);border-radius:11px;margin-bottom:18px">
+            <span style="position:absolute;left:-30px;top:17px;width:26px;border-top:1px dashed rgba(235,230,220,0.25)"></span>
+            <span style="position:absolute;left:-9px;top:13px;width:9px;height:9px;border-radius:50%;border:1.5px solid rgba(235,230,220,0.4);background:#17181B;box-sizing:border-box"></span>
+            <div style="padding:8px 13px;border-bottom:1px solid rgba(235,230,220,0.07);display:flex;align-items:center;gap:9px">
+              <span style="width:6px;height:6px;border:1.5px solid rgba(235,230,220,0.5);box-sizing:border-box;flex:none"></span>
+              <span style="font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:9.5px;letter-spacing:1.5px;color:#B9B3A6">执行 · 拆解 5 步 · 9.6s</span>
+              <div style="flex:1"></div>
+              <span style="font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:9px;color:#E3A455">✓ 全部完成</span>
+            </div>
+            <div style="padding:12px 14px 14px;position:relative">
+              <div style="position:absolute;left:20px;top:16px;bottom:18px;width:1px;background:repeating-linear-gradient(180deg,rgba(235,230,220,0.18) 0 6px,transparent 6px 12px)"></div>
+
+              <div style="position:relative;margin-left:16px;margin-bottom:8px;background:rgba(235,230,220,0.03);border:1px solid rgba(235,230,220,0.1);border-radius:9px">
+                <div onClick="{{ toggleTool1 }}" style="padding:8px 12px;display:flex;align-items:center;gap:10px;cursor:pointer">
+                  <span style="color:#E3A455;font-size:11px;flex:none">✓</span>
+                  <span style="font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:11.5px;color:#EAE5DA">web_search</span>
+                  <span style="font-size:11px;color:#6E6960">检索公开来源 · 12 条</span>
+                  <div style="flex:1"></div>
+                  <span style="font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:9.5px;color:#6E6960">1.8s</span>
+                  <sc-if value="{{ tool1Closed }}" hint-placeholder-val="{{ false }}"><span style="font-size:10px;color:#6E6960">▾</span></sc-if>
+                  <sc-if value="{{ tool1Open }}" hint-placeholder-val="{{ true }}"><span style="font-size:10px;color:#E3A455">▴</span></sc-if>
+                </div>
+                <sc-if value="{{ tool1Open }}" hint-placeholder-val="{{ true }}">
+                  <div style="border-top:1px dashed rgba(235,230,220,0.1);padding:10px 12px;display:flex;flex-direction:column;gap:8px">
+                    <div style="display:flex;align-items:center;gap:10px;cursor:pointer" style-hover="opacity:.8">
+                      <span style="width:14px;height:14px;border-radius:4px;background:rgba(227,164,85,0.2);border:1px solid rgba(227,164,85,0.35);flex:none"></span>
+                      <span style="font-size:12px;color:#B9B3A6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">State of AI Agents 2026 — 生产环境采用率报告</span>
+                      <span style="font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:9.5px;color:#6E6960;flex:none">arc.dev</span>
+                    </div>
+                    <div style="display:flex;align-items:center;gap:10px;cursor:pointer" style-hover="opacity:.8">
+                      <span style="width:14px;height:14px;border-radius:4px;background:rgba(175,200,232,0.15);border:1px solid rgba(175,200,232,0.3);flex:none"></span>
+                      <span style="font-size:12px;color:#B9B3A6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Agentic Workflow 基准测试:2024-2026 三年对比</span>
+                      <span style="font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:9.5px;color:#6E6960;flex:none">bench.io</span>
+                    </div>
+                    <div style="display:flex;align-items:center;gap:10px;cursor:pointer" style-hover="opacity:.8">
+                      <span style="width:14px;height:14px;border-radius:4px;background:rgba(235,230,220,0.12);border:1px solid rgba(235,230,220,0.2);flex:none"></span>
+                      <span style="font-size:12px;color:#B9B3A6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">企业 Agent 预算调研:CIO 视角</span>
+                      <span style="font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:9.5px;color:#6E6960;flex:none">cio.cn</span>
+                    </div>
+                  </div>
+                </sc-if>
+              </div>
+
+              <div style="position:relative;margin-left:16px;margin-bottom:8px;background:rgba(235,230,220,0.03);border:1px solid rgba(235,230,220,0.1);border-radius:9px;padding:8px 12px;display:flex;align-items:center;gap:10px">
+                <span style="color:#E3A455;font-size:11px;flex:none">✓</span>
+                <span style="font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:11.5px;color:#EAE5DA">read_file</span>
+                <span style="font-size:11px;color:#6E6960">趋势笔记.md · 报告草稿.pdf</span>
+                <div style="flex:1"></div>
+                <span style="font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:9.5px;color:#6E6960">0.6s</span>
+              </div>
+
+              <div style="position:relative;margin-left:16px;margin-bottom:8px;background:rgba(235,230,220,0.03);border:1px solid rgba(235,230,220,0.1);border-radius:9px;padding:8px 12px;display:flex;align-items:center;gap:10px">
+                <span style="color:#E3A455;font-size:11px;flex:none">✓</span>
+                <span style="font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:11.5px;color:#EAE5DA">browse</span>
+                <span style="font-size:11px;color:#6E6960">核对 4 个页面</span>
+                <span style="font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:9px;color:#D7A04A;background:rgba(227,164,85,0.08);border:1px dashed rgba(227,164,85,0.35);border-radius:99px;padding:2px 8px">⚠ 首次超时 · 已重试 ✓</span>
+                <div style="flex:1"></div>
+                <span style="font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:9.5px;color:#6E6960">3.4s</span>
+              </div>
+
+              <div style="position:relative;margin-left:16px;margin-bottom:8px;background:rgba(235,230,220,0.03);border:1px solid rgba(235,230,220,0.1);border-radius:9px;padding:8px 12px;display:flex;align-items:center;gap:10px">
+                <span style="color:#E3A455;font-size:11px;flex:none">✓</span>
+                <span style="font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:11.5px;color:#EAE5DA">summarize</span>
+                <span style="font-size:11px;color:#6E6960">5 个核心要点</span>
+                <div style="flex:1"></div>
+                <span style="font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:9.5px;color:#6E6960">1.2s</span>
+              </div>
+
+              <div style="position:relative;margin-left:16px;background:rgba(235,230,220,0.03);border:1px solid rgba(235,230,220,0.1);border-radius:9px;padding:8px 12px">
+                <div style="display:flex;align-items:center;gap:10px">
+                  <span style="color:#E3A455;font-size:11px;flex:none">✓</span>
+                  <span style="font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:11.5px;color:#EAE5DA">ppt.create</span>
+                  <span style="font-size:11px;color:#6E6960">12 页 · 深色模板</span>
+                  <div style="flex:1"></div>
+                  <span style="font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:9.5px;color:#6E6960">2.6s</span>
+                </div>
+                <div style="margin-top:8px;height:3px;border-radius:2px;background:rgba(235,230,220,0.08)"><div style="width:100%;height:100%;border-radius:2px;background:#E3A455"></div></div>
+              </div>
+            </div>
+          </div>
+
+          <div style="position:relative;background:rgba(16,17,19,0.92);border:1px solid rgba(235,230,220,0.14);border-radius:11px;margin-bottom:18px">
+            <span style="position:absolute;left:-30px;top:17px;width:26px;border-top:1px dashed rgba(235,230,220,0.25)"></span>
+            <span style="position:absolute;left:-9px;top:13px;width:9px;height:9px;border-radius:50%;border:1.5px solid rgba(235,230,220,0.4);background:#17181B;box-sizing:border-box"></span>
+            <div style="padding:8px 13px;border-bottom:1px solid rgba(235,230,220,0.07);display:flex;align-items:center;gap:9px">
+              <span style="width:6px;height:6px;border-radius:50%;border:1.5px solid rgba(227,164,85,0.8);box-sizing:border-box;flex:none"></span>
+              <span style="font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:9.5px;letter-spacing:1.5px;color:#B9B3A6">需要你确认</span>
+            </div>
+            <div style="padding:12px 14px 14px">
+              <div style="font-size:13px;line-height:1.6">PPT 采用哪套模板?检索到的图表在深色底上对比度更好。</div>
+              <div style="margin-top:12px;display:flex;gap:10px;align-items:center">
+                <sc-if value="{{ notConfirmed }}" hint-placeholder-val="{{ true }}">
+                  <button type="button" onClick="{{ confirmTpl }}" style="height:34px;padding:0 16px;border:none;border-radius:8px;background:#E3A455;color:#241708;font-size:12px;font-weight:600;cursor:pointer;font-family:inherit" style-hover="background:#F0B96B">深色模板 · 确认</button>
+                  <button type="button" style="height:34px;padding:0 16px;border:1px solid rgba(235,230,220,0.16);border-radius:8px;background:transparent;color:#8B8578;font-size:12px;cursor:pointer;font-family:inherit" style-hover="color:#EAE5DA;border-color:rgba(235,230,220,0.3)">浅色模板</button>
+                </sc-if>
+                <sc-if value="{{ confirmed }}" hint-placeholder-val="{{ false }}">
+                  <span style="font-size:12px;color:#E3A455">✓ 已确认 · 深色模板</span>
+                </sc-if>
+              </div>
+            </div>
+          </div>
+
+          <div style="position:relative;background:rgba(16,17,19,0.92);border:1px solid rgba(235,230,220,0.14);border-radius:11px;margin-bottom:18px">
+            <span style="position:absolute;left:-30px;top:17px;width:26px;border-top:1px dashed rgba(235,230,220,0.25)"></span>
+            <span style="position:absolute;left:-9px;top:13px;width:9px;height:9px;border-radius:50%;border:1.5px solid rgba(235,230,220,0.4);background:#17181B;box-sizing:border-box"></span>
+            <div style="padding:8px 13px;border-bottom:1px solid rgba(235,230,220,0.07);display:flex;align-items:center;gap:9px">
+              <span style="font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:9.5px;letter-spacing:1.5px;color:#D7A04A">vonish</span>
+              <div style="flex:1"></div>
+              <span style="font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:9px;color:#6E6960;cursor:pointer" style-hover="color:#B9B3A6">⧉ 复制</span>
+            </div>
+            <div style="padding:14px 16px 16px;font-size:13px;line-height:1.75;color:#D8D2C6">
+              <div>已整理好 5 个核心要点,幻灯片按「现状 → 拐点 → 预测」三段展开:</div>
+              <div style="margin-top:12px;font-size:13.5px;font-weight:600;color:#EAE5DA">核心要点</div>
+              <div style="margin-top:8px;display:flex;flex-direction:column;gap:6px">
+                <div style="display:flex;gap:9px"><span style="color:#E3A455;flex:none">·</span><span>生产环境采用率一年翻番,瓶颈从「能力」移到「审计」</span></div>
+                <div style="display:flex;gap:9px"><span style="color:#E3A455;flex:none">·</span><span>工具协议收敛,<span style="font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:12px;background:rgba(235,230,220,0.07);border-radius:4px;padding:1px 6px">tool_use</span> 成为事实标准</span></div>
+                <div style="display:flex;gap:9px"><span style="color:#E3A455;flex:none">·</span><span>预算重心从模型调用转向「交付物验收」</span></div>
+              </div>
+              <div style="margin-top:14px;border:1px solid rgba(235,230,220,0.1);border-radius:9px;overflow:hidden">
+                <div style="display:flex;align-items:center;gap:8px;padding:6px 12px;background:rgba(235,230,220,0.04);border-bottom:1px solid rgba(235,230,220,0.08)">
+                  <span style="font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:10px;color:#8B8578">outline.py</span>
+                  <div style="flex:1"></div>
+                  <span style="font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:9.5px;color:#6E6960;cursor:pointer" style-hover="color:#E3A455">⧉ 复制</span>
+                </div>
+                <div style="padding:10px 14px;font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:11.5px;line-height:1.8;color:#B9B3A6;overflow-x:auto">
+                  <div><span style="color:#E3A455">def</span> build_outline(<span style="color:#AFC8E8">points</span>):</div>
+                  <div>&nbsp;&nbsp;<span style="color:#6E6960"># 三段式:现状 / 拐点 / 预测</span></div>
+                  <div>&nbsp;&nbsp;<span style="color:#E3A455">return</span> chunk(points, <span style="color:#AFC8E8">by</span>=<span style="color:#D8B36A">"phase"</span>)</div>
+                </div>
+              </div>
+              <div style="margin-top:14px;border-left:2px solid rgba(227,164,85,0.5);padding:2px 0 2px 14px;color:#8B8578;font-size:12.5px">「Agent 的价值不在回答,而在交付。」—— 摘自检索要点<span style="display:inline-block;width:6px;height:13px;background:#E3A455;vertical-align:-2px;margin-left:3px;animation:vnBlink .75s steps(1) infinite"></span></div>
+            </div>
+          </div>
+
+          <div style="position:relative;background:rgba(22,19,14,0.95);border:1px solid rgba(227,164,85,0.5);border-radius:12px;margin-bottom:18px;overflow:hidden">
+            <span style="position:absolute;left:-30px;top:17px;width:26px;border-top:1px dashed rgba(227,164,85,0.4)"></span>
+            <span style="position:absolute;left:-9px;top:13px;width:9px;height:9px;border-radius:50%;background:#E3A455;box-shadow:0 0 12px rgba(227,164,85,0.8)"></span>
+            <div style="position:absolute;right:-70px;top:-70px;width:220px;height:220px;border:1px solid rgba(227,164,85,0.35);border-radius:50%;opacity:0;transform:scale(.14);animation:vnRing 15s linear infinite;pointer-events:none"></div>
+            <div style="position:absolute;right:-70px;top:-70px;width:220px;height:220px;border:1px solid rgba(227,164,85,0.35);border-radius:50%;opacity:0;transform:scale(.14);animation:vnRing 15s linear infinite;animation-delay:-7.5s;pointer-events:none"></div>
+            <div style="padding:8px 13px;border-bottom:1px solid rgba(227,164,85,0.2);display:flex;align-items:center;gap:8px">
+              <span style="width:6px;height:6px;background:#E3A455;transform:rotate(45deg);flex:none"></span>
+              <span style="font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:9.5px;letter-spacing:1.5px;color:#E3A455">交付 · deliver</span>
+            </div>
+            <div style="padding:13px 15px;display:flex;align-items:center;gap:14px">
+              <div style="width:74px;height:52px;background:#241E14;border:1px solid rgba(227,164,85,0.35);border-radius:6px;padding:7px;display:flex;flex-direction:column;gap:4px;flex:none;box-sizing:border-box">
+                <div style="width:34px;height:4px;background:#E3A455;border-radius:2px"></div>
+                <div style="flex:1;display:flex;align-items:flex-end;gap:3px"><div style="width:6px;height:40%;background:rgba(227,164,85,0.5)"></div><div style="width:6px;height:75%;background:rgba(227,164,85,0.7)"></div><div style="width:6px;height:100%;background:#E3A455"></div><div style="width:6px;height:55%;background:rgba(227,164,85,0.55)"></div></div>
+              </div>
+              <div style="flex:1;min-width:0">
+                <div style="font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:12px;color:#EAE5DA">2026 AI Agent 趋势.pptx</div>
+                <div style="margin-top:4px;font-size:11px;color:#E3A455">✓ 已交付 · 12 页 · 9.6s</div>
+              </div>
+              <button type="button" onClick="{{ openInWb }}" style="height:34px;padding:0 15px;border:none;border-radius:8px;background:#E3A455;color:#241708;font-size:12px;font-weight:600;cursor:pointer;font-family:inherit;flex:none" style-hover="background:#F0B96B">▷ 在 Workbench 打开</button>
+              <button type="button" style="height:34px;padding:0 13px;border:1px solid rgba(227,164,85,0.4);border-radius:8px;background:transparent;color:#E3A455;font-size:12px;cursor:pointer;font-family:inherit;flex:none" style-hover="background:rgba(227,164,85,0.1)">↓</button>
+            </div>
+          </div>
+
+          <div style="position:relative;margin-bottom:8px;font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:11.5px;color:#6E6960">vonish ❯ <span style="display:inline-block;width:7px;height:13px;background:#E3A455;vertical-align:-2px;animation:vnBlink .75s steps(1) infinite"></span></div>
+        </div>
+      </div>
+      </sc-if>
+
+      <sc-if value="{{ onWelcome }}" hint-placeholder-val="{{ false }}">
+      <div style="flex:1;overflow-y:auto;display:flex;align-items:center;justify-content:center;position:relative">
+        <div style="position:relative;width:640px;text-align:center">
+          <div style="position:absolute;left:50%;top:38px;width:0;height:0">
+            <div style="position:absolute;left:-170px;top:-170px;width:340px;height:340px;border:1px solid rgba(227,164,85,0.4);border-radius:50%;opacity:0;transform:scale(.14);animation:vnRing 15s linear infinite"></div>
+            <div style="position:absolute;left:-170px;top:-170px;width:340px;height:340px;border:1px solid rgba(235,230,220,0.25);border-radius:50%;opacity:0;transform:scale(.14);animation:vnRing 15s linear infinite;animation-delay:-7.5s"></div>
+          </div>
+          <span style="display:inline-block;width:15px;height:15px;background:#E3A455;transform:rotate(45deg);border-radius:2px;box-shadow:0 0 26px rgba(227,164,85,0.7)"></span>
+          <div style="margin-top:22px;font-size:26px;font-weight:600;letter-spacing:.3px">一句话,交付成品。</div>
+          <div style="margin-top:9px;font-size:13px;color:#8B8578">告诉 Vonish 要什么,拆解、执行、交付都交给它。</div>
+          <div style="margin-top:30px;display:flex;flex-wrap:wrap;gap:10px;justify-content:center">
+            <span style="padding:8px 15px;border:1px solid rgba(235,230,220,0.16);border-radius:99px;font-size:12px;color:#B9B3A6;cursor:pointer;background:rgba(16,17,19,0.7)" style-hover="border-color:rgba(227,164,85,0.5);color:#EAE5DA">调研一个市场,产出报告</span>
+            <span style="padding:8px 15px;border:1px solid rgba(235,230,220,0.16);border-radius:99px;font-size:12px;color:#B9B3A6;cursor:pointer;background:rgba(16,17,19,0.7)" style-hover="border-color:rgba(227,164,85,0.5);color:#EAE5DA">把周会记录变成行动清单</span>
+            <span style="padding:8px 15px;border:1px solid rgba(235,230,220,0.16);border-radius:99px;font-size:12px;color:#B9B3A6;cursor:pointer;background:rgba(16,17,19,0.7)" style-hover="border-color:rgba(227,164,85,0.5);color:#EAE5DA">清洗这份数据并可视化</span>
+            <span style="padding:8px 15px;border:1px solid rgba(235,230,220,0.16);border-radius:99px;font-size:12px;color:#B9B3A6;cursor:pointer;background:rgba(16,17,19,0.7)" style-hover="border-color:rgba(227,164,85,0.5);color:#EAE5DA">写一版发布公告</span>
+          </div>
+          <div style="margin-top:26px;font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:10px;letter-spacing:1.5px;color:#4E4A42">新会话 · 事件将从这里进入流水线</div>
+        </div>
+      </div>
+      </sc-if>
+
+      <div data-screen-label="Composer" data-vnr="composerwrap" style="flex:none;padding:0 36px 18px">
+        <div style="max-width:760px;margin:0 auto;position:relative;padding-left:34px">
+          <div style="position:absolute;left:9px;top:-6px;height:34px;width:1px;background:repeating-linear-gradient(180deg,rgba(235,230,220,0.28) 0 7px,transparent 7px 14px)"></div>
+          <span style="position:absolute;left:5px;top:26px;width:9px;height:9px;border-radius:50%;border:1.5px solid rgba(227,164,85,0.8);background:#17181B;box-sizing:border-box"></span>
+          <span style="position:absolute;left:13px;top:30px;width:22px;border-top:1px dashed rgba(235,230,220,0.25)"></span>
+          <div style="background:rgba(16,17,19,0.96);border:1px solid rgba(235,230,220,0.16);border-radius:13px;box-shadow:0 18px 44px rgba(0,0,0,0.45)">
+            <div style="display:flex;gap:8px;padding:10px 14px 0;flex-wrap:wrap">
+              <span style="display:inline-flex;align-items:center;gap:7px;padding:4px 10px;border:1px solid rgba(227,164,85,0.35);border-radius:99px;background:rgba(227,164,85,0.07);font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:10px;color:#D7A04A">⌘ 引用 · 趋势笔记.md<span style="cursor:pointer;color:#8B8578" style-hover="color:#EAE5DA">×</span></span>
+              <span style="display:inline-flex;align-items:center;gap:7px;padding:4px 10px;border:1px solid rgba(235,230,220,0.14);border-radius:99px;font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:10px;color:#8B8578">📄 报告草稿.pdf · 1.2MB<span style="cursor:pointer" style-hover="color:#EAE5DA">×</span></span>
+            </div>
+            <textarea rows="2" placeholder="把下一件事交给 Vonish…" style="box-sizing:border-box;display:block;width:100%;padding:12px 16px 6px;background:transparent;border:none;outline:none;color:#EAE5DA;font-size:13.5px;line-height:1.6;font-family:inherit;resize:none"></textarea>
+            <div data-vnr="composerrow" style="display:flex;align-items:center;gap:8px;padding:8px 12px 12px">
+              <span style="width:30px;height:30px;border:1px solid rgba(235,230,220,0.14);border-radius:8px;display:inline-flex;align-items:center;justify-content:center;color:#8B8578;font-size:15px;cursor:pointer;flex:none" style-hover="color:#E3A455;border-color:rgba(227,164,85,0.4)">+</span>
+              <span onClick="{{ toggleMode }}" style="display:inline-flex;align-items:center;gap:7px;height:30px;padding:0 12px;border:1px solid rgba(235,230,220,0.14);border-radius:8px;font-size:11.5px;color:#B9B3A6;cursor:pointer;flex:none" style-hover="border-color:rgba(227,164,85,0.4)"><span style="width:6px;height:6px;background:#E3A455;transform:rotate(45deg)"></span>{{ modeLabel }}</span>
+              <span style="position:relative;flex:none">
+                <span onClick="{{ toggleModelMenu }}" style="display:inline-flex;align-items:center;gap:8px;height:30px;padding:0 12px;border:1px solid rgba(235,230,220,0.14);border-radius:8px;font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:11px;color:#B9B3A6;cursor:pointer" style-hover="border-color:rgba(227,164,85,0.4)">{{ modelName }}<span style="font-size:9px;color:#6E6960">▾</span></span>
+                <sc-if value="{{ modelMenuOpen }}" hint-placeholder-val="{{ false }}">
+                  <div style="position:absolute;left:0;bottom:38px;width:280px;background:#101113;border:1px solid rgba(235,230,220,0.14);border-radius:11px;box-shadow:0 22px 50px rgba(0,0,0,0.6);padding:6px;z-index:20">
+                    <div onClick="{{ pickCore }}" style="padding:9px 12px;border-radius:8px;cursor:pointer" style-hover="background:rgba(227,164,85,0.08)">
+                      <div style="display:flex;align-items:center;gap:8px"><span style="font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:11.5px;color:#EAE5DA">vonish-core</span><span style="font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:9px;color:#E3A455;border:1px solid rgba(227,164,85,0.35);border-radius:99px;padding:1px 7px">推荐</span></div>
+                      <div style="margin-top:3px;font-size:10.5px;color:#6E6960">深度拆解与长任务 · 200K ctx</div>
+                    </div>
+                    <div onClick="{{ pickSwift }}" style="padding:9px 12px;border-radius:8px;cursor:pointer" style-hover="background:rgba(227,164,85,0.08)">
+                      <div style="font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:11.5px;color:#EAE5DA">vonish-swift</div>
+                      <div style="margin-top:3px;font-size:10.5px;color:#6E6960">轻快应答 · 低延迟 · 64K ctx</div>
+                    </div>
+                    <div onClick="{{ pickVision }}" style="padding:9px 12px;border-radius:8px;cursor:pointer" style-hover="background:rgba(227,164,85,0.08)">
+                      <div style="font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:11.5px;color:#EAE5DA">vonish-vision</div>
+                      <div style="margin-top:3px;font-size:10.5px;color:#6E6960">读图与版面理解 · 128K ctx</div>
+                    </div>
+                  </div>
+                </sc-if>
+              </span>
+              <span style="display:inline-flex;align-items:center;gap:8px;height:30px;padding:0 12px;border:1px solid rgba(235,230,220,0.1);border-radius:8px;flex:none">
+                <span style="width:44px;height:4px;border-radius:2px;background:rgba(235,230,220,0.1);overflow:hidden;display:inline-block"><span style="display:block;width:21%;height:100%;background:#E3A455"></span></span>
+                <span style="font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:10px;color:#8B8578">21.4万</span>
+              </span>
+              <div style="flex:1"></div>
+              <span data-vnr="hidesm" style="display:inline-flex;align-items:center;gap:7px;height:30px;padding:0 12px;border:1px dashed rgba(235,230,220,0.16);border-radius:99px;font-size:10.5px;color:#8B8578;flex:none"><span style="width:5px;height:5px;border-radius:50%;background:#E3A455;animation:vnPulse 1.5s ease-in-out infinite"></span>队列 1 · 竞品定价监测</span>
+              <button type="button" style="width:38px;height:38px;border:none;border-radius:10px;background:#E3A455;color:#241708;font-size:15px;font-weight:700;cursor:pointer;font-family:inherit;flex:none" style-hover="background:#F0B96B" style-active="transform:scale(.96)">➤</button>
+            </div>
+          </div>
+          <div style="margin-top:8px;display:flex;justify-content:space-between;font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:9.5px;color:#4E4A42"><span>Enter 发送 · Shift+Enter 换行</span><span>事件节点 · 将接入干线</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div data-screen-label="Workbench" data-vnr="wb" data-mopen="{{ wbOpenAttr }}" style="position:relative;background:rgba(16,17,19,0.94);border-left:1px solid rgba(235,230,220,0.1);display:flex;flex-direction:column;overflow:hidden">
+      <div style="position:absolute;left:-3px;top:50%;margin-top:-22px;width:5px;height:44px;border-radius:3px;background:rgba(235,230,220,0.12);cursor:col-resize" style-hover="background:rgba(227,164,85,0.5)"></div>
+      <div style="flex:none;display:flex;align-items:center;gap:4px;padding:8px 12px 0;border-bottom:1px solid rgba(235,230,220,0.08)">
+        <sc-if value="{{ tabCode }}" hint-placeholder-val="{{ true }}">
+          <span style="display:flex;align-items:center;gap:7px;padding:7px 13px;border:1px solid rgba(235,230,220,0.12);border-bottom:none;border-radius:9px 9px 0 0;background:#17181B;font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:10.5px;color:#EAE5DA">outline.py</span>
+          <span onClick="{{ goPreview }}" style="padding:7px 13px;font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:10.5px;color:#6E6960;cursor:pointer" style-hover="color:#B9B3A6">趋势.pptx</span>
+          <span onClick="{{ goTools }}" style="padding:7px 13px;font-size:11px;color:#6E6960;cursor:pointer" style-hover="color:#B9B3A6">工具</span>
+          <span onClick="{{ goSettings }}" style="padding:7px 13px;font-size:11px;color:#6E6960;cursor:pointer" style-hover="color:#B9B3A6">设置</span>
+        </sc-if>
+        <sc-if value="{{ tabPreview }}" hint-placeholder-val="{{ false }}">
+          <span onClick="{{ goCode }}" style="padding:7px 13px;font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:10.5px;color:#6E6960;cursor:pointer" style-hover="color:#B9B3A6">outline.py</span>
+          <span style="display:flex;align-items:center;gap:7px;padding:7px 13px;border:1px solid rgba(227,164,85,0.35);border-bottom:none;border-radius:9px 9px 0 0;background:#17181B;font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:10.5px;color:#E3A455">趋势.pptx</span>
+          <span onClick="{{ goTools }}" style="padding:7px 13px;font-size:11px;color:#6E6960;cursor:pointer" style-hover="color:#B9B3A6">工具</span>
+          <span onClick="{{ goSettings }}" style="padding:7px 13px;font-size:11px;color:#6E6960;cursor:pointer" style-hover="color:#B9B3A6">设置</span>
+        </sc-if>
+        <sc-if value="{{ tabTools }}" hint-placeholder-val="{{ false }}">
+          <span onClick="{{ goCode }}" style="padding:7px 13px;font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:10.5px;color:#6E6960;cursor:pointer" style-hover="color:#B9B3A6">outline.py</span>
+          <span onClick="{{ goPreview }}" style="padding:7px 13px;font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:10.5px;color:#6E6960;cursor:pointer" style-hover="color:#B9B3A6">趋势.pptx</span>
+          <span style="padding:7px 13px;border:1px solid rgba(235,230,220,0.12);border-bottom:none;border-radius:9px 9px 0 0;background:#17181B;font-size:11px;color:#EAE5DA">工具</span>
+          <span onClick="{{ goSettings }}" style="padding:7px 13px;font-size:11px;color:#6E6960;cursor:pointer" style-hover="color:#B9B3A6">设置</span>
+        </sc-if>
+        <sc-if value="{{ tabSettings }}" hint-placeholder-val="{{ false }}">
+          <span onClick="{{ goCode }}" style="padding:7px 13px;font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:10.5px;color:#6E6960;cursor:pointer" style-hover="color:#B9B3A6">outline.py</span>
+          <span onClick="{{ goPreview }}" style="padding:7px 13px;font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:10.5px;color:#6E6960;cursor:pointer" style-hover="color:#B9B3A6">趋势.pptx</span>
+          <span onClick="{{ goTools }}" style="padding:7px 13px;font-size:11px;color:#6E6960;cursor:pointer" style-hover="color:#B9B3A6">工具</span>
+          <span style="padding:7px 13px;border:1px solid rgba(235,230,220,0.12);border-bottom:none;border-radius:9px 9px 0 0;background:#17181B;font-size:11px;color:#EAE5DA">设置</span>
+        </sc-if>
+        <div style="flex:1"></div>
+        <span style="font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:10.5px;color:#6E6960;cursor:pointer;padding:6px" style-hover="color:#E3A455">⧉</span>
+        <span style="font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:10.5px;color:#6E6960;cursor:pointer;padding:6px" style-hover="color:#E3A455">↓</span>
+        <span style="font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:10.5px;color:#6E6960;cursor:pointer;padding:6px" style-hover="color:#E3A455">⤢</span>
+      </div>
+
+      <sc-if value="{{ tabCode }}" hint-placeholder-val="{{ true }}">
+        <div style="flex:none;display:flex;align-items:center;gap:10px;padding:8px 16px;border-bottom:1px solid rgba(235,230,220,0.06);font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:9.5px;color:#6E6960;letter-spacing:1px">
+          <span>output/outline.py</span><span>·</span><span>UTF-8</span><span>·</span><span>28 行</span>
+          <div style="flex:1"></div>
+          <span style="color:#E3A455">● 由 ppt.create 生成</span>
+        </div>
+        <div style="flex:1;overflow:auto;padding:14px 0;font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:12px;line-height:1.9">
+          <div style="display:flex"><span style="width:44px;text-align:right;padding-right:14px;color:#4E4A42;flex:none;user-select:none">1</span><span><span style="color:#6E6960"># 2026 AI Agent 趋势 · 大纲生成</span></span></div>
+          <div style="display:flex"><span style="width:44px;text-align:right;padding-right:14px;color:#4E4A42;flex:none;user-select:none">2</span><span><span style="color:#E3A455">from</span> vonish <span style="color:#E3A455">import</span> deck, sources</span></div>
+          <div style="display:flex"><span style="width:44px;text-align:right;padding-right:14px;color:#4E4A42;flex:none;user-select:none">3</span><span></span></div>
+          <div style="display:flex;background:rgba(227,164,85,0.06)"><span style="width:44px;text-align:right;padding-right:14px;color:#E3A455;flex:none;user-select:none">4</span><span><span style="color:#E3A455">def</span> <span style="color:#EAE5DA">build_outline</span>(<span style="color:#AFC8E8">points</span>):</span></div>
+          <div style="display:flex"><span style="width:44px;text-align:right;padding-right:14px;color:#4E4A42;flex:none;user-select:none">5</span><span>&nbsp;&nbsp;<span style="color:#6E6960"># 三段式:现状 / 拐点 / 预测</span></span></div>
+          <div style="display:flex"><span style="width:44px;text-align:right;padding-right:14px;color:#4E4A42;flex:none;user-select:none">6</span><span>&nbsp;&nbsp;phases = chunk(points, <span style="color:#AFC8E8">by</span>=<span style="color:#D8B36A">"phase"</span>)</span></div>
+          <div style="display:flex"><span style="width:44px;text-align:right;padding-right:14px;color:#4E4A42;flex:none;user-select:none">7</span><span>&nbsp;&nbsp;<span style="color:#E3A455">return</span> [slide(p) <span style="color:#E3A455">for</span> p <span style="color:#E3A455">in</span> phases]</span></div>
+          <div style="display:flex"><span style="width:44px;text-align:right;padding-right:14px;color:#4E4A42;flex:none;user-select:none">8</span><span></span></div>
+          <div style="display:flex"><span style="width:44px;text-align:right;padding-right:14px;color:#4E4A42;flex:none;user-select:none">9</span><span>deck.render(</span></div>
+          <div style="display:flex"><span style="width:44px;text-align:right;padding-right:14px;color:#4E4A42;flex:none;user-select:none">10</span><span>&nbsp;&nbsp;outline=build_outline(sources.top(<span style="color:#D8B36A">5</span>)),</span></div>
+          <div style="display:flex"><span style="width:44px;text-align:right;padding-right:14px;color:#4E4A42;flex:none;user-select:none">11</span><span>&nbsp;&nbsp;theme=<span style="color:#D8B36A">"graphite-amber"</span>,</span></div>
+          <div style="display:flex"><span style="width:44px;text-align:right;padding-right:14px;color:#4E4A42;flex:none;user-select:none">12</span><span>&nbsp;&nbsp;pages=<span style="color:#D8B36A">12</span>,</span></div>
+          <div style="display:flex"><span style="width:44px;text-align:right;padding-right:14px;color:#4E4A42;flex:none;user-select:none">13</span><span>)</span></div>
+        </div>
+      </sc-if>
+
+      <sc-if value="{{ tabPreview }}" hint-placeholder-val="{{ false }}">
+        <div style="flex:none;display:flex;align-items:center;gap:10px;padding:8px 16px;border-bottom:1px solid rgba(235,230,220,0.06);font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:9.5px;color:#6E6960;letter-spacing:1px">
+          <span>2026 AI Agent 趋势.pptx</span><span>·</span><span>12 页</span>
+          <div style="flex:1"></div>
+          <span style="color:#E3A455;cursor:pointer" style-hover="color:#F0B96B">导出 PDF</span>
+        </div>
+        <div style="flex:1;overflow-y:auto;padding:16px;display:grid;grid-template-columns:1fr 1fr;gap:12px;align-content:start">
+          <div style="aspect-ratio:16/9;background:#1D1913;border:1px solid rgba(227,164,85,0.5);border-radius:8px;padding:12px;box-sizing:border-box;display:flex;flex-direction:column;justify-content:center;gap:6px;cursor:pointer;position:relative">
+            <span style="position:absolute;top:7px;right:9px;font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:8.5px;color:#E3A455">01</span>
+            <div style="width:60%;height:7px;background:#E3A455;border-radius:2px"></div>
+            <div style="width:40%;height:4px;background:rgba(235,230,220,0.25);border-radius:2px"></div>
+          </div>
+          <div style="aspect-ratio:16/9;background:#16171A;border:1px solid rgba(235,230,220,0.12);border-radius:8px;padding:12px;box-sizing:border-box;display:flex;flex-direction:column;gap:5px;cursor:pointer;position:relative" style-hover="border-color:rgba(227,164,85,0.45)">
+            <span style="position:absolute;top:7px;right:9px;font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:8.5px;color:#6E6960">02</span>
+            <div style="width:45%;height:5px;background:rgba(235,230,220,0.4);border-radius:2px"></div>
+            <div style="flex:1;display:flex;align-items:flex-end;gap:5px;padding-top:4px"><div style="width:12%;height:35%;background:rgba(227,164,85,0.4)"></div><div style="width:12%;height:60%;background:rgba(227,164,85,0.6)"></div><div style="width:12%;height:90%;background:#E3A455"></div><div style="width:12%;height:50%;background:rgba(227,164,85,0.5)"></div></div>
+          </div>
+          <div style="aspect-ratio:16/9;background:#16171A;border:1px solid rgba(235,230,220,0.12);border-radius:8px;padding:12px;box-sizing:border-box;display:flex;flex-direction:column;gap:6px;cursor:pointer;position:relative" style-hover="border-color:rgba(227,164,85,0.45)">
+            <span style="position:absolute;top:7px;right:9px;font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:8.5px;color:#6E6960">03</span>
+            <div style="width:50%;height:5px;background:rgba(235,230,220,0.4);border-radius:2px"></div>
+            <div style="width:85%;height:3.5px;background:rgba(235,230,220,0.15);border-radius:2px"></div>
+            <div style="width:75%;height:3.5px;background:rgba(235,230,220,0.15);border-radius:2px"></div>
+            <div style="width:80%;height:3.5px;background:rgba(235,230,220,0.15);border-radius:2px"></div>
+          </div>
+          <div style="aspect-ratio:16/9;background:#16171A;border:1px solid rgba(235,230,220,0.12);border-radius:8px;padding:12px;box-sizing:border-box;display:flex;gap:8px;cursor:pointer;position:relative" style-hover="border-color:rgba(227,164,85,0.45)">
+            <span style="position:absolute;top:7px;right:9px;font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:8.5px;color:#6E6960">04</span>
+            <div style="flex:1;display:flex;flex-direction:column;gap:4px;justify-content:center"><div style="width:80%;height:4px;background:rgba(235,230,220,0.3);border-radius:2px"></div><div style="width:65%;height:4px;background:rgba(235,230,220,0.15);border-radius:2px"></div></div>
+            <div style="flex:1;border:1px dashed rgba(227,164,85,0.4);border-radius:5px;display:flex;align-items:center;justify-content:center"><span style="width:9px;height:9px;background:#E3A455;transform:rotate(45deg)"></span></div>
+          </div>
+        </div>
+      </sc-if>
+
+      <sc-if value="{{ tabTools }}" hint-placeholder-val="{{ false }}">
+        <div style="flex:1;overflow-y:auto;padding:16px">
+          <div style="font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:9.5px;letter-spacing:2px;color:#6E6960">已接入工具</div>
+          <div data-vnr="toolgrid" style="margin-top:10px;display:grid;grid-template-columns:1fr 1fr;gap:10px">
+            <div style="background:rgba(235,230,220,0.03);border:1px solid rgba(235,230,220,0.1);border-radius:10px;padding:12px">
+              <div style="display:flex;align-items:center;gap:8px"><span style="font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:11px;color:#EAE5DA">web_search</span><div style="flex:1"></div><span onClick="{{ toggleT1 }}" style="width:30px;height:16px;border-radius:99px;background:{{ t1Bg }};position:relative;cursor:pointer;display:inline-block;transition:background .15s"><span style="position:absolute;top:2px;left:{{ t1Knob }};width:12px;height:12px;border-radius:50%;background:#17181B;border:1.5px solid rgba(235,230,220,0.5);box-sizing:border-box;transition:left .15s"></span></span></div>
+              <div style="margin-top:6px;font-size:10.5px;color:#6E6960">检索公开来源</div>
+            </div>
+            <div style="background:rgba(235,230,220,0.03);border:1px solid rgba(235,230,220,0.1);border-radius:10px;padding:12px">
+              <div style="display:flex;align-items:center;gap:8px"><span style="font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:11px;color:#EAE5DA">browse</span><div style="flex:1"></div><span onClick="{{ toggleT2 }}" style="width:30px;height:16px;border-radius:99px;background:{{ t2Bg }};position:relative;cursor:pointer;display:inline-block;transition:background .15s"><span style="position:absolute;top:2px;left:{{ t2Knob }};width:12px;height:12px;border-radius:50%;background:#17181B;border:1.5px solid rgba(235,230,220,0.5);box-sizing:border-box;transition:left .15s"></span></span></div>
+              <div style="margin-top:6px;font-size:10.5px;color:#6E6960">深入页面核对</div>
+            </div>
+            <div style="background:rgba(235,230,220,0.03);border:1px solid rgba(235,230,220,0.1);border-radius:10px;padding:12px">
+              <div style="display:flex;align-items:center;gap:8px"><span style="font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:11px;color:#EAE5DA">ppt.create</span><div style="flex:1"></div><span onClick="{{ toggleT3 }}" style="width:30px;height:16px;border-radius:99px;background:{{ t3Bg }};position:relative;cursor:pointer;display:inline-block;transition:background .15s"><span style="position:absolute;top:2px;left:{{ t3Knob }};width:12px;height:12px;border-radius:50%;background:#17181B;border:1.5px solid rgba(235,230,220,0.5);box-sizing:border-box;transition:left .15s"></span></span></div>
+              <div style="margin-top:6px;font-size:10.5px;color:#6E6960">排版幻灯片</div>
+            </div>
+            <div style="border:1px dashed rgba(227,164,85,0.4);border-radius:10px;padding:12px;display:flex;align-items:center;justify-content:center;gap:8px;color:#E3A455;font-size:12px;cursor:pointer" style-hover="background:rgba(227,164,85,0.06)"><span style="font-size:14px">+</span>添加工具</div>
+          </div>
+          <div style="margin-top:20px;font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:9.5px;letter-spacing:2px;color:#6E6960">会话文件</div>
+          <div style="margin-top:10px;background:rgba(235,230,220,0.02);border:1px solid rgba(235,230,220,0.08);border-radius:10px;padding:10px 12px;font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:11px">
+            <div style="display:flex;align-items:center;gap:8px;padding:4px 0;color:#B9B3A6"><span style="color:#6E6960">▾</span>uploads/</div>
+            <div style="display:flex;align-items:center;gap:8px;padding:4px 0 4px 18px;border-left:1px dashed rgba(235,230,220,0.12);margin-left:5px;color:#8B8578;cursor:pointer" style-hover="color:#EAE5DA">趋势笔记.md</div>
+            <div style="display:flex;align-items:center;gap:8px;padding:4px 0 4px 18px;border-left:1px dashed rgba(235,230,220,0.12);margin-left:5px;color:#8B8578;cursor:pointer" style-hover="color:#EAE5DA">报告草稿.pdf</div>
+            <div style="display:flex;align-items:center;gap:8px;padding:4px 0;color:#B9B3A6"><span style="color:#6E6960">▾</span>output/</div>
+            <div style="display:flex;align-items:center;gap:8px;padding:4px 0 4px 18px;border-left:1px dashed rgba(227,164,85,0.35);margin-left:5px;color:#E3A455;cursor:pointer">2026 AI Agent 趋势.pptx <span style="font-size:9px">✓</span></div>
+            <div style="display:flex;align-items:center;gap:8px;padding:4px 0 4px 18px;border-left:1px dashed rgba(235,230,220,0.12);margin-left:5px;color:#8B8578;cursor:pointer" style-hover="color:#EAE5DA">outline.py</div>
+          </div>
+          <div style="margin-top:20px;font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:9.5px;letter-spacing:2px;color:#6E6960">原语</div>
+          <div style="margin-top:10px;display:flex;flex-direction:column;gap:12px">
+            <div><div style="display:flex;justify-content:space-between;font-size:10.5px;color:#8B8578"><span>索引构建</span><span style="font-family:'JetBrains Mono',ui-monospace,Menlo,monospace">65%</span></div><div style="margin-top:5px;height:4px;border-radius:2px;background:rgba(235,230,220,0.08)"><div style="width:65%;height:100%;border-radius:2px;background:#E3A455"></div></div></div>
+            <div style="display:flex;align-items:center;gap:10px"><span style="width:16px;height:16px;border-radius:50%;border:1px solid rgba(235,230,220,0.25);display:inline-flex;align-items:center;justify-content:center;font-size:9px;color:#8B8578">?</span><span style="position:relative;background:#241E14;border:1px solid rgba(227,164,85,0.4);border-radius:7px;padding:5px 10px;font-size:10.5px;color:#D7A04A">Tooltip · 悬浮提示长这样<span style="position:absolute;left:-5px;top:50%;margin-top:-4px;width:8px;height:8px;background:#241E14;border-left:1px solid rgba(227,164,85,0.4);border-bottom:1px solid rgba(227,164,85,0.4);transform:rotate(45deg)"></span></span></div>
+          </div>
+        </div>
+      </sc-if>
+
+      <sc-if value="{{ tabSettings }}" hint-placeholder-val="{{ false }}">
+        <div style="flex:1;overflow-y:auto;padding:16px 18px">
+          <div style="font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:9.5px;letter-spacing:2px;color:#6E6960">外观</div>
+          <div style="margin-top:10px;display:flex;flex-direction:column;gap:4px">
+            <div style="display:flex;align-items:center;gap:10px;padding:11px 12px;border-radius:9px" style-hover="background:rgba(235,230,220,0.03)">
+              <div style="flex:1"><div style="font-size:12.5px">网格漂移</div><div style="margin-top:2px;font-size:10.5px;color:#6E6960">背景蓝图网格持续流动</div></div>
+              <span onClick="{{ toggleGrid }}" style="width:34px;height:18px;border-radius:99px;background:{{ gridBg }};position:relative;cursor:pointer;display:inline-block;transition:background .15s"><span style="position:absolute;top:2px;left:{{ gridKnob }};width:14px;height:14px;border-radius:50%;background:#17181B;border:1.5px solid rgba(235,230,220,0.5);box-sizing:border-box;transition:left .15s"></span></span>
+            </div>
+            <div style="display:flex;align-items:center;gap:10px;padding:11px 12px;border-radius:9px" style-hover="background:rgba(235,230,220,0.03)">
+              <div style="flex:1"><div style="font-size:12.5px">减弱动效</div><div style="margin-top:2px;font-size:10.5px;color:#6E6960">暂停全部循环动画</div></div>
+              <span onClick="{{ toggleCalm }}" style="width:34px;height:18px;border-radius:99px;background:{{ calmBg }};position:relative;cursor:pointer;display:inline-block;transition:background .15s"><span style="position:absolute;top:2px;left:{{ calmKnob }};width:14px;height:14px;border-radius:50%;background:#17181B;border:1.5px solid rgba(235,230,220,0.5);box-sizing:border-box;transition:left .15s"></span></span>
+            </div>
+            <div style="display:flex;align-items:center;gap:10px;padding:11px 12px;border-radius:9px" style-hover="background:rgba(235,230,220,0.03)">
+              <div style="flex:1"><div style="font-size:12.5px">主题</div><div style="margin-top:2px;font-size:10.5px;color:#6E6960">石墨 × 琥珀(默认)</div></div>
+              <span style="font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:10.5px;color:#B9B3A6;border:1px solid rgba(235,230,220,0.14);border-radius:7px;padding:5px 10px;cursor:pointer" style-hover="border-color:rgba(227,164,85,0.4)">graphite ▾</span>
+            </div>
+          </div>
+          <div style="margin-top:22px;font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:9.5px;letter-spacing:2px;color:#6E6960">账号</div>
+          <div style="margin-top:10px;display:flex;align-items:center;gap:12px;padding:12px;border:1px solid rgba(235,230,220,0.1);border-radius:10px">
+            <span style="width:34px;height:34px;border-radius:9px;background:rgba(227,164,85,0.1);border:1px solid rgba(227,164,85,0.35);display:inline-flex;align-items:center;justify-content:center"><span style="width:10px;height:10px;background:#E3A455;transform:rotate(45deg);border-radius:1.5px"></span></span>
+            <div style="flex:1"><div style="font-size:12.5px">kai</div><div style="font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:10px;color:#6E6960">VN-0007 · 额度已用 21%</div></div>
+            <span style="font-size:11px;color:#8B8578;border:1px solid rgba(235,230,220,0.14);border-radius:7px;padding:5px 10px;cursor:pointer" style-hover="color:#EAE5DA">管理</span>
+          </div>
+          <button type="button" style="box-sizing:border-box;margin-top:14px;width:100%;height:38px;border:1px solid rgba(255,107,125,0.35);border-radius:9px;background:transparent;color:#FF6B7D;font-size:12px;font-weight:600;cursor:pointer;font-family:inherit" style-hover="background:rgba(255,107,125,0.08)">退出账号</button>
+        </div>
+      </sc-if>
+    </div>
+  </div>
+
+  <div data-screen-label="状态栏" style="position:relative;z-index:5;display:flex;align-items:center;gap:18px;padding:0 20px;background:rgba(16,17,19,0.94);border-top:1px solid rgba(235,230,220,0.08);font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:9.5px;letter-spacing:1px;color:#6E6960">
+    <span>VN-2607</span><span>·</span><span>已加密</span><span>·</span><span>会话受保护</span>
+    <div style="flex:1"></div>
+    <span>tokens 本次 1.2 万</span><span>·</span>
+    <span style="display:flex;align-items:center;gap:6px"><span style="width:4px;height:4px;border-radius:50%;background:#E3A455;animation:vnPulse 3s ease-in-out infinite"></span>LIVE</span>
+  </div>
+</div>
+
+<template id="__bundler_thumbnail" data-bg-color="#17181B"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="#17181B"></rect><rect x="30" y="32" width="16" height="12" rx="3" fill="none" stroke="#E3A455" stroke-width="1.5"></rect><rect x="54" y="56" width="16" height="12" rx="3" fill="none" stroke="#EBE6DC" stroke-opacity="0.5" stroke-width="1.5"></rect><path d="M46 38 C58 38 42 62 54 62" fill="none" stroke="#E3A455" stroke-opacity="0.6" stroke-width="1.5" stroke-dasharray="3 3"></path></svg></template>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;showWelcome&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;视图&quot;},&quot;freezeMotion&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;动画&quot;}}">
+class Component extends DCLogic {
+  state = {
+    view: this.props.showWelcome ? 'welcome' : 'chat',
+    wbTab: 'code',
+    modelName: 'vonish-core',
+    modelMenu: false,
+    mode: 'auto',
+    thinkOpen: false,
+    tool1Open: true,
+    confirmed: false,
+    grid: true, calm: false,
+    t1: true, t2: true, t3: true,
+    wbM: false
+  };
+
+  goWelcome = () => this.setState({ view: 'welcome' });
+  goS1 = () => this.setState({ view: 'chat' });
+  goCode = () => this.setState({ wbTab: 'code' });
+  goPreview = () => this.setState({ wbTab: 'preview' });
+  goTools = () => this.setState({ wbTab: 'tools' });
+  goSettings = () => this.setState({ wbTab: 'settings' });
+  openInWb = () => this.setState({ wbTab: 'preview', wbM: true });
+  toggleWbM = () => this.setState(s => ({ wbM: !s.wbM }));
+  toggleModelMenu = () => this.setState(s => ({ modelMenu: !s.modelMenu }));
+  pickCore = () => this.setState({ modelName: 'vonish-core', modelMenu: false });
+  pickSwift = () => this.setState({ modelName: 'vonish-swift', modelMenu: false });
+  pickVision = () => this.setState({ modelName: 'vonish-vision', modelMenu: false });
+  toggleMode = () => this.setState(s => ({ mode: s.mode === 'auto' ? 'chat' : 'auto' }));
+  setModeAuto = () => this.setState({ mode: 'auto' });
+  setModeChat = () => this.setState({ mode: 'chat' });
+  toggleThink = () => this.setState(s => ({ thinkOpen: !s.thinkOpen }));
+  toggleTool1 = () => this.setState(s => ({ tool1Open: !s.tool1Open }));
+  confirmTpl = () => this.setState({ confirmed: true });
+  toggleGrid = () => this.setState(s => ({ grid: !s.grid }));
+  toggleCalm = () => this.setState(s => ({ calm: !s.calm }));
+  toggleT1 = () => this.setState(s => ({ t1: !s.t1 }));
+  toggleT2 = () => this.setState(s => ({ t2: !s.t2 }));
+  toggleT3 = () => this.setState(s => ({ t3: !s.t3 }));
+
+  _sw(on) {
+    return {
+      bg: on ? 'rgba(227,164,85,0.85)' : 'rgba(235,230,220,0.12)',
+      knobS: on ? '16px' : '2px',
+      knobL: on ? '18px' : '2px'
+    };
+  }
+
+  renderVals() {
+    const s = this.state;
+    const g = this._sw(s.grid), c = this._sw(s.calm);
+    const w1 = this._sw(s.t1), w2 = this._sw(s.t2), w3 = this._sw(s.t3);
+    return {
+      onChat: s.view === 'chat', onWelcome: s.view === 'welcome',
+      tabCode: s.wbTab === 'code', tabPreview: s.wbTab === 'preview',
+      tabTools: s.wbTab === 'tools', tabSettings: s.wbTab === 'settings',
+      modelName: s.modelName, modelMenuOpen: s.modelMenu,
+      modeLabel: s.mode === 'auto' ? 'chat' : 'work',
+      wbOpenAttr: s.wbM ? '1' : '0', wbMOpen: s.wbM, wbMClosed: !s.wbM,
+      modeAuto: s.mode === 'auto', modeChat: s.mode === 'chat',
+      thinkOpen: s.thinkOpen, thinkClosed: !s.thinkOpen,
+      tool1Open: s.tool1Open, tool1Closed: !s.tool1Open,
+      confirmed: s.confirmed, notConfirmed: !s.confirmed,
+      gridOn: s.grid, gridOff: !s.grid,
+      gridBg: g.bg, gridKnob: g.knobL, calmBg: c.bg, calmKnob: c.knobL,
+      t1Bg: w1.bg, t1Knob: w1.knobS, t2Bg: w2.bg, t2Knob: w2.knobS, t3Bg: w3.bg, t3Knob: w3.knobS,
+      goWelcome: this.goWelcome, goS1: this.goS1,
+      goCode: this.goCode, goPreview: this.goPreview, goTools: this.goTools, goSettings: this.goSettings,
+      openInWb: this.openInWb, toggleWbM: this.toggleWbM,
+      toggleModelMenu: this.toggleModelMenu,
+      pickCore: this.pickCore, pickSwift: this.pickSwift, pickVision: this.pickVision,
+      toggleMode: this.toggleMode, setModeAuto: this.setModeAuto, setModeChat: this.setModeChat,
+      toggleThink: this.toggleThink, toggleTool1: this.toggleTool1,
+      confirmTpl: this.confirmTpl,
+      toggleGrid: this.toggleGrid, toggleCalm: this.toggleCalm,
+      toggleT1: this.toggleT1, toggleT2: this.toggleT2, toggleT3: this.toggleT3
+    };
+  }
+  componentDidMount() { this._calm(); }
+  componentDidUpdate(prevProps) {
+    if (prevProps && prevProps.showWelcome !== this.props.showWelcome) {
+      this.setState({ view: this.props.showWelcome ? 'welcome' : 'chat' });
+    }
+    this._calm();
+  }
+  _calm() {
+    if (this.state.calm || this.props.freezeMotion) document.body.setAttribute('data-vn-freeze', '1');
+    else document.body.removeAttribute('data-vn-freeze');
+  }
+}
+</script>
+</body>
+</html>

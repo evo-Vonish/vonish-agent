@@ -1,0 +1,65 @@
+# ============================================================================
+# VonishAgent app stack — INCREMENTAL add-on to the existing Tokyo account stack.
+# ============================================================================
+# This is a SEPARATE compose project ("vonishapp"). It ONLY defines postgres +
+# app-backend. It NEVER touches account-service / gateway / redis (those live in
+# /opt/vonish/docker-compose.yml, project "vonish"). We attach to the existing
+# "vonish_vonish" bridge network as EXTERNAL so app-backend can reach
+# redis:6379 and gateway:8080 by service name.
+#
+# Deploy from /opt/vonish/app/ on Tokyo with:
+#   docker compose -p vonishapp -f docker-compose.app.yml up -d --build
+# Bring down ONLY this stack (never the account stack) with:
+#   docker compose -p vonishapp -f docker-compose.app.yml down
+# ============================================================================
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: "${APP_DB_NAME}"
+      POSTGRES_USER: "${APP_DB_USER}"
+      POSTGRES_PASSWORD: "${APP_DB_PASSWORD}"
+      # Speed up first-boot; data dir is a named volume.
+      PGDATA: /var/lib/postgresql/data/pgdata
+    volumes:
+      - app_pgdata:/var/lib/postgresql/data
+    # Internal only — NO host port publish. Reachable as "postgres:5432" on the net.
+    networks: [vonish]
+    restart: unless-stopped
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${APP_DB_USER} -d ${APP_DB_NAME}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    logging: { driver: json-file, options: { max-size: "10m", max-file: "3" } }
+
+  app-backend:
+    build:
+      context: ./backend
+      dockerfile: ../Dockerfile
+    env_file: ./app.env
+    volumes:
+      # Persist owner workspaces + outputs on the host.
+      - /opt/vonish/data/app-workspaces:/data/workspaces
+      - /opt/vonish/data/app-cache:/data/workspace_cache
+    ports:
+      # Loopback only -> Caddy reverse-proxies app.vonish.dev /api/* here.
+      - "127.0.0.1:8090:8090"
+    depends_on:
+      postgres: { condition: service_healthy }
+    networks: [vonish]
+    restart: unless-stopped
+    mem_limit: 1536m
+    logging: { driver: json-file, options: { max-size: "10m", max-file: "3" } }
+
+volumes:
+  app_pgdata:
+
+networks:
+  # The account stack's network, joined as external so we never recreate it.
+  vonish:
+    external: true
+    name: vonish_vonish

@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet data-dc-atomics>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&amp;family=Noto+Sans+SC:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#17181B;font-family:'Space Grotesk','Noto Sans SC','PingFang SC',-apple-system,'Microsoft YaHei',sans-serif}
+input::placeholder{color:inherit;opacity:.35}
+@media (prefers-reduced-motion: reduce){*{animation:none !important}}
+@keyframes vnPulse{0%,100%{opacity:.25}50%{opacity:1}}
+@keyframes vnDrift{0%{background-position:0 0}100%{background-position:120px -120px}}
+@keyframes vnBreathe{0%,100%{transform:scale(1);opacity:.65}50%{transform:scale(1.06);opacity:1}}
+@media (max-width:900px){
+[data-vnr="root"]{min-width:0 !important}
+[data-vnr="topbar"]{padding:0 14px !important;gap:14px !important}
+[data-vnr="content"]{padding:22px 14px 44px !important}
+[data-vnr="ugrid"]{grid-template-columns:1fr !important}
+[data-vnr="stats"]{grid-template-columns:1fr 1fr !important}
+[data-vnr="tablecard"]{overflow-x:auto !important}
+[data-vnr="tableinner"]{min-width:880px}
+[data-vnr="admintitle"]{flex-wrap:wrap;row-gap:10px}
+}
+</style>
+</helmet>
+
+<div data-vnr="root" style="width:100vw;min-width:1080px;min-height:100vh;background:#17181B;color:#EAE5DA;font-family:'Space Grotesk','Noto Sans SC','PingFang SC',-apple-system,'Microsoft YaHei',sans-serif;position:relative;box-sizing:border-box">
+  <div style="position:fixed;inset:-140px;background:repeating-linear-gradient(0deg,rgba(235,230,220,0.035) 0 1px,transparent 1px 24px),repeating-linear-gradient(90deg,rgba(235,230,220,0.035) 0 1px,transparent 1px 24px),repeating-linear-gradient(0deg,rgba(235,230,220,0.055) 0 1px,transparent 1px 120px),repeating-linear-gradient(90deg,rgba(235,230,220,0.055) 0 1px,transparent 1px 120px);animation:vnDrift 7.5s linear infinite;pointer-events:none"></div>
+  <div style="position:fixed;left:-280px;top:-400px;width:1150px;height:900px;border-radius:50%;background:radial-gradient(closest-side,rgba(227,164,85,0.06),transparent 72%);animation:vnBreathe 5s ease-in-out infinite;pointer-events:none"></div>
+
+  <div data-vnr="topbar" style="position:relative;z-index:2;height:64px;padding:0 40px;display:flex;align-items:center;gap:28px;background:#101113;border-bottom:1px solid rgba(235,230,220,0.08)">
+    <div style="display:flex;align-items:center;gap:10px;flex:none">
+      <span style="width:10px;height:10px;background:#E3A455;transform:rotate(45deg);border-radius:2px"></span>
+      <span style="font-size:15px;font-weight:600;letter-spacing:.3px">Vonish</span>
+      <span style="font-family:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace;font-size:11.5px;color:#6E6960;letter-spacing:1px">agent</span>
+    </div>
+    <div style="display:flex;align-items:center;gap:6px;flex:1">
+      <span style="padding:6px 14px;border-radius:8px;font-size:13px;color:#4E4A42">工作台</span>
+      <sc-if value="{{ isUser }}" hint-placeholder-val="{{ true }}">
+        <span style="padding:6px 14px;border-radius:8px;font-size:13px;font-weight:600;background:rgba(227,164,85,0.12);color:#E3A455">账号</span>
+        <span onClick="{{ setAdmin }}" style="padding:6px 14px;border-radius:8px;font-size:13px;color:#8B8578;cursor:pointer" style-hover="color:#EAE5DA">管理</span>
+      </sc-if>
+      <sc-if value="{{ isAdmin }}" hint-placeholder-val="{{ false }}">
+        <span onClick="{{ setUser }}" style="padding:6px 14px;border-radius:8px;font-size:13px;color:#8B8578;cursor:pointer" style-hover="color:#EAE5DA">账号</span>
+        <span style="padding:6px 14px;border-radius:8px;font-size:13px;font-weight:600;background:rgba(227,164,85,0.12);color:#E3A455">管理</span>
+      </sc-if>
+    </div>
+    <div style="display:flex;align-items:center;gap:9px;flex:none;padding:6px 12px;border:1px solid rgba(235,230,220,0.12);border-radius:99px">
+      <span style="width:8px;height:8px;background:#E3A455;transform:rotate(45deg);border-radius:1.5px"></span>
+      <span style="font-size:12.5px;color:#B9B3A6">{{ userName }}</span>
+    </div>
+  </div>
+
+  <sc-if value="{{ isUser }}" hint-placeholder-val="{{ true }}">
+  <div data-screen-label="账号管理 · 我的账号" data-vnr="content" style="position:relative;z-index:2;max-width:1040px;margin:0 auto;padding:44px 40px 64px">
+    <div style="display:flex;align-items:baseline;gap:14px">
+      <span style="font-size:21px;font-weight:600">账号</span>
+      <span style="font-family:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace;font-size:10.5px;letter-spacing:2px;color:#6E6960">ACCOUNT · {{ userId }}</span>
+    </div>
+
+    <div data-vnr="ugrid" style="margin-top:26px;display:grid;grid-template-columns:340px 1fr;gap:24px;align-items:start">
+
+      <div style="position:relative;background:#101113;border:1px solid rgba(235,230,220,0.09);border-radius:14px;padding:26px 26px 22px">
+        <span style="position:absolute;left:-4px;top:44px;width:8px;height:8px;border-radius:50%;border:1.5px solid rgba(227,164,85,0.55);background:#17181B;box-sizing:border-box"></span>
+        <div style="display:flex;align-items:center;gap:16px">
+          <div style="width:54px;height:54px;border-radius:14px;background:rgba(227,164,85,0.1);border:1px solid rgba(227,164,85,0.35);display:flex;align-items:center;justify-content:center;flex:none">
+            <span style="width:16px;height:16px;background:#E3A455;transform:rotate(45deg);border-radius:2px"></span>
+          </div>
+          <div style="min-width:0">
+            <sc-if value="{{ notEditingName }}" hint-placeholder-val="{{ true }}">
+              <div style="display:flex;align-items:center;gap:10px">
+                <span style="font-size:18px;font-weight:600">{{ userName }}</span>
+                <span onClick="{{ startEditName }}" style="font-size:11px;color:#8B8578;cursor:pointer;border:1px solid rgba(235,230,220,0.14);border-radius:6px;padding:3px 8px" style-hover="color:#E3A455;border-color:rgba(227,164,85,0.45)">修改</span>
+              </div>
+            </sc-if>
+            <sc-if value="{{ editingName }}" hint-placeholder-val="{{ false }}">
+              <div style="display:flex;align-items:center;gap:8px">
+                <input ref="{{ nameRef }}" defaultValue="{{ userName }}" style="box-sizing:border-box;width:130px;height:34px;padding:0 10px;background:rgba(235,230,220,0.05);border:1px solid rgba(227,164,85,0.5);border-radius:8px;color:#EAE5DA;font-size:13.5px;outline:none;font-family:inherit">
+                <span onClick="{{ saveName }}" style="font-size:11.5px;color:#E3A455;cursor:pointer;font-weight:600" style-hover="color:#F0B96B">保存</span>
+                <span onClick="{{ cancelEditName }}" style="font-size:11.5px;color:#6E6960;cursor:pointer" style-hover="color:#B9B3A6">取消</span>
+              </div>
+            </sc-if>
+            <div style="margin-top:5px;font-family:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace;font-size:11px;color:#6E6960">{{ userId }}</div>
+          </div>
+        </div>
+        <div style="margin-top:22px;border-top:1px dashed rgba(235,230,220,0.1);padding-top:18px;display:flex;flex-direction:column;gap:12px;font-size:12.5px">
+          <div style="display:flex;justify-content:space-between"><span style="color:#8B8578">状态</span><span style="display:flex;align-items:center;gap:7px"><span style="width:6px;height:6px;border-radius:50%;background:#E3A455"></span>正常</span></div>
+          <div style="display:flex;justify-content:space-between"><span style="color:#8B8578">注册于</span><span style="font-family:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace;font-size:12px;color:#B9B3A6">2026-02-28 · 128 天</span></div>
+          <div style="display:flex;justify-content:space-between"><span style="color:#8B8578">绑定令牌</span><span style="font-family:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace;font-size:12px;color:#B9B3A6">VN-8K2M-Q4TX</span></div>
+        </div>
+        <button type="button" onClick="{{ logout }}" style="box-sizing:border-box;margin-top:24px;width:100%;height:42px;border:1px solid rgba(255,107,125,0.35);border-radius:10px;background:transparent;color:#FF6B7D;font-size:13px;font-weight:600;cursor:pointer;font-family:inherit" style-hover="background:rgba(255,107,125,0.08);border-color:rgba(255,107,125,0.55)" style-active="transform:scale(.99)">退出账号</button>
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:24px">
+        <div style="position:relative;background:#101113;border:1px solid rgba(235,230,220,0.09);border-radius:14px;padding:24px 28px">
+          <span style="position:absolute;left:-4px;top:36px;width:8px;height:8px;border-radius:50%;border:1.5px solid rgba(235,230,220,0.35);background:#17181B;box-sizing:border-box"></span>
+          <div style="display:flex;justify-content:space-between;align-items:baseline">
+            <span style="font-family:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace;font-size:10.5px;letter-spacing:2px;color:#6E6960">本月额度 · QUOTA</span>
+            <span style="font-size:11.5px;color:#6E6960">每月 1 日重置</span>
+          </div>
+          <div style="margin-top:14px;display:flex;align-items:baseline;gap:10px">
+            <span style="font-size:26px;font-weight:600">21.4 万</span>
+            <span style="font-size:13px;color:#8B8578">/ 100 万 tokens · 已用 21%</span>
+          </div>
+          <div style="margin-top:14px;height:6px;border-radius:3px;background:rgba(235,230,220,0.08);overflow:hidden">
+            <div style="width:21%;height:100%;border-radius:3px;background:#E3A455"></div>
+          </div>
+        </div>
+
+        <div data-vnr="stats" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:24px">
+          <div style="background:#101113;border:1px solid rgba(235,230,220,0.09);border-radius:14px;padding:20px 22px">
+            <div style="font-family:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace;font-size:10.5px;letter-spacing:2px;color:#6E6960">累计对话</div>
+            <div style="margin-top:10px;font-size:24px;font-weight:600">342</div>
+            <div style="margin-top:4px;font-size:11.5px;color:#6E6960">次会话</div>
+          </div>
+          <div style="background:#101113;border:1px solid rgba(235,230,220,0.09);border-radius:14px;padding:20px 22px">
+            <div style="font-family:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace;font-size:10.5px;letter-spacing:2px;color:#6E6960">接入调用</div>
+            <div style="margin-top:10px;font-size:24px;font-weight:600">1,208</div>
+            <div style="margin-top:4px;font-size:11.5px;color:#6E6960">次 API 调用</div>
+          </div>
+          <div style="background:#101113;border:1px solid rgba(235,230,220,0.09);border-radius:14px;padding:20px 22px">
+            <div style="font-family:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace;font-size:10.5px;letter-spacing:2px;color:#6E6960">使用时长</div>
+            <div style="margin-top:10px;font-size:24px;font-weight:600">96 小时</div>
+            <div style="margin-top:4px;font-size:11.5px;color:#6E6960">累计在线</div>
+          </div>
+        </div>
+
+        <div style="position:relative;background:#101113;border:1px solid rgba(235,230,220,0.09);border-radius:14px;padding:24px 28px">
+          <span style="position:absolute;left:-4px;top:36px;width:8px;height:8px;border-radius:50%;border:1.5px solid rgba(235,230,220,0.35);background:#17181B;box-sizing:border-box"></span>
+          <div style="font-family:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace;font-size:10.5px;letter-spacing:2px;color:#6E6960">模型用量 · 本月</div>
+          <div style="margin-top:18px;display:flex;flex-direction:column;gap:14px">
+            <div style="display:grid;grid-template-columns:120px 1fr 90px;align-items:center;gap:14px">
+              <span style="font-family:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace;font-size:12px;color:#EAE5DA">vonish-core</span>
+              <div style="height:5px;border-radius:3px;background:rgba(235,230,220,0.07)"><div style="width:58%;height:100%;border-radius:3px;background:#E3A455"></div></div>
+              <span style="font-family:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace;font-size:11.5px;color:#8B8578;text-align:right">12.4 万 · 58%</span>
+            </div>
+            <div style="display:grid;grid-template-columns:120px 1fr 90px;align-items:center;gap:14px">
+              <span style="font-family:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace;font-size:12px;color:#EAE5DA">vonish-swift</span>
+              <div style="height:5px;border-radius:3px;background:rgba(235,230,220,0.07)"><div style="width:27%;height:100%;border-radius:3px;background:rgba(227,164,85,0.6)"></div></div>
+              <span style="font-family:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace;font-size:11.5px;color:#8B8578;text-align:right">5.8 万 · 27%</span>
+            </div>
+            <div style="display:grid;grid-template-columns:120px 1fr 90px;align-items:center;gap:14px">
+              <span style="font-family:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace;font-size:12px;color:#EAE5DA">vonish-vision</span>
+              <div style="height:5px;border-radius:3px;background:rgba(235,230,220,0.07)"><div style="width:15%;height:100%;border-radius:3px;background:rgba(227,164,85,0.35)"></div></div>
+              <span style="font-family:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace;font-size:11.5px;color:#8B8578;text-align:right">3.2 万 · 15%</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div style="margin-top:30px;display:flex;justify-content:space-between;font-family:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace;font-size:10px;color:#4E4A42;letter-spacing:.5px"><span>account.vonish.dev · 已加密</span><span style="display:flex;align-items:center;gap:6px"><span style="width:5px;height:5px;border-radius:50%;background:#E3A455;animation:vnPulse 3s ease-in-out infinite"></span>会话受保护</span></div>
+  </div>
+  </sc-if>
+
+  <sc-if value="{{ isAdmin }}" hint-placeholder-val="{{ false }}">
+  <div data-screen-label="账号管理 · Admin" data-vnr="content" style="position:relative;z-index:2;max-width:1240px;margin:0 auto;padding:44px 40px 64px">
+    <div data-vnr="admintitle" style="display:flex;align-items:center;gap:14px">
+      <span style="font-size:21px;font-weight:600">管理</span>
+      <span style="font-family:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace;font-size:10.5px;letter-spacing:2px;color:#6E6960">SERVER ACCOUNTS · {{ statLine }}</span>
+      <div style="flex:1"></div>
+      <sc-if value="{{ showCreateBtn }}" hint-placeholder-val="{{ true }}">
+        <button type="button" onClick="{{ openCreate }}" style="height:38px;padding:0 18px;border:1px solid rgba(227,164,85,0.45);border-radius:9px;background:rgba(227,164,85,0.08);color:#E3A455;font-size:12.5px;font-weight:600;cursor:pointer;font-family:inherit" style-hover="background:rgba(227,164,85,0.16)">+ 批量创建</button>
+      </sc-if>
+      <sc-if value="{{ delDisabled }}" hint-placeholder-val="{{ false }}">
+        <span style="height:38px;padding:0 18px;border:1px solid rgba(235,230,220,0.1);border-radius:9px;color:#4E4A42;font-size:12.5px;font-weight:600;display:inline-flex;align-items:center">删除所选</span>
+      </sc-if>
+      <sc-if value="{{ delReady }}" hint-placeholder-val="{{ false }}">
+        <button type="button" onClick="{{ armDelete }}" style="height:38px;padding:0 18px;border:1px solid rgba(255,107,125,0.4);border-radius:9px;background:transparent;color:#FF6B7D;font-size:12.5px;font-weight:600;cursor:pointer;font-family:inherit" style-hover="background:rgba(255,107,125,0.08)">{{ delLabel }}</button>
+      </sc-if>
+      <sc-if value="{{ delArmed }}" hint-placeholder-val="{{ false }}">
+        <button type="button" onClick="{{ doDelete }}" style="height:38px;padding:0 18px;border:none;border-radius:9px;background:#FF6B7D;color:#2A0E13;font-size:12.5px;font-weight:700;cursor:pointer;font-family:inherit" style-hover="background:#FF8896">{{ delLabel }}</button>
+      </sc-if>
+    </div>
+
+    <sc-if value="{{ showCreate }}" hint-placeholder-val="{{ false }}">
+      <div style="margin-top:18px;display:flex;align-items:center;gap:14px;background:#101113;border:1px dashed rgba(227,164,85,0.4);border-radius:12px;padding:16px 20px">
+        <span style="font-size:12.5px;color:#B9B3A6">批量创建账号</span>
+        <span style="font-size:12px;color:#6E6960">数量</span>
+        <input ref="{{ createCountRef }}" type="number" defaultValue="3" min="1" max="20" style="box-sizing:border-box;width:70px;height:34px;padding:0 10px;background:rgba(235,230,220,0.05);border:1px solid rgba(235,230,220,0.12);border-radius:8px;color:#EAE5DA;font-size:13px;outline:none;font-family:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace" style-focus="border-color:rgba(227,164,85,0.6)">
+        <span style="font-size:11.5px;color:#6E6960">新账号为「待激活」,自动生成用户名与令牌</span>
+        <div style="flex:1"></div>
+        <button type="button" onClick="{{ doCreate }}" style="height:34px;padding:0 16px;border:none;border-radius:8px;background:#E3A455;color:#241708;font-size:12.5px;font-weight:600;cursor:pointer;font-family:inherit" style-hover="background:#F0B96B">创建</button>
+        <span onClick="{{ closeCreate }}" style="font-size:12px;color:#6E6960;cursor:pointer" style-hover="color:#B9B3A6">取消</span>
+      </div>
+    </sc-if>
+
+    <div data-vnr="tablecard" style="margin-top:22px;background:#101113;border:1px solid rgba(235,230,220,0.09);border-radius:14px;overflow:hidden">
+    <div data-vnr="tableinner">
+      <div style="display:grid;grid-template-columns:44px 1.2fr 0.9fr 100px 1.3fr 0.7fr 0.9fr 76px;align-items:center;height:44px;padding:0 20px;font-family:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace;font-size:10px;letter-spacing:1.5px;color:#6E6960;border-bottom:1px solid rgba(235,230,220,0.08)">
+        <span onClick="{{ toggleAll }}" style="cursor:pointer;display:flex">
+          <sc-if value="{{ allChecked }}" hint-placeholder-val="{{ false }}"><span style="width:15px;height:15px;border-radius:4px;background:#E3A455;color:#241708;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700">✓</span></sc-if>
+          <sc-if value="{{ notAllChecked }}" hint-placeholder-val="{{ true }}"><span style="width:15px;height:15px;border-radius:4px;border:1.5px solid rgba(235,230,220,0.3);box-sizing:border-box"></span></sc-if>
+        </span>
+        <span>用户名</span><span>ID</span><span>状态</span><span>额度用量</span><span>对话</span><span>最近活跃</span><span></span>
+      </div>
+
+      <sc-for list="{{ rows }}" as="acc" hint-placeholder-count="5">
+        <div style="border-bottom:1px solid rgba(235,230,220,0.05)">
+          <div style="display:grid;grid-template-columns:44px 1.2fr 0.9fr 100px 1.3fr 0.7fr 0.9fr 76px;align-items:center;height:54px;padding:0 20px" style-hover="background:rgba(235,230,220,0.025)">
+            <span onClick="{{ acc.check }}" style="cursor:pointer;display:flex">
+              <sc-if value="{{ acc.checked }}" hint-placeholder-val="{{ false }}"><span style="width:15px;height:15px;border-radius:4px;background:#E3A455;color:#241708;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700">✓</span></sc-if>
+              <sc-if value="{{ acc.unchecked }}" hint-placeholder-val="{{ true }}"><span style="width:15px;height:15px;border-radius:4px;border:1.5px solid rgba(235,230,220,0.3);box-sizing:border-box" style-hover="border-color:rgba(227,164,85,0.6)"></span></sc-if>
+            </span>
+            <span style="font-size:13px;color:#EAE5DA">{{ acc.name }}</span>
+            <span style="font-family:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace;font-size:11.5px;color:#6E6960">{{ acc.id }}</span>
+            <span style="display:flex;align-items:center;gap:7px;font-size:12px">
+              <sc-if value="{{ acc.statusOk }}" hint-placeholder-val="{{ true }}"><span style="width:6px;height:6px;border-radius:50%;background:#E3A455;flex:none"></span><span style="color:#B9B3A6">正常</span></sc-if>
+              <sc-if value="{{ acc.statusPending }}" hint-placeholder-val="{{ false }}"><span style="width:6px;height:6px;border-radius:50%;background:rgba(235,230,220,0.25);flex:none"></span><span style="color:#6E6960">待激活</span></sc-if>
+            </span>
+            <span style="display:flex;align-items:center;gap:12px">
+              <span style="width:84px;height:5px;border-radius:3px;background:rgba(235,230,220,0.08);overflow:hidden;flex:none"><span style="display:block;width:{{ acc.quotaPctW }};height:100%;border-radius:3px;background:#E3A455"></span></span>
+              <span style="font-family:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace;font-size:11px;color:#8B8578">{{ acc.quotaText }}</span>
+            </span>
+            <span style="font-family:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace;font-size:12px;color:#B9B3A6">{{ acc.convs }}</span>
+            <span style="font-size:12px;color:#8B8578">{{ acc.lastActive }}</span>
+            <span style="text-align:right">
+              <sc-if value="{{ acc.collapsed }}" hint-placeholder-val="{{ true }}"><span onClick="{{ acc.toggle }}" style="font-size:12px;color:#8B8578;cursor:pointer" style-hover="color:#E3A455">详情 ▾</span></sc-if>
+              <sc-if value="{{ acc.expanded }}" hint-placeholder-val="{{ false }}"><span onClick="{{ acc.toggle }}" style="font-size:12px;color:#E3A455;cursor:pointer">收起 ▴</span></sc-if>
+            </span>
+          </div>
+
+          <sc-if value="{{ acc.expanded }}" hint-placeholder-val="{{ false }}">
+            <div style="border-top:1px dashed rgba(235,230,220,0.1);background:rgba(235,230,220,0.02);padding:20px 24px 22px;display:grid;grid-template-columns:1fr 1fr;gap:32px">
+              <div style="display:flex;flex-direction:column;gap:11px;font-size:12.5px">
+                <div style="font-family:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace;font-size:10px;letter-spacing:2px;color:#6E6960">账号信息</div>
+                <div style="display:flex;justify-content:space-between;max-width:380px"><span style="color:#8B8578">ID</span><span style="font-family:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace;font-size:12px;color:#B9B3A6">{{ acc.id }}</span></div>
+                <div style="display:flex;justify-content:space-between;max-width:380px"><span style="color:#8B8578">绑定令牌</span><span style="font-family:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace;font-size:12px;color:#B9B3A6">{{ acc.token }}</span></div>
+                <div style="display:flex;justify-content:space-between;max-width:380px"><span style="color:#8B8578">注册于</span><span style="font-family:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace;font-size:12px;color:#B9B3A6">{{ acc.created }}</span></div>
+                <div style="display:flex;justify-content:space-between;max-width:380px"><span style="color:#8B8578">接入调用</span><span style="font-family:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace;font-size:12px;color:#B9B3A6">{{ acc.calls }} 次</span></div>
+                <div style="display:flex;justify-content:space-between;max-width:380px"><span style="color:#8B8578">累计对话</span><span style="font-family:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace;font-size:12px;color:#B9B3A6">{{ acc.convs }} 次</span></div>
+              </div>
+              <div>
+                <div style="font-family:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace;font-size:10px;letter-spacing:2px;color:#6E6960">变更</div>
+                <div style="margin-top:12px;display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap">
+                  <div>
+                    <div style="font-size:11.5px;color:#8B8578">用户名</div>
+                    <input ref="{{ editUserRef }}" defaultValue="{{ acc.name }}" style="box-sizing:border-box;margin-top:6px;width:170px;height:38px;padding:0 12px;background:rgba(235,230,220,0.05);border:1px solid rgba(235,230,220,0.12);border-radius:9px;color:#EAE5DA;font-size:13px;outline:none;font-family:inherit" style-focus="border-color:rgba(227,164,85,0.6);box-shadow:0 0 0 3px rgba(227,164,85,0.12)">
+                  </div>
+                  <div>
+                    <div style="font-size:11.5px;color:#8B8578">额度上限(万 tokens)</div>
+                    <input ref="{{ editQuotaRef }}" type="number" defaultValue="{{ acc.total }}" min="1" style="box-sizing:border-box;margin-top:6px;width:150px;height:38px;padding:0 12px;background:rgba(235,230,220,0.05);border:1px solid rgba(235,230,220,0.12);border-radius:9px;color:#EAE5DA;font-size:13px;outline:none;font-family:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace" style-focus="border-color:rgba(227,164,85,0.6);box-shadow:0 0 0 3px rgba(227,164,85,0.12)">
+                  </div>
+                  <button type="button" onClick="{{ acc.save }}" style="height:38px;padding:0 18px;border:none;border-radius:9px;background:#E3A455;color:#241708;font-size:12.5px;font-weight:600;cursor:pointer;font-family:inherit" style-hover="background:#F0B96B">保存</button>
+                  <sc-if value="{{ acc.savedFlash }}" hint-placeholder-val="{{ false }}"><span style="font-size:12px;color:#E3A455;line-height:38px">✓ 已保存</span></sc-if>
+                </div>
+                <div style="margin-top:12px;font-size:11px;color:#6E6960">变更即时生效;额度调低不影响已产生的用量。</div>
+              </div>
+            </div>
+          </sc-if>
+        </div>
+      </sc-for>
+    </div>
+    </div>
+    <div style="margin-top:14px;display:flex;justify-content:space-between;font-family:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace;font-size:10px;color:#4E4A42;letter-spacing:.5px"><span>勾选后可批量删除;删除需二次确认 · 演示数据,操作仅作用于本页</span><span style="display:flex;align-items:center;gap:6px"><span style="width:5px;height:5px;border-radius:50%;background:#E3A455;animation:vnPulse 3s ease-in-out infinite"></span>会话受保护</span></div>
+  </div>
+  </sc-if>
+
+  <sc-if value="{{ loggedOut }}" hint-placeholder-val="{{ false }}">
+    <div style="position:fixed;inset:0;z-index:50;background:rgba(23,24,27,0.94);display:flex;align-items:center;justify-content:center">
+      <div style="width:360px;background:#101113;border:1px solid rgba(235,230,220,0.1);border-radius:16px;padding:36px;text-align:center">
+        <span style="display:inline-block;width:14px;height:14px;background:#E3A455;transform:rotate(45deg);border-radius:2px"></span>
+        <div style="margin-top:18px;font-size:19px;font-weight:600">已退出账号</div>
+        <div style="margin-top:9px;font-size:12.5px;color:#8B8578">会话已结束,数据已在本地清除。</div>
+        <a href="VonishAgent 登录页 · 定稿.dc.html" style="display:block;box-sizing:border-box;margin-top:24px;width:100%;height:44px;line-height:44px;border-radius:10px;background:#E3A455;color:#241708;font-size:13.5px;font-weight:600;text-decoration:none" style-hover="background:#F0B96B">返回登录页</a>
+        <div onClick="{{ reenter }}" style="margin-top:14px;font-size:12px;color:#6E6960;cursor:pointer" style-hover="color:#B9B3A6">↺ 重新进入(演示)</div>
+      </div>
+    </div>
+  </sc-if>
+</div>
+
+<template id="__bundler_thumbnail" data-bg-color="#17181B"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="#17181B"></rect><rect x="30" y="34" width="40" height="7" rx="2" fill="#E3A455" fill-opacity="0.85"></rect><rect x="30" y="47" width="40" height="7" rx="2" fill="#EBE6DC" fill-opacity="0.25"></rect><rect x="30" y="60" width="40" height="7" rx="2" fill="#EBE6DC" fill-opacity="0.25"></rect></svg></template>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;screen&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;user&quot;,&quot;admin&quot;],&quot;default&quot;:&quot;admin&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;页面&quot;}}">
+class Component extends DCLogic {
+  state = {
+    view: this.props.screen === 'admin' ? 'admin' : 'user',
+    user: { name: 'kai', id: 'VN-0007' },
+    editingName: false,
+    loggedOut: false,
+    accounts: [
+      { id: 'VN-0007', name: 'kai',      status: '正常',   used: 21.4, total: 100, convs: 342, calls: '1,208', lastActive: '2 小时前',  created: '2026-02-28', token: 'VN-8K2M-Q4TX' },
+      { id: 'VN-0012', name: 'asuka',    status: '正常',   used: 64.2, total: 100, convs: 511, calls: '3,021', lastActive: '26 分钟前', created: '2026-03-14', token: 'VN-2FWD-9XLC' },
+      { id: 'VN-0015', name: 'leo_w',    status: '正常',   used: 8.9,  total: 50,  convs: 96,  calls: '210',   lastActive: '昨天',      created: '2026-04-02', token: 'VN-7QPS-K3MB' },
+      { id: 'VN-0019', name: 'mira',     status: '正常',   used: 47.5, total: 50,  convs: 388, calls: '1,544', lastActive: '3 天前',    created: '2026-04-19', token: 'VN-XW42-BD8H' },
+      { id: 'VN-0021', name: 'dev_ping', status: '正常',   used: 92.1, total: 100, convs: 745, calls: '5,210', lastActive: '1 小时前',  created: '2026-05-08', token: 'VN-M6TK-2RJQ' },
+      { id: 'VN-0023', name: 'nova',     status: '待激活', used: 0,    total: 100, convs: 0,   calls: '0',     lastActive: '—',        created: '2026-06-30', token: 'VN-5HGC-WN7Y' },
+      { id: 'VN-0026', name: 'sol',      status: '正常',   used: 3.2,  total: 50,  convs: 41,  calls: '88',    lastActive: '5 天前',    created: '2026-06-21', token: 'VN-9JLB-4VCF' }
+    ],
+    selected: [], expandedId: null, showCreate: false, delArmed: false, savedFlashId: null,
+    nextIdNum: 27
+  };
+  nameRef = React.createRef();
+  editUserRef = React.createRef();
+  editQuotaRef = React.createRef();
+  createCountRef = React.createRef();
+  _tm = [];
+
+  _clearTimers() { this._tm.forEach(clearTimeout); this._tm = []; }
+  _genToken() {
+    const s = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    const r = (n) => Array.from({ length: n }, () => s[Math.floor(Math.random() * s.length)]).join('');
+    return 'VN-' + r(4) + '-' + r(4);
+  }
+
+  setUser = () => this.setState({ view: 'user' });
+  setAdmin = () => this.setState({ view: 'admin' });
+
+  startEditName = () => this.setState({ editingName: true });
+  cancelEditName = () => this.setState({ editingName: false });
+  saveName = () => {
+    const v = this.nameRef.current ? this.nameRef.current.value.trim() : '';
+    if (!v) { this.setState({ editingName: false }); return; }
+    this.setState(s => ({
+      editingName: false,
+      user: { ...s.user, name: v },
+      accounts: s.accounts.map(a => a.id === s.user.id ? { ...a, name: v } : a)
+    }));
+  };
+  logout = () => this.setState({ loggedOut: true });
+  reenter = () => this.setState({ loggedOut: false });
+
+  toggleExpand = (id) => this.setState(s => ({ expandedId: s.expandedId === id ? null : id, savedFlashId: null }));
+  toggleCheck = (id) => this.setState(s => ({
+    selected: s.selected.includes(id) ? s.selected.filter(x => x !== id) : s.selected.concat(id),
+    delArmed: false
+  }));
+  toggleAll = () => this.setState(s => ({
+    selected: s.selected.length === s.accounts.length ? [] : s.accounts.map(a => a.id),
+    delArmed: false
+  }));
+
+  openCreate = () => this.setState({ showCreate: true });
+  closeCreate = () => this.setState({ showCreate: false });
+  doCreate = () => {
+    let n = parseInt(this.createCountRef.current ? this.createCountRef.current.value : '3', 10);
+    if (isNaN(n)) n = 3;
+    n = Math.max(1, Math.min(20, n));
+    this.setState(s => {
+      const fresh = [];
+      for (let i = 0; i < n; i++) {
+        const num = s.nextIdNum + i;
+        fresh.push({
+          id: 'VN-' + String(num).padStart(4, '0'),
+          name: 'guest_' + String(num).padStart(3, '0'),
+          status: '待激活', used: 0, total: 100, convs: 0, calls: '0',
+          lastActive: '—', created: '2026-07-06', token: this._genToken()
+        });
+      }
+      return { accounts: fresh.concat(s.accounts), nextIdNum: s.nextIdNum + n, showCreate: false };
+    });
+  };
+
+  armDelete = () => {
+    this.setState({ delArmed: true });
+    this._tm.push(setTimeout(() => this.setState({ delArmed: false }), 3000));
+  };
+  doDelete = () => this.setState(s => ({
+    accounts: s.accounts.filter(a => !s.selected.includes(a.id)),
+    expandedId: s.selected.includes(s.expandedId) ? null : s.expandedId,
+    selected: [], delArmed: false
+  }));
+
+  saveAcc = (id) => {
+    const name = this.editUserRef.current ? this.editUserRef.current.value.trim() : '';
+    let total = parseFloat(this.editQuotaRef.current ? this.editQuotaRef.current.value : '');
+    this.setState(s => ({
+      accounts: s.accounts.map(a => {
+        if (a.id !== id) return a;
+        return { ...a, name: name || a.name, total: (!isNaN(total) && total > 0) ? total : a.total };
+      }),
+      user: (id === s.user.id && name) ? { ...s.user, name } : s.user,
+      savedFlashId: id
+    }));
+    this._tm.push(setTimeout(() => this.setState({ savedFlashId: null }), 1500));
+  };
+
+  renderVals() {
+    const s = this.state;
+    const ok = s.accounts.filter(a => a.status === '正常').length;
+    const pend = s.accounts.length - ok;
+    const nSel = s.selected.length;
+    const rows = s.accounts.map(a => {
+      const checked = s.selected.includes(a.id);
+      const expanded = s.expandedId === a.id;
+      const pct = a.total > 0 ? Math.min(100, Math.round(a.used / a.total * 100)) : 0;
+      return {
+        ...a,
+        checked, unchecked: !checked, expanded, collapsed: !expanded,
+        statusOk: a.status === '正常', statusPending: a.status !== '正常',
+        quotaPctW: pct + '%',
+        quotaText: a.used + '/' + a.total + '万',
+        savedFlash: s.savedFlashId === a.id,
+        toggle: () => this.toggleExpand(a.id),
+        check: () => this.toggleCheck(a.id),
+        save: () => this.saveAcc(a.id)
+      };
+    });
+    return {
+      isUser: s.view === 'user',
+      isAdmin: s.view === 'admin',
+      loggedOut: s.loggedOut,
+      userName: s.user.name, userId: s.user.id,
+      editingName: s.editingName, notEditingName: !s.editingName,
+      rows,
+      statLine: s.accounts.length + ' 个账号 · 正常 ' + ok + ' · 待激活 ' + pend,
+      allChecked: nSel > 0 && nSel === s.accounts.length,
+      notAllChecked: !(nSel > 0 && nSel === s.accounts.length),
+      showCreate: s.showCreate, showCreateBtn: !s.showCreate,
+      delDisabled: nSel === 0,
+      delReady: nSel > 0 && !s.delArmed,
+      delArmed: nSel > 0 && s.delArmed,
+      delLabel: s.delArmed ? ('确认删除 ' + nSel + ' 个?') : ('删除所选 (' + nSel + ')'),
+      setUser: this.setUser, setAdmin: this.setAdmin,
+      startEditName: this.startEditName, cancelEditName: this.cancelEditName, saveName: this.saveName,
+      logout: this.logout, reenter: this.reenter,
+      toggleAll: this.toggleAll,
+      openCreate: this.openCreate, closeCreate: this.closeCreate, doCreate: this.doCreate,
+      armDelete: this.armDelete, doDelete: this.doDelete,
+      nameRef: this.nameRef, editUserRef: this.editUserRef,
+      editQuotaRef: this.editQuotaRef, createCountRef: this.createCountRef
+    };
+  }
+  componentDidUpdate(prevProps) {
+    if (prevProps && prevProps.screen !== this.props.screen) {
+      this.setState({ view: this.props.screen === 'admin' ? 'admin' : 'user' });
+    }
+  }
+  componentWillUnmount() { this._clearTimers(); }
+}
+</script>
+</body>
+</html>

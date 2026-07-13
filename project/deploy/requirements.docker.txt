@@ -1,0 +1,48 @@
+# ============================================================================
+# VonishAgent app-backend — Docker/production requirements (Tokyo cloud deploy)
+# ============================================================================
+# Derived from backend/requirements.txt, adjusted for the 3.8G Tokyo box:
+#   - chromadb REMOVED: audited — not imported anywhere in the app (the RAG is an
+#     in-memory keyword-Jaccard implementation). It is a multi-hundred-MB stub that
+#     risks build OOM on this machine, so it is dropped from the image.
+#   - Pillow, PyYAML, jsonschema, lxml ADDED: imported by real runtime paths
+#     (PIL in model_adapter/ppt_engine/visual_asset, yaml in context/model_capability,
+#      jsonschema in artifact_reader/validators, lxml in artifact_reader/ooxml) but
+#     were only present transitively/not at all in the original file.
+#   - pytest REMOVED: test-only, not needed in the runtime image.
+#   - browser_runtime (Playwright/Chromium/sharp) is NOT installed — disabled for v1.
+#   - scrapling[fetchers] KEPT: import is lazy (try/except); enables the web_scrape
+#     HTTP tier (curl_cffi, no browser). render/stealth tiers stay degraded (no Chromium).
+# ============================================================================
+
+fastapi>=0.115.0
+uvicorn[standard]>=0.32.0
+sqlalchemy[asyncio]>=2.0.0
+alembic>=1.13.0
+asyncpg>=0.30.0
+aiosqlite>=0.22.0
+httpx>=0.27.0
+pydantic>=2.7.0
+pydantic-settings>=2.2.0
+python-jose[cryptography]>=3.3.0
+python-multipart>=0.0.9
+PyMuPDF>=1.24.0
+python-docx>=1.1.0
+python-pptx>=0.6.23
+beautifulsoup4>=4.12.0
+aiofiles>=24.1.0
+numpy>=1.26.0
+pandas>=2.2.0
+matplotlib>=3.9.0
+openpyxl>=3.1.0
+jupyter_client>=8.6.0
+ipykernel>=6.29.0
+
+# Added: imported by app runtime paths, previously missing/transitive-only.
+Pillow>=10.3.0
+PyYAML>=6.0.1
+jsonschema>=4.21.0
+lxml>=5.2.0
+
+# Web scraping HTTP tier (lazy import; render/stealth degrade without Chromium).
+scrapling[fetchers]>=0.4.9

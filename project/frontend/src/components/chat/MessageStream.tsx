@@ -244,7 +244,7 @@ export function MessageStream({ className }: MessageStreamProps) {
             </span>
             <div className="text-[13px] font-medium text-foreground">设计会话</div>
             <div className="max-w-[280px] text-[12px] leading-5 text-foreground-muted">
-              描述你想要的设计，Claude 会把产物呈现在右侧画布。用下方输入框开始。
+              描述你想要的设计，Vonish 会把产物呈现在右侧画布。用下方输入框开始。
             </div>
           </div>
         );
