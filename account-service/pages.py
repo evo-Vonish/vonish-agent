@@ -1128,7 +1128,7 @@ a{color:#E3A455;text-decoration:none}
         list.appendChild(line);
       });
       el('createdBox').dataset.plain = (d.created || []).map(function(c){
-        return c.username + '\t' + c.temp_password; }).join('\n');
+        return c.username + '\\t' + c.temp_password; }).join('\\n');
       el('createdBox').style.display = 'block';
       setMsg('m_users', '', true);
       loadUsers(); loadOverview();
