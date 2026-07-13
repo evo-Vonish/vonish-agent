@@ -26,8 +26,9 @@ from config import CONFIG
 from csrf import enforce_origin
 from db import get_db
 from deps import client_ip, limiter
-from models import AuditLog, User
+from models import AuditLog, ServiceFlag, User
 from pages import ACCOUNT_PAGE, ADMIN_PAGE, AUTHORIZE_PAGE, LOGIN_PAGE
+from security import hash_password, verify_password
 from tokens import (
     TokenError,
     decode_access_token,
@@ -272,13 +273,151 @@ async def page_account():
     return ACCOUNT_PAGE
 
 
+# ── admin password (first-run set + login) ──────────────────────────────────
+# The admin console is gated by a password the OWNER sets on first visit, stored
+# Argon2id-hashed in the ServiceFlag KV table (survives redeploys; never in an
+# env var or the code). The salted URL stays the covert entry; the password is
+# the second factor. The legacy covert register-box command is left untouched as
+# an independent break-glass door.
+_ADMIN_PW_FLAG = "admin_password_hash"
+
+
+async def _admin_password_hash(db: AsyncSession) -> str | None:
+    row = await db.get(ServiceFlag, _ADMIN_PW_FLAG)
+    return (row.value or None) if row else None
+
+
+async def _set_admin_password_hash(db: AsyncSession, hashed: str) -> None:
+    row = await db.get(ServiceFlag, _ADMIN_PW_FLAG)
+    if row is None:
+        db.add(ServiceFlag(key=_ADMIN_PW_FLAG, value=hashed))
+    else:
+        row.value = hashed
+
+
+# In-process brute-force guard on the admin login (Argon2 is already slow; this
+# caps attempts per IP as defence-in-depth). Mirrors _invite_rate_limited.
+_ADMIN_LOGIN_RL_MAX = 8
+_ADMIN_LOGIN_RL_WINDOW = 900.0
+_admin_login_rl: dict[str, list[float]] = {}
+
+
+def _admin_login_rate_limited(ip: str | None) -> bool:
+    if not limiter.enabled:
+        return False
+    key = ip or "?"
+    now = time.monotonic()
+    bucket = [t for t in _admin_login_rl.get(key, []) if now - t < _ADMIN_LOGIN_RL_WINDOW]
+    if len(bucket) >= _ADMIN_LOGIN_RL_MAX:
+        _admin_login_rl[key] = bucket
+        return True
+    bucket.append(now)
+    _admin_login_rl[key] = bucket
+    return False
+
+
+# ── ADMIN FIRST-RUN SETUP PAGE (phase-2 removable: delete this constant + the
+#    /setup handler + the "not hash → setup" branch in page_admin once the owner
+#    has set the password) ─────────────────────────────────────────────────────
+_ADMIN_SETUP_PAGE = """<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>首次设置 · 管理台</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:grid;place-items:center;background:#17181B;color:#EAE5DA;
+ font-family:'Space Grotesk','Noto Sans SC','PingFang SC',-apple-system,'Microsoft YaHei',sans-serif}
+.card{width:min(92vw,372px);background:#101113;border:1px solid rgba(235,230,220,.09);border-radius:16px;padding:34px 30px}
+.gem{width:11px;height:11px;background:#E3A455;transform:rotate(45deg);border-radius:2px;margin-bottom:18px}
+h1{margin:0 0 6px;font-size:19px;font-weight:600}
+.sub{margin:0 0 22px;font-size:13px;line-height:1.55;color:#8B8578}
+.inp{width:100%;height:46px;padding:0 14px;margin-top:10px;background:rgba(235,230,220,.05);
+ border:1px solid rgba(235,230,220,.1);border-radius:11px;color:#EAE5DA;font-size:14px;outline:none;font-family:inherit}
+.inp:first-of-type{margin-top:0}
+.inp:focus{border-color:rgba(227,164,85,.65);box-shadow:0 0 0 3px rgba(227,164,85,.14)}
+.btn{width:100%;height:46px;margin-top:16px;border:none;border-radius:11px;background:#E3A455;color:#241708;
+ font-size:14px;font-weight:600;cursor:pointer;font-family:inherit}
+.btn:hover{background:#F0B96B}.btn:disabled{opacity:.6;cursor:default}
+.err{min-height:18px;margin-top:10px;font-size:12.5px;color:#FF6B7D}
+</style></head><body>
+<form class="card" onsubmit="return go(event)">
+ <div class="gem"></div>
+ <h1>首次设置</h1>
+ <p class="sub">为管理台设定一个访问密码（至少 8 位）。请妥善保存 —— 之后每次凭此密码进入。</p>
+ <input class="inp" id="pw" type="password" placeholder="设定密码" autocomplete="new-password" autofocus>
+ <input class="inp" id="pw2" type="password" placeholder="再次输入">
+ <button class="btn" id="b" type="submit">设定并进入</button>
+ <div class="err" id="e"></div>
+</form>
+<script>
+var BASE="__ADMIN_BASE__";
+async function go(ev){ev.preventDefault();var b=document.getElementById('b'),e=document.getElementById('e');
+ var pw=document.getElementById('pw').value,p2=document.getElementById('pw2').value;e.textContent='';
+ if(pw.length<8){e.textContent='密码至少 8 位';return false}
+ if(pw!==p2){e.textContent='两次输入不一致';return false}
+ b.disabled=true;
+ try{var r=await fetch(BASE+'/setup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:pw})});
+  var d=null;try{d=await r.json()}catch(_){}
+  if(!r.ok){e.textContent=(d&&d.detail&&d.detail.message)||'设置失败，请重试';b.disabled=false;return false}
+  location.href=(d&&d.redirect)||BASE;
+ }catch(_){e.textContent='网络异常，请重试';b.disabled=false}
+ return false}
+</script></body></html>"""
+
+
+_ADMIN_LOGIN_PAGE = """<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>管理台 · Vonish</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:grid;place-items:center;background:#17181B;color:#EAE5DA;
+ font-family:'Space Grotesk','Noto Sans SC','PingFang SC',-apple-system,'Microsoft YaHei',sans-serif}
+.card{width:min(92vw,360px);background:#101113;border:1px solid rgba(235,230,220,.09);border-radius:16px;padding:34px 30px}
+.gem{width:11px;height:11px;background:#E3A455;transform:rotate(45deg);border-radius:2px;margin-bottom:18px}
+h1{margin:0 0 6px;font-size:19px;font-weight:600}
+.sub{margin:0 0 22px;font-size:13px;color:#8B8578}
+.inp{width:100%;height:46px;padding:0 14px;background:rgba(235,230,220,.05);border:1px solid rgba(235,230,220,.1);
+ border-radius:11px;color:#EAE5DA;font-size:14px;outline:none;font-family:inherit}
+.inp:focus{border-color:rgba(227,164,85,.65);box-shadow:0 0 0 3px rgba(227,164,85,.14)}
+.btn{width:100%;height:46px;margin-top:14px;border:none;border-radius:11px;background:#E3A455;color:#241708;
+ font-size:14px;font-weight:600;cursor:pointer;font-family:inherit}
+.btn:hover{background:#F0B96B}.btn:disabled{opacity:.6;cursor:default}
+.err{min-height:18px;margin-top:10px;font-size:12.5px;color:#FF6B7D}
+</style></head><body>
+<form class="card" onsubmit="return go(event)">
+ <div class="gem"></div>
+ <h1>管理台</h1>
+ <p class="sub">输入管理员密码以继续。</p>
+ <input class="inp" id="pw" type="password" placeholder="管理员密码" autocomplete="current-password" autofocus>
+ <button class="btn" id="b" type="submit">进入</button>
+ <div class="err" id="e"></div>
+</form>
+<script>
+var BASE="__ADMIN_BASE__";
+async function go(ev){ev.preventDefault();var b=document.getElementById('b'),e=document.getElementById('e');
+ var pw=document.getElementById('pw').value;e.textContent='';if(!pw){e.textContent='请输入密码';return false}
+ b.disabled=true;
+ try{var r=await fetch(BASE+'/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:pw})});
+  var d=null;try{d=await r.json()}catch(_){}
+  if(!r.ok){e.textContent=(d&&d.detail&&d.detail.message)||'密码错误';b.disabled=false;return false}
+  location.href=(d&&d.redirect)||BASE;
+ }catch(_){e.textContent='网络异常，请重试';b.disabled=false}
+ return false}
+</script></body></html>"""
+
+
+class AdminPasswordReq(BaseModel):
+    password: str = Field(min_length=8, max_length=128)
+
+
 @router.get(CONFIG.admin_path)
-async def page_admin(request: Request):
-    """Admin console page, served at the SALTED CONFIG.admin_path (not a fixed
-    /admin). Without a valid admin cookie this path behaves like it doesn't
-    exist (plain redirect to /), so the console is undiscoverable even by URL
-    guessing. The page's JS is handed the same salted base so its /overview,
-    /users, ... API calls target the salted router prefix."""
+async def page_admin(request: Request, db: AsyncSession = Depends(get_db)):
+    """Admin console at the SALTED CONFIG.admin_path. With a valid admin cookie it
+    renders the console. Otherwise the salted URL shows the admin gate directly:
+    the first-run SETUP page until the owner sets a password, then the LOGIN page.
+    (The path itself stays unguessable — the salt is what hides it; the password
+    is the gate once you have the URL.)"""
     token = request.cookies.get(CONFIG.admin_cookie_name)
     if token:
         try:
@@ -286,7 +425,62 @@ async def page_admin(request: Request):
             return HTMLResponse(ADMIN_PAGE.replace("__ADMIN_BASE__", CONFIG.admin_path))
         except TokenError:
             pass
-    return RedirectResponse("/", status_code=303)
+    # ── ADMIN FIRST-RUN SETUP branch (phase-2 removable) ──
+    if not await _admin_password_hash(db):
+        return HTMLResponse(_ADMIN_SETUP_PAGE.replace("__ADMIN_BASE__", CONFIG.admin_path))
+    # ── end setup branch ──
+    return HTMLResponse(_ADMIN_LOGIN_PAGE.replace("__ADMIN_BASE__", CONFIG.admin_path))
+
+
+# ── ADMIN FIRST-RUN SETUP endpoint (phase-2 removable) ──
+@router.post(CONFIG.admin_path + "/setup", dependencies=[Depends(enforce_origin)])
+async def admin_setup(
+    request: Request,
+    body: AdminPasswordReq,
+    response: Response,
+    db: AsyncSession = Depends(get_db),
+):
+    """First-run ONLY: set the admin password. Refuses once one already exists, so
+    it can never silently reset an existing password (the whole point of removing
+    this handler in phase 2 is belt-and-suspenders on top of that refusal)."""
+    if await _admin_password_hash(db):
+        raise HTTPException(
+            status_code=409,
+            detail={"code": "already_set", "message": "管理密码已设置"},
+        )
+    await _set_admin_password_hash(db, hash_password(body.password))
+    db.add(AuditLog(event="admin.password.set", ip=client_ip(request),
+                    user_agent=request.headers.get("user-agent")))
+    await db.commit()
+    _set_admin_session(response)
+    return {"ok": True, "redirect": CONFIG.admin_path}
+# ── end setup endpoint ──
+
+
+@router.post(CONFIG.admin_path + "/login", dependencies=[Depends(enforce_origin)])
+async def admin_login(
+    request: Request,
+    body: AdminPasswordReq,
+    response: Response,
+    db: AsyncSession = Depends(get_db),
+):
+    """Verify the admin password and grant an admin-console session cookie."""
+    ip = client_ip(request)
+    ua = request.headers.get("user-agent")
+    if _admin_login_rate_limited(ip):
+        raise HTTPException(
+            status_code=429,
+            detail={"code": "too_many", "message": "尝试过于频繁，请稍后再试"},
+        )
+    stored = await _admin_password_hash(db)
+    if not stored or not verify_password(body.password, stored):
+        db.add(AuditLog(event="admin.login.fail", ip=ip, user_agent=ua))
+        await db.commit()
+        raise HTTPException(status_code=401, detail={"code": "bad", "message": "密码错误"})
+    db.add(AuditLog(event="admin.login", ip=ip, user_agent=ua))
+    await db.commit()
+    _set_admin_session(response)
+    return {"ok": True, "redirect": CONFIG.admin_path}
 
 
 @router.get("/admin")

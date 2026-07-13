@@ -79,9 +79,12 @@ with TestClient(app) as admin, TestClient(app) as alice, TestClient(app) as bob,
     ss = admin.get("/service-status").json()
     check("service-status defaults", ss == {"api_service_enabled": True, "maintenance_mode": False})
 
-    # ── 1. /admin is undiscoverable without a session ────────────────────────
+    # ── 1. salted admin URL shows the gate (first-run setup, then login) ─────
+    # The salt hides the PATH; the page itself is the setup/login gate. (Old
+    # behavior was a covert 303->/; now the owner sets a password on first visit.)
     r = probe.get("/admin", follow_redirects=False)
-    check("GET /admin w/o cookie -> 303 to /", r.status_code == 303 and r.headers["location"] == "/")
+    check("GET /admin w/o cookie + no pw -> first-run setup page",
+          r.status_code == 200 and "首次设置" in r.text, r.text[:200])
     check("GET /admin/overview w/o cookie -> 401", probe.get("/admin/overview").status_code == 401)
 
     # ── 2. command dispatch ──────────────────────────────────────────────────
@@ -223,6 +226,11 @@ with TestClient(app) as admin, TestClient(app) as alice, TestClient(app) as bob,
     r = admin.post("/admin/logout")
     check("admin logout", r.status_code == 200 and r.json()["ok"])
     check("console gone after logout", admin.get("/admin/overview").status_code == 401)
-    check("page gone after logout", admin.get("/admin", follow_redirects=False).status_code == 303)
+    # After logout the admin cookie is cleared, so the salted URL falls back to the
+    # gate (here: first-run setup, since this battery uses the covert-box password,
+    # not the DB-stored one) — no longer the console.
+    r = admin.get("/admin", follow_redirects=False)
+    check("console page gone after logout (gate, not console)",
+          r.status_code == 200 and "首次设置" in r.text)
 
 print(f"\nALL {_passed} CHECKS PASSED")
