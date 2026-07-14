@@ -4,6 +4,7 @@ from __future__ import annotations
 from prompt.prompt_blocks import (
     PromptBlock,
     BuiltPrompt,
+    CHE_CONSTITUTION,
     FIXED_HEADER,
     BEHAVIOR_RULES,
     SAFETY_RULES,
@@ -70,6 +71,9 @@ class PromptBuilder:
         # after the general behaviour rules and is never gated by surface/mode.
         blocks: list[PromptBlock] = [
             FIXED_HEADER,
+            CHE_CONSTITUTION,  # the governing constitution (identity, priority ladder, source
+                               # boundary, authorization, execution/verification) — sits right
+                               # after the tool-calling mechanics and above the product blocks.
             BEHAVIOR_RULES,
             SAFETY_RULES,
             COMPREHENSION_DISCIPLINE,
