@@ -346,6 +346,10 @@ class ModelAdapter(ABC):
             api_messages.append({"role": "system", "content": system_prompt})
 
         for msg in messages:
+            # Tolerate raw dict messages some context/compression paths inject
+            # alongside MessageBlock objects — normalize before attribute access.
+            if isinstance(msg, dict):
+                msg = MessageBlock(**{k: v for k, v in msg.items() if k in MessageBlock.model_fields})
             api_msg: dict[str, Any] = {"role": msg.role}
 
             if msg.content is not None:

@@ -438,7 +438,13 @@ class AgentLoop:
                 # includes it (ephemeral, per-round, cache-safe).
                 round_messages = context.messages
                 if tail_note:
-                    round_messages = [*context.messages, {"role": "system", "content": tail_note}]
+                    # MUST be a MessageBlock, not a raw dict — the model adapter
+                    # reads msg.role/.content on each item ('dict' object has no
+                    # attribute 'role' otherwise).
+                    round_messages = [
+                        *context.messages,
+                        MessageBlock(role="system", content=tail_note),
+                    ]
                 self._ensure_context_within_limit(context, effective_prompt)
 
                 # Stream from model — pass tools natively, NOT in prompt text
