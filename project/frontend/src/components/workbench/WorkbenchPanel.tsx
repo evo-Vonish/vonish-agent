@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
-import { ExternalLink, History, Loader2, PanelRightClose, RotateCcw } from 'lucide-react';
+import { Download, ExternalLink, History, Loader2, PanelRightClose, RotateCcw } from 'lucide-react';
 import { useUIStore } from '@/stores/uiStore';
 import { isTabDirty, useWorkbenchStore, type WorkbenchTab } from '@/stores/workbenchStore';
 import { useSettingsStore } from '@/stores/settingsStore';
-import { getArtifactVersions, restoreArtifactVersion, openWorkspaceFileInOffice, type ArtifactVersionItem } from '@/services/api';
+import { getArtifactVersions, restoreArtifactVersion, openWorkspaceFileInOffice, downloadWorkspaceFile, type ArtifactVersionItem } from '@/services/api';
 import { WorkbenchTabs } from './WorkbenchTabs';
 import { WorkbenchLauncher } from './WorkbenchLauncher';
 import { FileRenderer } from './FileRenderer';
@@ -43,6 +43,7 @@ export function WorkbenchPanel() {
   const [versionsError, setVersionsError] = useState('');
   const [versions, setVersions] = useState<ArtifactVersionItem[]>([]);
   const [openingOffice, setOpeningOffice] = useState(false);
+  const [exporting, setExporting] = useState(false);
 
   const activeTab = tabs.find((t) => t.id === activeTabId) ?? null;
   const activeFileActivity = activeTab ? fileActivities[activeTab.id] : null;
@@ -58,6 +59,20 @@ export function WorkbenchPanel() {
       // best-effort — the OS may still open it
     } finally {
       setOpeningOffice(false);
+    }
+  };
+
+  // Download the active file to the user's machine (works on cloud, where the
+  // OS-open above is useless). Any file type, not just Office ones.
+  const exportFile = async () => {
+    if (!activeTab || activeTab.type !== 'file' || !activeTab.workspaceId || !activeTab.path) return;
+    setExporting(true);
+    try {
+      await downloadWorkspaceFile(activeTab.workspaceId, activeTab.path);
+    } catch {
+      // best-effort
+    } finally {
+      setExporting(false);
     }
   };
 
@@ -184,6 +199,22 @@ export function WorkbenchPanel() {
               <ExternalLink className="h-3.5 w-3.5 transition-transform duration-200 group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
             )}
             用 Office 打开
+          </button>
+        )}
+        {activeTab?.type === 'file' && !!activeTab.workspaceId && (
+          <button
+            type="button"
+            onClick={() => void exportFile()}
+            disabled={exporting}
+            className="group flex h-full shrink-0 items-center gap-1.5 border-l border-white/[0.07] px-2.5 text-[11.5px] text-foreground-subtle transition-colors hover:bg-primary/[0.08] hover:text-primary disabled:opacity-50"
+            title="下载此文件到本机"
+          >
+            {exporting ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Download className="h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-y-0.5" />
+            )}
+            导出
           </button>
         )}
         {activeTab?.type === 'file' && (

@@ -346,7 +346,7 @@ function ArtifactCard({ artifact }: { artifact: ArtifactRef }) {
   };
   const typeLabel = artifactTypeLabel(artifact);
   return (
-    <div className="group/artifact hoverable relative my-1 w-full max-w-[680px] overflow-hidden rounded-xl border border-[#E3A455]/50 bg-[rgba(22,19,14,0.95)] text-xs text-[#EAE5DA]">
+    <div className="group/artifact hoverable relative my-1 w-full max-w-[680px] overflow-hidden rounded-xl border border-[#E3A455]/45 bg-gradient-to-b from-[rgba(30,25,17,0.96)] to-[rgba(20,17,12,0.96)] text-xs text-[#EAE5DA] shadow-[0_2px_10px_rgba(0,0,0,0.25)] transition-all duration-200 hover:border-[#E3A455]/70 hover:shadow-[0_14px_34px_-12px_rgba(227,164,85,0.30)]">
       <div className="pointer-events-none absolute -top-3.5 right-3 z-10 flex items-center gap-0.5 rounded-lg border border-white/[0.14] bg-[#101113] p-[3px] opacity-0 shadow-[0_8px_20px_rgba(0,0,0,0.4)] transition-all duration-150 group-hover/artifact:pointer-events-auto group-hover/artifact:translate-y-0 group-hover/artifact:opacity-100">
         <CardActions draft={draft} copyText={draft.preview} />
       </div>
@@ -366,7 +366,7 @@ function ArtifactCard({ artifact }: { artifact: ArtifactRef }) {
         className="flex items-center gap-3.5 px-4 py-3.5 text-left"
         data-quote-card="artifact"
       >
-        <div className="flex h-[52px] w-[74px] shrink-0 flex-col items-center justify-center gap-1 rounded-md border border-[#E3A455]/35 bg-[#241E14] text-[#F0B96B]">
+        <div className="flex h-[54px] w-[74px] shrink-0 flex-col items-center justify-center gap-1 rounded-lg border border-[#E3A455]/30 bg-gradient-to-br from-[#2C2417] to-[#191309] text-[#F0B96B] shadow-[inset_0_1px_0_rgba(240,185,107,0.12),0_2px_8px_rgba(0,0,0,0.30)] ring-1 ring-inset ring-[#E3A455]/10 transition-transform duration-200 group-hover/artifact:scale-[1.03]">
           <ArtifactIcon artifact={artifact} />
         </div>
         <div className="min-w-0 flex-1">
@@ -376,9 +376,13 @@ function ArtifactCard({ artifact }: { artifact: ArtifactRef }) {
               {typeLabel}
             </span>
           </div>
-          <div className="mt-1 truncate text-[11px] text-[#E3A455]">
-            ✓ 已交付
-            {artifact.size !== undefined && ` · ${formatBytes(artifact.size)}`}
+          <div className="mt-1.5 flex items-center gap-2 text-[11px]">
+            <span className="inline-flex items-center gap-1 rounded-full border border-[#E3A455]/25 bg-[#E3A455]/10 px-2 py-[1px] font-medium text-[#F0B96B]">
+              ✓ 已交付
+            </span>
+            {artifact.size !== undefined && (
+              <span className="text-[#8B8578]">{formatBytes(artifact.size)}</span>
+            )}
           </div>
           {artifact.description && (
             <div className="mt-1.5 line-clamp-2 max-w-[420px] text-[11.5px] leading-5 text-[#8B8578]">
