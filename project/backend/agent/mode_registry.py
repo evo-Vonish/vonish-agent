@@ -113,15 +113,20 @@ MODES: dict[str, ToolMode] = {
         description=(
             "Load whenever the user wants to create a formatted Word document (.docx) — a report, memo, "
             "letter, whitepaper, or any polished prose deliverable. Unlocks the DOCX Artifact Engine: "
-            "`list_document_options` (themes + section templates) and `generate_document` (headings, "
-            "paragraphs, bullets, three-line tables, inline images, charts-as-images, CJK+Latin font "
-            "split — the engine owns all typography/spacing). Non-letter documents should have designed "
-            "cover-page and closing-summary bookends, a planned visual system, and figures/charts/tables "
+            "`list_document_options` (themes + section templates), `generate_document` (headings, "
+            "paragraphs, bullets, three-line tables, inline images, charts-as-images, page-level visual "
+            "layers, and CJK+Latin font split — the engine owns all typography/spacing), `patch_document` "
+            "(CanvasPage-only visual adjustments), `review_document` (advisory quality review), and "
+            "`revert_document` (restore an engine snapshot). "
+            "Non-letter documents "
+            "must have designed cover-page and closing-summary bookends; choose their semantic visual direction "
+            "with design_variant (`editorial`, `dossier`, `technical`, or `gallery`) and use chapter-opener for "
+            "major transitions. Plan a visual system and include figures/charts/tables "
             "where they clarify the work. REQUIRED for document work — never "
             "hand-write python-docx in ipython. Do NOT load it for slide decks (use `deck`) or "
             "spreadsheets (use `sheet`)."
         ),
-        tools=("list_document_options", "generate_document"),
+        tools=("list_document_options", "generate_document", "patch_document", "review_document", "revert_document"),
     ),
     "sheet": ToolMode(
         id="sheet",
@@ -194,6 +199,15 @@ MODES: dict[str, ToolMode] = {
         ),
     ),
 }
+
+
+# ── Surface preloads: packs auto-loaded for a UI surface's conversations ─────
+# The design workspace constantly sources/generates imagery for its pages
+# (hero images, illustrations, posters — incl. exact CN/EN text rendering via
+# image_generate), so design conversations carry the visual pack from turn one.
+# Preloading at conversation start also means the prompt prefix is stable from
+# the FIRST turn — no mid-conversation load_mode cache bust for the common case.
+SURFACE_PRELOADS: dict[str, tuple[str, ...]] = {"design": ("visual",)}
 
 
 def effective_tools(loaded_mode_ids: set[str] | list[str], globally_enabled: set[str]) -> list[str]:

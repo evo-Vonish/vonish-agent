@@ -1,5 +1,13 @@
-import { useCallback, useState } from 'react';
-import { ClipboardCheck, Loader2, MessageSquare, PenTool, Share2, SlidersHorizontal } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  ChevronDown,
+  ClipboardCheck,
+  Loader2,
+  MessageSquare,
+  PenTool,
+  Share2,
+  SlidersHorizontal,
+} from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { designBridge } from '@/lib/designBridge';
 import { useDesignStore, type DesignMode } from '@/stores/designStore';
@@ -7,10 +15,83 @@ import { useChatStore } from '@/stores/chatStore';
 import type { ScanFindings } from '@/lib/designRuntime';
 import { PagesSwitcher } from './PagesSwitcher';
 import { PresentMenu } from './PresentMenu';
+import { TweaksPanel } from './panels/TweaksPanel';
 
-const EDIT_MODES: { id: Exclude<DesignMode, 'present'>; label: string; icon: typeof MessageSquare }[] = [
+const MODE_BUTTON_CLS = (active: boolean) =>
+  cn(
+    'flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors',
+    active
+      ? 'bg-primary/15 text-primary ring-1 ring-primary/30'
+      : 'text-foreground-muted hover:bg-surface-hover hover:text-foreground',
+  );
+
+/**
+ * 微调 entry: mode button + anchored dropdown card hosting the tweak controls
+ * (a small panel, per the owner — no right-side panel involved).
+ */
+function TweaksMenu() {
+  const active = useDesignStore((s) => s.activeDesignMode === 'tweaks');
+  const setDesignMode = useDesignStore((s) => s.setDesignMode);
+  const schemaCount = useDesignStore((s) => s.propSchema.length);
+  const [open, setOpen] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (event: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
+  // Switching to another surface mode closes the card.
+  useEffect(() => {
+    if (!active) setOpen(false);
+  }, [active]);
+
+  return (
+    <div ref={containerRef} className="relative">
+      <button
+        type="button"
+        title="微调"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => {
+          setDesignMode('tweaks');
+          setOpen((v) => !v);
+        }}
+        className={MODE_BUTTON_CLS(active)}
+      >
+        <SlidersHorizontal className="h-3.5 w-3.5" />
+        <span>微调</span>
+        {schemaCount > 0 && (
+          <span className="rounded-full bg-primary/15 px-1 text-[9px] font-semibold leading-[14px] text-primary">
+            {schemaCount}
+          </span>
+        )}
+        <ChevronDown className={cn('h-3 w-3 transition-transform', open && 'rotate-180')} />
+      </button>
+      {open && (
+        <div className="absolute left-1/2 top-full z-50 mt-1.5 -translate-x-1/2 overflow-hidden rounded-xl border border-border bg-surface shadow-lg">
+          <TweaksPanel />
+        </div>
+      )}
+    </div>
+  );
+}
+
+const PLAIN_MODES: { id: Exclude<DesignMode, 'present' | 'tweaks'>; label: string; icon: typeof MessageSquare }[] = [
   { id: 'comment', label: '评论', icon: MessageSquare },
-  { id: 'tweaks', label: '微调', icon: SlidersHorizontal },
   { id: 'edit', label: '编辑', icon: PenTool },
 ];
 
@@ -40,8 +121,20 @@ function buildCheckpointLine(title: string, revision: number, f: ScanFindings): 
       .slice(0, 2)
       .map((e) => truncate(e, 80))
       .join(' | ') || '无';
+  const blank =
+    typeof f.bodyVisibleHeight === 'number' && f.bodyVisibleHeight < 50
+      ? `⚠️疑似白屏(主体可见高度仅 ${f.bodyVisibleHeight}px${
+          f.hiddenTopLevel?.length
+            ? `,被隐藏的顶层容器: ${f.hiddenTopLevel
+                .slice(0, 3)
+                .map((h) => h.designId ?? h.path)
+                .join('，')}`
+            : ''
+        }); `
+      : '';
   return (
     `[Checkpoint] 用户请求审查页面「${title}」(修订 ${revision})。自动检查: ` +
+    blank +
     `横向溢出 ${f.horizontalOverflowPx}px; ` +
     `溢出元素 ${f.overflowElements.length}个 ${overflow}; ` +
     `小字号 ${f.smallText.length}处 ${small}; ` +
@@ -106,29 +199,31 @@ export function WorkspaceToolbar() {
       {/* Left: canvas refresh + active-page dropdown */}
       <PagesSwitcher />
 
-      {/* Center: 4 operational modes over the shared artifact */}
+      {/* Center: 4 operational modes over the shared artifact — 评论 微调(下拉) 编辑 演示(下拉) */}
       <div className="flex items-center gap-0.5 rounded-lg border border-border bg-background p-0.5">
-        {EDIT_MODES.map(({ id, label, icon: Icon }) => {
-          const active = activeDesignMode === id;
-          return (
+        {(() => {
+          const [comment, edit] = PLAIN_MODES;
+          const renderPlain = ({ id, label, icon: Icon }: (typeof PLAIN_MODES)[number]) => (
             <button
               key={id}
               type="button"
               onClick={() => setDesignMode(id)}
               title={label}
-              className={cn(
-                'flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors',
-                active
-                  ? 'bg-primary/15 text-primary ring-1 ring-primary/30'
-                  : 'text-foreground-muted hover:bg-surface-hover hover:text-foreground',
-              )}
+              className={MODE_BUTTON_CLS(activeDesignMode === id)}
             >
               <Icon className="h-3.5 w-3.5" />
               <span>{label}</span>
             </button>
           );
-        })}
-        <PresentMenu />
+          return (
+            <>
+              {renderPlain(comment)}
+              <TweaksMenu />
+              {renderPlain(edit)}
+              <PresentMenu />
+            </>
+          );
+        })()}
       </div>
 
       {/* Right: checkpoint red-pen entry + share */}

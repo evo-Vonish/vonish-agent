@@ -531,6 +531,12 @@ async def chat_stream(
     # cached system-prompt prefix. Non-design turns keep the exact prior behaviour.
     turn_system_note = modes_text or None
     if _normalize_chat_mode(request.chat_mode) == "design":
+        # Surface preload: design conversations get the visual pack (image
+        # search/fetch/prepare + text-to-image) from turn one — sticky per
+        # conversation, idempotent, and prefix-stable from the first turn.
+        from agent.mode_registry import SURFACE_PRELOADS, load_modes as _load_surface_modes
+
+        _load_surface_modes(conversation_id, list(SURFACE_PRELOADS.get("design", ())))
         design_note = _design_context_note(request.design_context)
         turn_system_note = "\n\n".join(p for p in (modes_text, design_note) if p) or None
 

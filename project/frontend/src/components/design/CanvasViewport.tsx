@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Frame, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useDesignStore } from '@/stores/designStore';
@@ -41,7 +41,10 @@ export function CanvasViewport({ standalone = false }: { standalone?: boolean })
     const state = useDesignStore.getState();
     const page = state.pages.find((p) => p.id === state.activePageId) ?? state.pages[0];
     if (page?.html) {
-      setDoc({ key, srcDoc: instrumentForRender(page.html, page.propValues ?? {}) });
+      setDoc({
+        key,
+        srcDoc: instrumentForRender(page.html, page.propValues ?? {}, zoomRef.current),
+      });
     } else {
       setDoc(null);
     }
@@ -70,6 +73,9 @@ export function CanvasViewport({ standalone = false }: { standalone?: boolean })
           ? 'select'
           : 'browse',
       );
+      // The bootstrap zoom was baked at doc-build time; re-sync in case the
+      // box was measured (or resized) after the document froze.
+      designBridge.setZoom(zoomRef.current);
     });
     const offSelected = designBridge.on('design:selected', (msg) => {
       setSelectedAnchor(msg.anchor);
@@ -91,6 +97,48 @@ export function CanvasViewport({ standalone = false }: { standalone?: boolean })
     }
   }, [activeDesignMode, setSelectedAnchor]);
 
+  // Fixed-aspect artboard: the page always lays out at a constant 1280×720
+  // (16:9) design viewport, and the WHOLE board scales uniformly to fit the
+  // canvas region. Its shape never follows the monitor/window/side-panels —
+  // it reads as a stable artboard floating on the checkerboard, not a
+  // stretchy panel. Present mode stays full-bleed at natural size. Taller
+  // pages scroll inside the board (the runtime scan also sees this same
+  // deterministic 1280px viewport).
+  const ART_W = 1280;
+  const ART_H = 720;
+  const ART_PAD = 48; // checkerboard breathing room around the board
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const [box, setBox] = useState<{ w: number; h: number } | null>(null);
+  useEffect(() => {
+    const node = rootRef.current;
+    if (!node) return;
+    const report = () => setBox({ w: node.clientWidth, h: node.clientHeight });
+    report();
+    const observer = new ResizeObserver(report);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+  const artScale = box
+    ? Math.min(
+        Math.max(Math.min((box.w - ART_PAD) / ART_W, (box.h - ART_PAD) / ART_H), 0.1),
+        1.5,
+      )
+    : 1;
+  const boardStyle: CSSProperties | undefined =
+    doc && !isPresent
+      ? { width: Math.round(ART_W * artScale), height: Math.round(ART_H * artScale) }
+      : undefined;
+
+  // Scaling rides the standardized CSS `zoom` INSIDE the document (layout
+  // viewport stays the constant design width; painting is native-pixel crisp).
+  // transform:scale would rasterize the iframe and blur text — never use it.
+  const zoom = isPresent ? (box && box.w > 0 ? Math.max(box.w / ART_W, 0.1) : 1) : artScale;
+  const zoomRef = useRef(zoom);
+  zoomRef.current = zoom;
+  useEffect(() => {
+    designBridge.setZoom(zoom);
+  }, [zoom]);
+
   // Brief opacity pulse when the toolbar refresh bumps the token — style-only,
   // never a remount.
   const [pulsing, setPulsing] = useState(false);
@@ -104,6 +152,7 @@ export function CanvasViewport({ standalone = false }: { standalone?: boolean })
   return (
     <div
       id="design-canvas-root"
+      ref={rootRef}
       className={cn(
         'relative flex flex-1 items-center justify-center overflow-auto',
         // subtle checkered surface (dimmer in present)
@@ -121,12 +170,16 @@ export function CanvasViewport({ standalone = false }: { standalone?: boolean })
       }
     >
       <div
+        style={boardStyle}
         className={cn(
-          'flex flex-col overflow-hidden rounded-lg bg-surface text-center transition-all duration-200',
+          // transition ONLY visual properties — animating width/height makes the
+          // board lag window/panel resizes and freezes in throttled background
+          // tabs (animation values override the cascade while stuck at t=0).
+          'flex flex-col overflow-hidden rounded-lg bg-surface text-center transition-[opacity,box-shadow] duration-200',
           doc
             ? isPresent
               ? 'h-full w-full rounded-none'
-              : 'h-[calc(100%-2.5rem)] w-[calc(100%-2.5rem)]'
+              : 'flex-shrink-0 shadow-[0_18px_60px_rgba(0,0,0,0.45)]'
             : 'aspect-video w-[min(72%,860px)] items-center justify-center gap-3',
           isPresent
             ? 'border-0 shadow-[0_0_60px_rgba(0,0,0,0.5)]'
@@ -137,18 +190,23 @@ export function CanvasViewport({ standalone = false }: { standalone?: boolean })
         {doc ? (
           /* Sandboxed render of the instrumented page. Keyed on page + refresh
              token: switching pages loads the new source and refresh/Discard
-             reload it — mode switches and edit-saves change neither. */
-          <iframe
-            key={doc.key}
-            ref={(el) => {
-              frameRef.current = el;
-              designBridge.register(el);
-            }}
-            srcDoc={doc.srcDoc}
-            sandbox="allow-scripts"
-            title={activePage?.title ?? 'design canvas'}
-            className="h-full w-full flex-1 border-0 bg-white"
-          />
+             reload it — mode switches and edit-saves change neither. The board
+             is sized by boardStyle; INSIDE the document the runtime applies
+             CSS zoom so layout stays at the design viewport while painting at
+             native pixels. */
+          <div className="relative h-full w-full flex-1 overflow-hidden">
+            <iframe
+              key={doc.key}
+              ref={(el) => {
+                frameRef.current = el;
+                designBridge.register(el);
+              }}
+              srcDoc={doc.srcDoc}
+              sandbox="allow-scripts"
+              title={activePage?.title ?? 'design canvas'}
+              className="h-full w-full border-0 bg-white"
+            />
+          </div>
         ) : (
           <>
             <Frame className="h-8 w-8 text-foreground-subtle" />

@@ -79,11 +79,17 @@ export interface ScanFindings {
   smallText: { designId: string | null; size: number; sample: string }[];
   missingAlt: string[];
   consoleErrors: string[];
+  /** Rendered height of the page's visible content — near-zero = blank page
+   * (e.g. a CSS rule collapsing/hiding the root container). */
+  bodyVisibleHeight: number;
+  /** Top-level body children that compute display:none (blank-page suspects). */
+  hiddenTopLevel: { designId: string | null; path: string }[];
 }
 
 /** host → iframe */
 export type HostMessage =
   | { type: 'design:apply-props'; values: Record<string, unknown> }
+  | { type: 'design:set-zoom'; zoom: number }
   | { type: 'design:set-mode'; mode: 'browse' | 'select' }
   | { type: 'design:apply-style'; designId: string; styles: Record<string, string> }
   | { type: 'design:set-text'; designId: string; text: string }
@@ -191,11 +197,19 @@ function serializeDocument(doc: Document): string {
   return doctype + doc.documentElement.outerHTML;
 }
 
-/** Inject the runtime (+ bootstrap prop values) for rendering. The stored
- * source is never mutated by this — the runtime strips itself on serialize. */
-export function instrumentForRender(html: string, initialValues: Record<string, unknown>): string {
+/** Inject the runtime (+ bootstrap prop values + initial zoom) for rendering.
+ * The stored source is never mutated by this — the runtime strips itself on
+ * serialize. `zoom` uses the standardized CSS zoom: the document re-lays-out
+ * at the design viewport but paints at native pixels (crisp at any scale —
+ * unlike transform:scale, which rasterizes the frame and blurs text). */
+export function instrumentForRender(
+  html: string,
+  initialValues: Record<string, unknown>,
+  zoom = 1,
+): string {
   const bootstrap = `<script data-design-runtime="bootstrap">window.__DESIGN_BOOTSTRAP__=${JSON.stringify({
     values: initialValues,
+    zoom,
   }).replace(/</g, '\\u003c')}</script>`;
   const runtime = `<script data-design-runtime="core">${RUNTIME_SCRIPT}</script>`;
   const payload = `${bootstrap}${runtime}`;
@@ -248,6 +262,18 @@ const RUNTIME_SCRIPT = String.raw`
 
   var appliedCssVars = [];
   var textOriginals = {};
+
+  // Standardized CSS zoom: layout stays at the design viewport, painting is
+  // native-pixel crisp (transform:scale would rasterize + blur the frame).
+  function applyZoom(z) {
+    try {
+      if (z && isFinite(z) && z > 0 && z !== 1) {
+        document.documentElement.style.zoom = String(z);
+      } else {
+        document.documentElement.style.removeProperty('zoom');
+      }
+    } catch (_) {}
+  }
 
   function clampValue(def, raw) {
     if (def.type === 'number') {
@@ -419,7 +445,8 @@ const RUNTIME_SCRIPT = String.raw`
       var el = clone.querySelector('[data-design-id="' + id + '"]');
       if (el) el.textContent = textOriginals[id];
     });
-    // drop runtime-applied css vars + data-dp attrs from the root
+    // drop runtime-applied css vars + zoom + data-dp attrs from the root
+    clone.style.removeProperty('zoom');
     appliedCssVars.forEach(function (v) { clone.style.removeProperty(v); });
     Array.prototype.slice.call(clone.attributes).forEach(function (attr) {
       if (attr.name.indexOf('data-dp-') === 0) clone.removeAttribute(attr.name);
@@ -456,6 +483,22 @@ const RUNTIME_SCRIPT = String.raw`
         missingAlt.push(el.getAttribute('data-design-id') || domPath(el));
       }
     }
+    // Blank-page detection: measure the tallest visible top-level box and
+    // list top-level children a CSS rule hid (class-collision bugs show here).
+    var bodyVisibleHeight = 0;
+    var hiddenTopLevel = [];
+    var kids = document.body.children;
+    for (var k = 0; k < kids.length; k++) {
+      var kid = kids[k];
+      if (kid.tagName === 'SCRIPT' || kid.tagName === 'STYLE') continue;
+      var kcs = getComputedStyle(kid);
+      if (kcs.display === 'none') {
+        if (hiddenTopLevel.length < 5) hiddenTopLevel.push({ designId: kid.getAttribute('data-design-id'), path: domPath(kid) });
+        continue;
+      }
+      var kr = kid.getBoundingClientRect();
+      if (kr.height > bodyVisibleHeight) bodyVisibleHeight = Math.round(kr.height);
+    }
     return {
       docTitle: document.title || '',
       elementCount: all.length,
@@ -463,7 +506,9 @@ const RUNTIME_SCRIPT = String.raw`
       overflowElements: overflowEls,
       smallText: smallText,
       missingAlt: missingAlt,
-      consoleErrors: consoleErrors.slice(0, 10)
+      consoleErrors: consoleErrors.slice(0, 10),
+      bodyVisibleHeight: bodyVisibleHeight,
+      hiddenTopLevel: hiddenTopLevel
     };
   }
 
@@ -472,6 +517,7 @@ const RUNTIME_SCRIPT = String.raw`
     var msg = e.data;
     if (!msg || typeof msg.type !== 'string') return;
     if (msg.type === 'design:apply-props') applyProps(msg.values || {});
+    else if (msg.type === 'design:set-zoom') applyZoom(msg.zoom);
     else if (msg.type === 'design:set-mode') {
       mode = msg.mode === 'select' ? 'select' : 'browse';
       if (mode === 'browse') { clearSelection(); if (hovered) { hovered.removeAttribute('data-design-hover'); hovered = null; } }
@@ -493,8 +539,9 @@ const RUNTIME_SCRIPT = String.raw`
   });
 
   // ── boot ────────────────────────────────────────────────
-  var boot = (window.__DESIGN_BOOTSTRAP__ && window.__DESIGN_BOOTSTRAP__.values) || {};
-  if (schema.length) applyProps(boot);
+  var bootstrap = window.__DESIGN_BOOTSTRAP__ || {};
+  applyZoom(bootstrap.zoom);
+  if (schema.length) applyProps(bootstrap.values || {});
   post({ type: 'design:ready', props: schema, title: document.title || '' });
 })();
 `;

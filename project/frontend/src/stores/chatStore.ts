@@ -1230,12 +1230,22 @@ function createStreamEventHandler(ctx: StreamEventHandlerCtx) {
             const artifact = normalizeArtifactRef(data, selectedWorkspaceId);
             if (artifact.path) {
               appendSegment({ id: `artifact-${artifact.id}`, type: 'artifact', artifact });
-              const wb = useWorkbenchStore.getState();
               const wsId = artifact.workspaceId ?? selectedWorkspaceId;
-              void wb.openFile(wsId, artifact.path);
-              // If the tab is already open (e.g. agent patched/reverted a deck),
-              // openFile is a no-op for content, so signal a manifest re-fetch.
-              wb.signalArtifactRefresh(wsId, artifact.path);
+              // Design surface: an announced .html deliverable is a PAGE — it
+              // routes onto the canvas immediately (mid-turn) instead of a
+              // Workbench tab. Same submission mechanism, different stage.
+              const isHtmlPage = /\.html?$/i.test(artifact.path);
+              if (isHtmlPage && useUIStore.getState().activeMode === 'design') {
+                void import('@/lib/designCanvasSync').then(({ loadArtifactPageToCanvas }) =>
+                  loadArtifactPageToCanvas(wsId, artifact.path, artifact.title),
+                );
+              } else {
+                const wb = useWorkbenchStore.getState();
+                void wb.openFile(wsId, artifact.path);
+                // If the tab is already open (e.g. agent patched/reverted a deck),
+                // openFile is a no-op for content, so signal a manifest re-fetch.
+                wb.signalArtifactRefresh(wsId, artifact.path);
+              }
             }
             return;
           }

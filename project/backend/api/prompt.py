@@ -50,6 +50,11 @@ _tool_configs: dict[str, bool] = {
     "analyze_reference_deck": True,
     "review_presentation": True,
     "experiment_svg_route": True,
+    "list_document_options": True,
+    "generate_document": True,
+    "patch_document": True,
+    "review_document": True,
+    "revert_document": True,
     # Visual Asset Engine (图片供应链)
     "image_search": True,
     "visual_asset_search": True,

@@ -4,8 +4,9 @@ import { ensureDesignIds } from '@/lib/designRuntime';
 
 /**
  * The four operational views over ONE shared design-artifact.
- * These are NOT separate pages/routes — switching only swaps the
- * toolbar highlight + ContextPanel; the canvas content is identical.
+ * These are NOT separate pages/routes — switching only swaps the toolbar
+ * highlight + light chrome (comment popover / tweaks dropdown / edit overlay);
+ * the canvas content is identical.
  */
 export type DesignMode = 'comment' | 'tweaks' | 'edit' | 'present';
 
@@ -31,6 +32,15 @@ export interface DesignPage {
   html?: string;
   /** Bumped by Edit-save / Save-as-defaults — the artifact's revision counter. */
   revision: number;
+  /** Workspace origin for agent-generated pages (e.g. "outputs/landing.html").
+   * Same path re-delivered = same page updated — stable delivery identity. */
+  sourcePath?: string;
+  /** modified_at of the workspace file at last sync (skip unchanged files). */
+  sourceMtime?: string;
+  /** Fingerprint of the RAW workspace file content at last load — dedupes the
+   * push (open_artifact) and pull (turn-end sync) delivery channels so the
+   * same content never double-bumps the revision. */
+  sourceDigest?: string;
   /** Current tweak values overriding the page's declared defaults. */
   propValues?: Record<string, unknown>;
   /** Anchored comments (sent history + resolution state). */
@@ -89,6 +99,15 @@ function makePageId(): string {
 
 function makeCommentId(): string {
   return `cm_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+}
+
+/** Cheap stable fingerprint (djb2) of raw delivered content. */
+function digestString(value: string): string {
+  let hash = 5381;
+  for (let i = 0; i < value.length; i += 1) {
+    hash = ((hash << 5) + hash + value.charCodeAt(i)) | 0;
+  }
+  return `${value.length.toString(36)}:${(hash >>> 0).toString(36)}`;
 }
 
 function defaultPages(): DesignPage[] {
@@ -167,6 +186,16 @@ interface DesignState {
   exitPresent: () => void;
   addPage: (title?: string) => DesignPage;
   importPage: (title: string, html: string, fileName?: string) => DesignPage;
+  /** Load/refresh a page from an agent-written workspace file (generation →
+   * canvas link). Keyed by sourcePath: new path = new page (auto-selected),
+   * known path = update that page (revision bump + canvas reload if active).
+   * Queues a confirming [工作区事件] line; never queues an import upload. */
+  upsertWorkspacePage: (params: {
+    sourcePath: string;
+    title: string;
+    html: string;
+    mtime?: string;
+  }) => { page: DesignPage; created: boolean };
   duplicatePage: (id: string) => DesignPage | null;
   renamePage: (id: string, title: string) => void;
   deletePage: (id: string) => void;
@@ -257,6 +286,75 @@ export const useDesignStore = create<DesignState>((set, get) => {
         ],
       }));
       return page;
+    },
+    upsertWorkspacePage: ({ sourcePath, title, html, mtime }) => {
+      const state = get();
+      const existing = state.pages.find((p) => p.sourcePath === sourcePath);
+      const digest = digestString(html);
+      // Same content re-delivered (push + pull channels overlap, or the agent
+      // rewrote an identical file) → just reconcile the mtime bookkeeping;
+      // no revision bump, no reload, no event.
+      if (existing && existing.sourceDigest === digest) {
+        if (mtime && existing.sourceMtime !== mtime) {
+          apply(
+            state.pages.map((p) => (p.id === existing.id ? { ...p, sourceMtime: mtime } : p)),
+            state.activePageId,
+          );
+        }
+        return { page: existing, created: false };
+      }
+      const instrumented = ensureDesignIds(html);
+      if (existing) {
+        const revision = existing.revision + 1;
+        const pages = state.pages.map((p) =>
+          p.id === existing.id
+            ? {
+                ...p,
+                html: instrumented,
+                updatedAt: Date.now(),
+                revision,
+                sourceMtime: mtime,
+                sourceDigest: digest,
+              }
+            : p,
+        );
+        apply(pages, state.activePageId);
+        set((s) => ({
+          pendingEvents: [
+            ...s.pendingEvents,
+            `系统已将 ${sourcePath} 的新版本装载到画布页面「${existing.title}」(修订 ${revision})。`,
+          ],
+          // The frozen canvas doc only reloads on page switch / refresh — force
+          // a reload when the updated page is the one on screen.
+          ...(s.activePageId === existing.id
+            ? { canvasRefreshToken: s.canvasRefreshToken + 1, selectedAnchor: null, editDirty: false }
+            : {}),
+        }));
+        return { page: { ...existing, html: instrumented, revision }, created: false };
+      }
+      const now = Date.now();
+      const page: DesignPage = {
+        id: makePageId(),
+        title,
+        createdAt: now,
+        updatedAt: now,
+        html: instrumented,
+        revision: 1,
+        sourcePath,
+        sourceMtime: mtime,
+        sourceDigest: digest,
+      };
+      // new delivery lands on screen immediately
+      apply([page, ...state.pages], page.id);
+      set((s) => ({
+        pendingEvents: [
+          ...s.pendingEvents,
+          `系统已将 agent 生成的 ${sourcePath} 装载为画布新页面「${title}」(id=${page.id})并置为当前页。`,
+        ],
+        selectedAnchor: null,
+        editDirty: false,
+      }));
+      return { page, created: true };
     },
     duplicatePage: (id) => {
       const pages = [...get().pages];

@@ -25,13 +25,18 @@ class SectionTemplate(BaseModel):
 BUILTIN_TEMPLATES: dict[str, SectionTemplate] = {
     "cover-page": SectionTemplate(
         id="cover-page", name="封面 Cover Page", category="cover",
-        description="Designed opening page: optional hero visual + title + subtitle + author/date meta.",
-        content_fields=["image", "chart", "diagram", "title", "subtitle", "author", "date", "meta", "caption"],
+        description="Designed opening page: visual page layer + editable title/subtitle/meta, with optional hero visual.",
+        content_fields=["design_variant", "image", "chart", "diagram", "title", "subtitle", "author", "date", "meta", "caption"],
     ),
     "toc-static": SectionTemplate(
         id="toc-static", name="静态目录 Static TOC", category="toc",
         description="Static outline-style table of contents (no auto page numbers).",
         content_fields=["heading", "bullets"],
+    ),
+    "chapter-opener": SectionTemplate(
+        id="chapter-opener", name="章节扉页 Chapter Opener", category="chapter",
+        description="Designed chapter transition: visual page layer + editable chapter title/subtitle/meta.",
+        content_fields=["design_variant", "title", "heading", "subtitle", "meta"],
     ),
     "report-section": SectionTemplate(
         id="report-section", name="报告正文 Report Section", category="content",
@@ -70,7 +75,7 @@ BUILTIN_TEMPLATES: dict[str, SectionTemplate] = {
     ),
     "closing-summary": SectionTemplate(
         id="closing-summary", name="结语 Closing Summary", category="closing",
-        description="Designed closing page: heading + closing paragraphs + optional final visual.",
-        content_fields=["heading", "paragraphs", "image", "chart", "diagram", "caption"],
+        description="Designed closing page: visual page layer + editable synthesis and optional final visual.",
+        content_fields=["design_variant", "heading", "paragraphs", "image", "chart", "diagram", "caption"],
     ),
 }

@@ -373,6 +373,9 @@ class ToolExecutor:
             "generate_presentation": self._handle_generate_presentation,
             "list_document_options": self._handle_list_document_options,
             "generate_document": self._handle_generate_document,
+            "patch_document": self._handle_patch_document,
+            "review_document": self._handle_review_document,
+            "revert_document": self._handle_revert_document,
             "list_spreadsheet_options": self._handle_list_spreadsheet_options,
             "generate_workbook": self._handle_generate_workbook,
             "patch_spreadsheet": self._handle_patch_spreadsheet,
@@ -1186,11 +1189,13 @@ class ToolExecutor:
             "guidance": (
                 "Theme IDs are rendering bases, not design concepts: pick ONE by document structure/audience, "
                 "then design the visual system yourself. For polished non-letter documents, include a "
-                "designed cover-page and closing-summary; both templates can carry an image/chart/diagram "
+                "designed cover-page and closing-summary; they now add a page-level visual layer behind "
+                "editable Word text. Choose `design_variant` as editorial, dossier, technical, or gallery; "
+                "use chapter-opener for major transitions. Both bookends can also carry an image/chart/diagram "
                 "plus title or closing text. Do not ship a default-looking Word document or a wall of "
                 "report-section prose. Interleave narrative sections with three-line-table for data and "
                 "figure-with-caption for images/charts/diagrams where they clarify the work. The engine owns "
-                "fonts, spacing, table styling, CJK+Latin font split, and image/chart placement. NEVER "
+                "fonts, spacing, table styling, CJK+Latin font split, page-layer composition, and image/chart placement. NEVER "
                 "hand-write python-docx in ipython."
             ),
         }
@@ -1229,10 +1234,16 @@ class ToolExecutor:
         artifact = {
             "id": res.artifact_id,
             "title": res.title or title or "Document",
-            "path": rel,
+            "path": res.docx_path or rel,
             "workspaceId": workspace_id or conversation_id,
             "mimeType": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
             "kind": "document",
+            "docId": res.doc_id,
+            "manifestPath": res.manifest_path,
+            "docSpecPath": res.doc_spec_path,
+            "docIrPath": res.doc_ir_path,
+            "previews": [preview.model_dump() for preview in res.previews],
+            "versions": res.versions,
         }
         v = getattr(res, "validation", None)
         vr = None
@@ -1254,17 +1265,143 @@ class ToolExecutor:
             "open_artifact": True,
             "artifact": artifact,
             "validation_report": vr,
+            "visual_qa": res.visual_qa,
+            "design_review": res.design_review,
+            "versions": res.versions,
             "generation_log": res.generation_log,
             "guidance": (
                 f"Document generated: {res.section_count} sections, {res.element_count} elements, "
                 f"theme '{res.theme_id}'"
                 + (f" ({v.summary.error_count} errors, {v.summary.warning_count} warnings)." if v is not None else ".")
+                + (" Office preview QA ran." if res.visual_qa.get("available") else
+                   f" Office preview QA unavailable: {res.visual_qa.get('reason', 'renderer unavailable')}.")
                 + ((" The .docx is in the Workbench. If warnings mention plain bookends or missing visual support, "
                     "regenerate with a more designed cover/closing and supporting figures before calling it polished.")
                    if deliverable else
                    " NOT deliverable — structural errors remain (placeholder text left in, uneven table rows, "
                    "or skipped heading levels); tell the user which sections need fixing and do not present as finished.")
             ),
+        }
+
+    async def _handle_patch_document(
+        self,
+        document_path: str = "",
+        operations: list[dict[str, Any]] | None = None,
+        conversation_id: str = "",
+        workspace_id: str | None = None,
+        **_: Any,
+    ) -> dict[str, Any]:
+        """Apply a targeted CanvasPage update to a generated document."""
+        from docx_engine.patch import apply_document_patch
+
+        if not document_path or not operations:
+            return {"success": False, "error": "document_path and operations are required"}
+        ws = self._workspace_dir(conversation_id, workspace_id)
+        try:
+            result = await asyncio.to_thread(
+                lambda: apply_document_patch(str(ws), document_path, operations))
+        except (FileNotFoundError, ValueError, IndexError) as exc:
+            return {"success": False, "error": str(exc)}
+        except Exception as exc:
+            logger.exception("patch_document failed")
+            return {"success": False, "error": f"Document patch failed: {exc}"}
+
+        validation = result.validation
+        return {
+            "success": True,
+            "open_artifact": True,
+            "artifact": {
+                "id": result.artifact_id,
+                "title": result.title or "Document",
+                "path": result.docx_path,
+                "workspaceId": workspace_id or conversation_id,
+                "mimeType": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                "kind": "document",
+                "docId": result.doc_id,
+                "manifestPath": result.manifest_path,
+                "docSpecPath": result.doc_spec_path,
+                "docIrPath": result.doc_ir_path,
+                "previews": [preview.model_dump() for preview in result.previews],
+                "versions": result.versions,
+            },
+            "validation_report": (validation.model_dump() if validation is not None else None),
+            "visual_qa": result.visual_qa,
+            "design_review": result.design_review,
+            "versions": result.versions,
+            "guidance": "Document CanvasPage patched and revalidated. The Workbench now has the updated file.",
+        }
+
+    async def _handle_review_document(
+        self,
+        document_path: str = "",
+        conversation_id: str = "",
+        workspace_id: str | None = None,
+        **_: Any,
+    ) -> dict[str, Any]:
+        """Run advisory visual/structural review over a generated document."""
+        from docx_engine.review import review_document
+
+        if not document_path:
+            return {"success": False, "error": "document_path is required"}
+        ws = self._workspace_dir(conversation_id, workspace_id)
+        try:
+            review = await asyncio.to_thread(lambda: review_document(str(ws), document_path))
+        except (FileNotFoundError, ValueError) as exc:
+            return {"success": False, "error": str(exc)}
+        except Exception as exc:
+            logger.exception("review_document failed")
+            return {"success": False, "error": f"Document review failed: {exc}"}
+        return {
+            "success": True,
+            "design_review": review.model_dump(),
+            "guidance": (
+                f"Document design review score: {review.score:.1f}/5. This is advisory and did not edit the document. "
+                "Use patch_document only for suggested CanvasPage design changes; regenerate for body or content changes."
+            ),
+        }
+
+    async def _handle_revert_document(
+        self,
+        document_path: str = "",
+        version_id: str = "",
+        conversation_id: str = "",
+        workspace_id: str | None = None,
+        **_: Any,
+    ) -> dict[str, Any]:
+        """Restore a generated document from a recorded engine version."""
+        from docx_engine.restore import restore_document_version
+
+        if not document_path or not version_id:
+            return {"success": False, "error": "document_path and version_id are required"}
+        ws = self._workspace_dir(conversation_id, workspace_id)
+        try:
+            result = await asyncio.to_thread(
+                lambda: restore_document_version(str(ws), document_path, version_id))
+        except (FileNotFoundError, ValueError, KeyError) as exc:
+            return {"success": False, "error": str(exc)}
+        except Exception as exc:
+            logger.exception("revert_document failed")
+            return {"success": False, "error": f"Document restore failed: {exc}"}
+        return {
+            "success": True,
+            "open_artifact": True,
+            "artifact": {
+                "id": result.artifact_id,
+                "title": result.title or "Document",
+                "path": result.docx_path,
+                "workspaceId": workspace_id or conversation_id,
+                "mimeType": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                "kind": "document",
+                "docId": result.doc_id,
+                "manifestPath": result.manifest_path,
+                "previews": [preview.model_dump() for preview in result.previews],
+                "versions": result.versions,
+            },
+            "validation_report": (result.validation.model_dump() if result.validation is not None else None),
+            "visual_qa": result.visual_qa,
+            "design_review": result.design_review,
+            "versions": result.versions,
+            "guidance": f"Document restored from {version_id}, revalidated, and recorded as a new version.",
         }
 
     async def _handle_list_spreadsheet_options(self, **_: Any) -> dict[str, Any]:
@@ -1660,6 +1797,7 @@ class ToolExecutor:
                 "title": title or "Document",
                 "date": time.strftime("%Y-%m-%d"),
                 "meta": "Generated by VonishAgent",
+                "design_variant": "editorial",
             })
         if cls._section_template_id(out[-1]) != "closing-summary":
             zh = cls._contains_cjk(title)
@@ -1667,6 +1805,7 @@ class ToolExecutor:
                 "template_id": "closing-summary",
                 "heading": "结语" if zh else "Closing Note",
                 "heading_level": 1,
+                "design_variant": "dossier",
                 "paragraphs": [
                     "以上为本次文档的核心内容。"
                     if zh else "This closing page marks the end of the document and summarizes the delivery boundary."

@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { AlignCenter, AlignLeft, AlignRight, Layers, PencilLine } from 'lucide-react';
-import { PanelShell } from './PanelShell';
+import { AlignCenter, AlignLeft, AlignRight, Check, Layers, PencilLine } from 'lucide-react';
 import { useDesignStore } from '@/stores/designStore';
 import { designBridge } from '@/lib/designBridge';
 import { ensureDesignIds, stripRuntimeArtifacts, type ComputedReport } from '@/lib/designRuntime';
@@ -329,15 +328,37 @@ export function EditPanel() {
     patchesRef.current = [];
     setPatches([]);
     setSaving(false);
-    // re-seed baselines from the now-current live DOM for a fresh session
-    const id = currentIdRef.current;
-    if (id) designBridge.requestComputed(id);
+    // 保存完成 → 收起覆盖层(清空选区;再次点选元素即可开启新一轮编辑)
+    useDesignStore.getState().setSelectedAnchor(null);
+    designBridge.clearSelection();
   };
 
   const ready = report != null && anchor?.designId === report.designId;
 
+  // Close the overlay (finish editing). Any unsaved live patches stay in the
+  // iframe + store dirty flag — reselecting an element reopens the session.
+  const onFinish = () => {
+    useDesignStore.getState().setSelectedAnchor(null);
+    designBridge.clearSelection();
+  };
+
+  // Rendered as an OVERLAY covering the chat column while (edit mode +
+  // selection); DesignWorkspace gates mounting — no side panel involved.
   return (
-    <PanelShell title="编辑">
+    <div className="absolute inset-0 z-30 flex flex-col overflow-hidden border-r border-border bg-surface">
+      <div className="flex h-12 flex-shrink-0 items-center justify-between gap-2 border-b border-border px-4">
+        <span className="text-sm font-medium text-foreground">编辑</span>
+        <button
+          type="button"
+          onClick={onFinish}
+          title="完成编辑并返回对话"
+          className="flex items-center gap-1 rounded-md border border-border px-2 py-1 text-[11px] font-medium text-foreground-muted transition-colors hover:bg-surface-hover hover:text-foreground"
+        >
+          <Check className="h-3 w-3" />
+          完成
+        </button>
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto">
       {editDirty && (
         <div className="flex flex-col gap-2 border-b border-border bg-primary/10 px-4 py-3">
           <div className="flex items-center gap-1.5">
@@ -492,7 +513,8 @@ export function EditPanel() {
           <p className="text-xs text-foreground-muted">点击画布中的元素开始编辑</p>
         </div>
       )}
-    </PanelShell>
+      </div>
+    </div>
   );
 }
 

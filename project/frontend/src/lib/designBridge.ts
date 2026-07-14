@@ -67,6 +67,9 @@ export const designBridge = {
   applyProps(values: Record<string, unknown>) {
     designBridge.post({ type: 'design:apply-props', values });
   },
+  setZoom(zoom: number) {
+    designBridge.post({ type: 'design:set-zoom', zoom });
+  },
   setMode(mode: 'browse' | 'select') {
     designBridge.post({ type: 'design:set-mode', mode });
   },

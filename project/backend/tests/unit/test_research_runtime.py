@@ -42,7 +42,7 @@ async def test_web_search_uses_hollow_search_client(monkeypatch):
     """web_search now calls the hollow-search-core client directly (no research_search alias)."""
     register_default_tools()
 
-    async def fake_search(self, query, mode="overview", max_results=20, language=None):
+    async def fake_search(self, query, mode="overview", max_results=20, language=None, timeout_ms=None):
         return {
             "success": True,
             "query": query,

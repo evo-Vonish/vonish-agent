@@ -25,7 +25,9 @@ from ..schema import (
     ListMeta,
     PageSetup,
     ParagraphStyle,
+    PageDesign,
     Section,
+    Spacer,
     TableCell,
     TableContent,
     TableContentSpec,
@@ -92,6 +94,41 @@ class TemplateBuilder:
             text=text,
             runs=[TextRun(text=text, bold=True, color=self.theme.tokens.heading)],
             style=style,
+        )
+        self.elements.append(el)
+        return el
+
+    def page_design(self, *, kind: str, variant: str = "editorial",
+                    canvas: PageDesign | None = None) -> DocElement:
+        safe_kind = kind if kind in ("cover", "closing", "chapter") else "cover"
+        template_by_kind = {
+            "cover": "cover-editorial",
+            "chapter": "chapter-brief",
+            "closing": "closing-impact",
+        }
+        if canvas is None:
+            design = PageDesign(
+                kind=safe_kind,
+                variant=variant if variant in ("editorial", "dossier", "technical", "gallery") else "editorial",
+                template_id=template_by_kind[safe_kind],
+            )
+        else:
+            # The section template owns the page's semantic role. This avoids
+            # a closing template accidentally inheriting a cover CanvasPage.
+            design = canvas.model_copy(update={"kind": safe_kind})
+            if not design.template_id or design.template_id == "cover-editorial":
+                design.template_id = template_by_kind[safe_kind]
+        el = DocElement(
+            element_id=self._id("page-design"), role=ElementRole.FIGURE,
+            type=ElementType.PAGE_DESIGN, page_design=design,
+        )
+        self.elements.append(el)
+        return el
+
+    def spacer(self, height_pt: float) -> DocElement:
+        el = DocElement(
+            element_id=self._id("spacer"), role=ElementRole.BODY,
+            type=ElementType.SPACER, spacer=Spacer(heightPt=max(0.0, height_pt)),
         )
         self.elements.append(el)
         return el
@@ -308,6 +345,11 @@ class TemplateBuilder:
 # ---------------------------------------------------------------------------
 def _apply_template(builder: TemplateBuilder, template_id: str, content: DocContent) -> None:
     if template_id == "cover-page":
+        has_content = any((content.title, content.subtitle, content.meta, content.author, content.date,
+                           content.caption, content.image, content.chart, content.diagram))
+        if has_content:
+            builder.page_design(kind="cover", variant=content.design_variant, canvas=content.canvas)
+            builder.spacer(126.0)
         builder.image(content.image)
         builder.chart(content.chart)
         builder.diagram(content.diagram)
@@ -325,6 +367,17 @@ def _apply_template(builder: TemplateBuilder, template_id: str, content: DocCont
     elif template_id == "toc-static":
         builder.heading(content.heading or "目录", level=1)
         builder.list_items(content.bullets, ordered=False)
+        builder.page_break()
+    elif template_id == "chapter-opener":
+        has_content = any((content.heading, content.title, content.subtitle, content.meta))
+        if has_content:
+            builder.page_design(kind="chapter", variant=content.design_variant, canvas=content.canvas)
+            builder.spacer(112.0)
+        builder.title(content.title or content.heading, role=ElementRole.TITLE)
+        if content.subtitle:
+            builder.title(content.subtitle, role=ElementRole.SUBTITLE)
+        if content.meta:
+            builder.paragraph(content.meta, role=ElementRole.META, align="center")
         builder.page_break()
     elif template_id == "letter-header":
         if content.date:
@@ -351,6 +404,11 @@ def _apply_template(builder: TemplateBuilder, template_id: str, content: DocCont
         if content.caption and not (content.image or content.chart or content.diagram):
             builder.caption(content.caption)
     elif template_id == "closing-summary":
+        has_content = any((content.heading, content.paragraphs, content.image, content.chart,
+                           content.diagram, content.caption))
+        if has_content:
+            builder.page_design(kind="closing", variant=content.design_variant, canvas=content.canvas)
+            builder.spacer(168.0)
         if content.heading:
             builder.heading(content.heading, level=content.heading_level or 1)
         builder.paragraphs(content.paragraphs, role=ElementRole.BODY)

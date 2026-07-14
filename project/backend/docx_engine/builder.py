@@ -23,6 +23,7 @@ from .schema import (
     DocSectionSpec,
     ImageContent,
     ImageCrop,
+    PageDesign,
     TableContentSpec,
 )
 
@@ -141,6 +142,21 @@ def _norm_code(c: Any) -> CodeContentSpec | None:
     return None
 
 
+def _norm_canvas(raw: Any) -> PageDesign | None:
+    if not isinstance(raw, dict):
+        return None
+    allowed = {
+        "kind", "variant", "template_id", "background_image_path", "background_fit",
+        "gradient_strength", "overlay_opacity", "accent_opacity", "line_weight_pt",
+        "border_weight_pt",
+    }
+    data = {key: value for key, value in raw.items() if key in allowed}
+    try:
+        return PageDesign.model_validate(data)
+    except Exception:
+        return None
+
+
 def _norm_content(d: dict) -> DocContent:
     data: dict[str, Any] = {}
     for key in ("title", "subtitle", "meta", "author", "date", "heading",
@@ -170,6 +186,12 @@ def _norm_content(d: dict) -> DocContent:
         data["diagram"] = _norm_diagram(d["diagram"])
     if d.get("code") is not None:
         data["code"] = _norm_code(d["code"])
+    if d.get("design_variant") in ("editorial", "dossier", "technical", "gallery"):
+        data["design_variant"] = d["design_variant"]
+    if d.get("canvas") is not None:
+        canvas = _norm_canvas(d["canvas"])
+        if canvas is not None:
+            data["canvas"] = canvas
     return DocContent.model_validate(data)
 
 

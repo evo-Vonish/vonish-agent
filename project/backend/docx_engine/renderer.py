@@ -46,10 +46,12 @@ from .schema import (
     ElementRole,
     ElementType,
     ParagraphStyle,
+    PageDesign,
     Section,
     TableContent,
     TextRun,
 )
+from .page_design import render_page_design_png
 
 _ALIGN_MAP = {
     "left": WD_ALIGN_PARAGRAPH.LEFT,
@@ -117,7 +119,12 @@ def _apply_run_style(run, text_run: TextRun, style: Optional[ParagraphStyle], th
     east = (style.fontFamilyEast if style else "") or theme.fonts.body_east_primary()
     west = (style.fontFamilyWest if style else "") or theme.fonts.body_west_primary()
     if text_run.fontFamily:
+        east = text_run.fontFamily
         west = text_run.fontFamily
+    if text_run.fontFamilyEast:
+        east = text_run.fontFamilyEast
+    if text_run.fontFamilyWest:
+        west = text_run.fontFamilyWest
     _set_run_fonts(run, east=east, west=west)
 
 
@@ -353,6 +360,80 @@ def _add_image_bytes(doc, section: Section, png_bytes: bytes, width_pct: float) 
     run.add_picture(BytesIO(png_bytes), width=Cm(width_cm))
 
 
+def _anchor_picture_behind_page(run) -> None:
+    """Convert python-docx's inline drawing into a page-anchored backdrop.
+
+    ``python-docx`` exposes no floating-image API.  Word/WPS both understand
+    this DrawingML anchor subset, which keeps the visual layer behind editable
+    paragraphs without consuming layout height in the document flow.
+    """
+    drawing = run._r.find(qn("w:drawing"))
+    if drawing is None:
+        return
+    inline = drawing.find(qn("wp:inline"))
+    if inline is None:
+        return
+    anchor = OxmlElement("wp:anchor")
+    for attr, value in {
+        "distT": "0", "distB": "0", "distL": "0", "distR": "0",
+        "simplePos": "0", "relativeHeight": "0", "behindDoc": "1",
+        "locked": "1", "layoutInCell": "1", "allowOverlap": "1",
+    }.items():
+        anchor.set(attr, value)
+    simple_pos = OxmlElement("wp:simplePos")
+    simple_pos.set("x", "0")
+    simple_pos.set("y", "0")
+    anchor.append(simple_pos)
+    pos_h = OxmlElement("wp:positionH")
+    pos_h.set("relativeFrom", "page")
+    align_h = OxmlElement("wp:align")
+    align_h.text = "left"
+    pos_h.append(align_h)
+    anchor.append(pos_h)
+    pos_v = OxmlElement("wp:positionV")
+    pos_v.set("relativeFrom", "page")
+    align_v = OxmlElement("wp:align")
+    align_v.text = "top"
+    pos_v.append(align_v)
+    anchor.append(pos_v)
+    anchor.append(OxmlElement("wp:wrapNone"))
+    for child in list(inline):
+        anchor.append(child)
+    drawing.remove(inline)
+    drawing.append(anchor)
+
+
+def _render_page_design(doc, el: DocElement, theme: DocTheme, section: Section,
+                        workspace_root: Optional[str]) -> None:
+    design: PageDesign | None = el.page_design
+    if design is None:
+        return
+    png_bytes = render_page_design_png(
+        design=design,
+        theme=theme,
+        page=section.page,
+        workspace_root=workspace_root,
+    )
+    page_width_cm = 21.59 if section.page.pageSize == "Letter" else 21.0
+    if section.page.orientation == "landscape":
+        page_width_cm = 27.94 if section.page.pageSize == "Letter" else 29.7
+    p = doc.add_paragraph()
+    p.paragraph_format.space_before = Pt(0)
+    p.paragraph_format.space_after = Pt(0)
+    run = p.add_run()
+    run.add_picture(BytesIO(png_bytes), width=Cm(page_width_cm))
+    _anchor_picture_behind_page(run)
+
+
+def _render_spacer(doc, el: DocElement) -> None:
+    height = el.spacer.heightPt if el.spacer is not None else 0.0
+    if height <= 0:
+        return
+    p = doc.add_paragraph()
+    p.paragraph_format.space_before = Pt(0)
+    p.paragraph_format.space_after = Pt(height)
+
+
 def _render_image(doc, el: DocElement, theme: DocTheme, section: Section,
                   workspace_root: Optional[str], log: list[str]) -> None:
     image = el.image
@@ -430,7 +511,11 @@ def _render_code_block(doc, el: DocElement, theme: DocTheme) -> None:
 
 def _render_element(doc, el: DocElement, theme: DocTheme, section: Section,
                     workspace_root: Optional[str], log: list[str]) -> None:
-    if el.type == ElementType.HEADING:
+    if el.type == ElementType.PAGE_DESIGN:
+        _render_page_design(doc, el, theme, section, workspace_root)
+    elif el.type == ElementType.SPACER:
+        _render_spacer(doc, el)
+    elif el.type == ElementType.HEADING:
         _render_heading(doc, el, theme)
     elif el.type == ElementType.TABLE:
         _render_table(doc, el, theme, section)

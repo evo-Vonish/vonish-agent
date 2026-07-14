@@ -1,7 +1,9 @@
 """VonishAgent DOCX Artifact Engine.
 
-Phase 1 scope: generation only (DocDesignSpec -> DocIR -> .docx). See
-``docx-engine-design-spec.md`` (memory) for the full long-term blueprint —
-validator/autorepair (Phase 2), LibreOffice preview (Phase 1.5) and stable
-addressing/patch (Phase 4) are intentionally NOT implemented here yet.
+The engine generates native editable DOCX from DocDesignSpec/DocIR, validates
+and auto-repairs structural issues, supports CanvasPage visual bookends, can
+render LibreOffice page previews when available, and can patch only stable
+CanvasPage design tokens on generated documents. Flowing Word body content is
+intentionally regenerated from the complete DocSpec rather than patched in
+place.
 """

@@ -79,6 +79,7 @@ class DocxIssueType:
     BOOKEND_TOO_PLAIN = "BOOKEND_TOO_PLAIN"
     LONG_DOCUMENT_NO_VISUAL_SUPPORT = "LONG_DOCUMENT_NO_VISUAL_SUPPORT"
     TOO_MANY_PLAIN_SECTIONS = "TOO_MANY_PLAIN_SECTIONS"
+    RENDERED_PAGE_BLANK = "RENDERED_PAGE_BLANK"
 
 
 # Placeholder leftovers the agent sometimes forgets to fill in. Matched
@@ -280,6 +281,8 @@ class DocxValidator(BaseValidator):
     def _is_meaningful(self, el: DocElement) -> bool:
         if el.type == ElementType.PAGE_BREAK:
             return False
+        if el.type == ElementType.PAGE_DESIGN and el.page_design is not None:
+            return True
         if _visible_text(el):
             return True
         if el.table is not None and el.table.rows:
@@ -498,7 +501,7 @@ class DocxValidator(BaseValidator):
         return any(el.role == role for el in section.elements)
 
     def _section_has_visual(self, section: Section) -> bool:
-        return any(el.type in (ElementType.IMAGE, ElementType.CHART, ElementType.DIAGRAM)
+        return any(el.type in (ElementType.IMAGE, ElementType.CHART, ElementType.DIAGRAM, ElementType.PAGE_DESIGN)
                    for el in section.elements)
 
     def _section_has_table(self, section: Section) -> bool:

@@ -75,6 +75,8 @@ class ElementType(str, Enum):
     HEADER = "header"
     FOOTER = "footer"
     CAPTION = "caption"
+    PAGE_DESIGN = "page_design"
+    SPACER = "spacer"
 
 
 class ElementRole(str, Enum):
@@ -331,6 +333,11 @@ class DocContent(BaseModel):
     quote_author: str = ""
     code: Optional[CodeContentSpec] = None
     signature_block: list[str] = Field(default_factory=list)
+    # Legacy semantic shorthand. New document specs should prefer ``canvas``.
+    design_variant: Literal["editorial", "dossier", "technical", "gallery"] = "editorial"
+    # CanvasPage is declared below with the rendered IR types. A forward
+    # reference lets the agent specify it in the authoring-level content bag.
+    canvas: Optional["PageDesign"] = None
 
 
 class DocSectionSpec(BaseModel):
@@ -357,7 +364,12 @@ class TextRun(BaseModel):
     italic: bool = False
     underline: bool = False
     color: str = ""
+    # ``fontFamily`` remains a compatibility shortcut.  New callers can set
+    # script-specific fonts so a Chinese title never silently falls back when
+    # a Latin face is requested for its neighbouring English text.
     fontFamily: str = ""
+    fontFamilyEast: str = ""
+    fontFamilyWest: str = ""
 
 
 class TableCell(BaseModel):
@@ -380,6 +392,29 @@ class ListMeta(BaseModel):
     level: int = 0
 
 
+class PageDesign(BaseModel):
+    """A semantic CanvasPage placed behind normal, editable Word text.
+
+    The design is deliberately token-based. It gives the model a real page
+    composition surface without exposing brittle absolute Word coordinates.
+    ``element_id`` on the owning DocElement is the stable patch target.
+    """
+    kind: Literal["cover", "closing", "chapter"] = "cover"
+    variant: Literal["editorial", "dossier", "technical", "gallery"] = "editorial"
+    template_id: Literal["cover-editorial", "chapter-brief", "closing-impact"] = "cover-editorial"
+    background_image_path: str = ""
+    background_fit: Literal["cover", "contain"] = "cover"
+    gradient_strength: float = Field(default=0.14, ge=0.0, le=1.0)
+    overlay_opacity: float = Field(default=0.44, ge=0.0, le=1.0)
+    accent_opacity: float = Field(default=0.72, ge=0.0, le=1.0)
+    line_weight_pt: float = Field(default=1.3, ge=0.25, le=8.0)
+    border_weight_pt: float = Field(default=0.8, ge=0.0, le=8.0)
+
+
+class Spacer(BaseModel):
+    heightPt: float = 0.0
+
+
 class DocElement(BaseModel):
     element_id: str
     role: ElementRole
@@ -393,6 +428,8 @@ class DocElement(BaseModel):
     chart: Optional[ChartContent] = None
     diagram: Optional[DiagramContent] = None
     list_meta: Optional[ListMeta] = None
+    page_design: Optional[PageDesign] = None
+    spacer: Optional[Spacer] = None
     children: list["DocElement"] = Field(default_factory=list)
     source_references: list[str] = Field(default_factory=list)
 
@@ -440,6 +477,18 @@ class DocResult(BaseModel):
     doc_spec_path: str = ""
     doc_ir_path: str = ""
     manifest_path: str = ""
+    previews: list[ArtifactPreview] = Field(default_factory=list)
+    pages_meta: list[PageMeta] = Field(default_factory=list)
+    # Renderer availability / per-page findings. A missing local Office
+    # renderer is recorded explicitly rather than misreported as a pass.
+    visual_qa: dict[str, Any] = Field(default_factory=dict)
+    # Advisory DocSpec/DocIR design review persisted into the manifest after
+    # generation. It never changes ``validation.deliverable``.
+    design_review: dict[str, Any] = Field(default_factory=dict)
+    # Linear snapshots taken by generate_document / patch_document /
+    # revert_document. Kept as serializable dicts to avoid coupling the
+    # document result to the PPT-specific ArtifactVersion model.
+    versions: list[dict[str, Any]] = Field(default_factory=list)
     section_count: int = 0
     element_count: int = 0
     generation_log: list[str] = Field(default_factory=list)
@@ -451,6 +500,7 @@ class DocResult(BaseModel):
     repair_rounds: int = 0
 
 
+DocContent.model_rebuild()
 DocElement.model_rebuild()
 
 
