@@ -1434,7 +1434,7 @@ export function Sidebar({ className }: SidebarProps) {
                 </span>
                 <span className="text-[12.5px] text-foreground-muted">还没有会话</span>
                 <span className="max-w-[180px] text-[11px] leading-relaxed text-foreground-subtle">
-                  点击上方「{copy.newLabel}」，把第一件事交给 Vonish
+                  点击上方「{copy.newLabel}」，把第一件事交给 澈
                 </span>
               </div>
             )}

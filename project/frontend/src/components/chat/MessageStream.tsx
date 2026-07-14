@@ -237,14 +237,22 @@ export function MessageStream({ className }: MessageStreamProps) {
       // WelcomeScreen hero doesn't fit. Show a compact empty state instead;
       // chat/build still get the WelcomeScreen (byte-identical behavior).
       if (activeMode === 'design') {
+        // Lives inside the 340px design column — every width derives from the
+        // container (min-w-0 + w-full + break-words), nothing absolute, and the
+        // incoming className (min-h-0 flex-1 from DesignChatPanel) is honored.
         return (
-          <div className="flex flex-1 flex-col items-center justify-center gap-2.5 px-6 py-10 text-center">
-            <span className="grid h-10 w-10 place-items-center rounded-xl border border-border bg-surface text-primary">
+          <div
+            className={cn(
+              'flex w-full min-w-0 flex-1 flex-col items-center justify-center gap-2.5 overflow-hidden px-5 py-10 text-center',
+              className,
+            )}
+          >
+            <span className="grid h-10 w-10 flex-shrink-0 place-items-center rounded-xl border border-border bg-surface text-primary">
               <Palette className="h-5 w-5" />
             </span>
-            <div className="text-[13px] font-medium text-foreground">设计会话</div>
-            <div className="max-w-[280px] text-[12px] leading-5 text-foreground-muted">
-              描述你想要的设计，Vonish 会把产物呈现在右侧画布。用下方输入框开始。
+            <div className="max-w-full text-[13px] font-medium text-foreground">设计会话</div>
+            <div className="w-full max-w-[280px] break-words text-[12px] leading-5 text-foreground-muted">
+              描述你想要的设计，澈 会把产物呈现在右侧画布。用下方输入框开始。
             </div>
           </div>
         );

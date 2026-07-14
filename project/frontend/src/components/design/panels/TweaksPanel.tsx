@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, RotateCcw, Save, SlidersHorizontal, X } from 'lucide-react';
-import { PanelShell } from './PanelShell';
 import { ToolToggle } from '@/components/tools/ToolToggle';
 import { useDesignStore } from '@/stores/designStore';
 import { designBridge } from '@/lib/designBridge';
@@ -384,16 +383,18 @@ export function TweaksPanel() {
     );
   };
 
-  const badge =
-    schema.length > 0 ? (
-      <span className="rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">
-        {schema.length}
-      </span>
-    ) : undefined;
-
+  // Rendered as the BODY of the toolbar 微调 dropdown card (no side panel).
   return (
-    <PanelShell title="微调" badge={badge}>
-      <div className="flex h-full flex-col">
+    <div className="flex max-h-[65vh] w-80 flex-col overflow-hidden">
+      <div className="flex h-10 flex-shrink-0 items-center justify-between border-b border-border px-3.5">
+        <span className="text-xs font-medium text-foreground">微调</span>
+        {schema.length > 0 && (
+          <span className="rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">
+            {schema.length}
+          </span>
+        )}
+      </div>
+      <div className="flex min-h-0 flex-col">
         {runtimeWarning && (
           <div className="flex flex-shrink-0 items-start gap-2 border-b border-border bg-error/10 px-4 py-2">
             <AlertTriangle className="mt-0.5 h-3.5 w-3.5 flex-shrink-0 text-error" />
@@ -416,7 +417,7 @@ export function TweaksPanel() {
             <div className="flex flex-col items-center gap-2 p-4 text-center">
               <SlidersHorizontal className="mt-6 h-5 w-5 text-foreground-subtle" />
               <p className="text-xs text-foreground-muted">
-                该设计暂未暴露可调参数，可以让 Vonish 添加
+                该设计暂未暴露可调参数，可以让 澈 添加
               </p>
             </div>
           ) : (
@@ -455,6 +456,6 @@ export function TweaksPanel() {
           </div>
         )}
       </div>
-    </PanelShell>
+    </div>
   );
 }
