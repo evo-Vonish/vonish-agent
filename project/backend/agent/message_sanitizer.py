@@ -73,6 +73,12 @@ def sanitize_model_messages(messages: list["MessageBlock"]) -> list["MessageBloc
     pending_tool_ids: set[str] = set()
 
     for msg in messages:
+        # Tolerate raw dict messages some context/compression paths inject
+        # alongside MessageBlock objects (compression briefing, context_builder)
+        # — normalize before attribute access so a stray dict can't crash the
+        # whole turn with "'dict' object has no attribute 'role'".
+        if isinstance(msg, dict):
+            msg = MessageBlock(**{k: v for k, v in msg.items() if k in MessageBlock.model_fields})
         role = str(msg.role or "").strip()
         if role not in {"system", "user", "assistant", "tool"}:
             role = "user"
