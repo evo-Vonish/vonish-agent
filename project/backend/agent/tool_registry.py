@@ -2148,7 +2148,10 @@ def register_default_tools() -> None:
         ToolDefinition(
             name="set_todo_list",
             description=(
-                "Create, update, or read the current task todo list. Use for complex multi-step tasks. "
+                "Create, update, or read the current task todo list. Call it at the START of any task with "
+                "3+ discrete steps or one spanning multiple files/tools/phases, then mark each item "
+                "'doing'->'done' as you go and add ones you discover; keep it current and never announce the "
+                "task finished while an item is still 'todo'/'doing'. A single-step task does not need one. "
                 "mode is optional and defaults to 'update' (merge by item id — unknown ids are inserted; "
                 "if no list exists yet, the given items become the list). Use 'replace' to rewrite the "
                 "whole list, 'read' to just view it."
@@ -2180,7 +2183,15 @@ def register_default_tools() -> None:
     registry.register(
         ToolDefinition(
             name="ask_user_question",
-            description="Ask the user a clarification question and pause until they respond. Use when info is insufficient.",
+            description=(
+                "Ask the user ONE focused question and pause until they respond. Use it BEFORE investing "
+                "effort when the goal has two or more plausible readings that would lead to DIFFERENT "
+                "deliverables, or when a missing constraint would cause rework, an irreversible action, or a "
+                "cost — confirm rather than guess and build the wrong thing. Ask once, specifically, with "
+                "concrete options. Do NOT use it for minor, reversible, or style-only ambiguity (pick a "
+                "sensible default and state it), to offload a decision you can infer from context, or to "
+                "re-ask something the user already answered."
+            ),
             parameters={
                 "type": "object",
                 "properties": {
