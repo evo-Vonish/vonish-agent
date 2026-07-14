@@ -930,6 +930,8 @@ class AgentLoop:
             logger.error(
                 f"Agent loop error: {e}",
                 extra={"conversation_id": conversation_id},
+                exc_info=True,  # capture the traceback — AGENT_LOOP_ERROR was
+                # unlogged/undiagnosable without this (only the bare message reached logs).
             )
             code = (
                 "CONTEXT_LIMIT_EXCEEDED"
