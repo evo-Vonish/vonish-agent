@@ -119,7 +119,7 @@ function toTimestamp(value: string): number {
 
 function modelName(model: BackendModel): string {
   if (model.id === 'deepseek-v4-pro') return 'DeepSeek V4 Pro';
-  if (model.id === 'kimi-k2-7') return 'Kimi K2.7 Code';
+  if (model.id === 'kimi-k3') return 'Kimi K3';
   if (model.id === 'glm-5.2') return 'GLM-5.2';
   return model.id;
 }

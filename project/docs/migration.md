@@ -169,7 +169,7 @@ tail -f /var/log/backend/error.log
 - [ ] 搜索并爬取资料
 - [ ] 上下文档位切换
 - [ ] 上下文压缩交互
-- [ ] DeepSeek V4 Pro / Kimi K2.7 Code / GLM-5.2 参数适配
+- [ ] DeepSeek V4 Pro / Kimi K3（Max 思考）/ GLM-5.2 参数适配
 - [ ] Markdown 流式结束不降级
 - [ ] 前端布局与交互
 - [ ] 工具调用 JSON 闭环

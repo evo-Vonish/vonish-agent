@@ -44,21 +44,21 @@ export function ThinkingCard({ id, content, className, defaultExpanded = false, 
   };
   const icon =
     status === 'streaming' ? (
-      <Loader2 className="w-4 h-4 flex-shrink-0 animate-spin" />
+      <Loader2 className="h-3.5 w-3.5 flex-shrink-0 animate-spin" />
     ) : (
-      <Brain className="w-4 h-4 flex-shrink-0" />
+      <Brain className="h-3.5 w-3.5 flex-shrink-0" />
     );
 
   return (
-    <div className={cn('group/think relative rounded-[11px] border border-dashed border-border bg-surface/50', className)}>
+    <div className={cn('group/think relative w-full', className)}>
       <button
         type="button"
         onClick={() => hasContent && disclosure.toggle()}
-        className="flex w-full items-center gap-2.5 px-3.5 py-2 text-left"
+        className="flex min-h-7 w-full items-center gap-2 rounded-md px-0.5 text-left transition-colors hover:text-foreground"
       >
-        <span className="shrink-0 text-primary/80">{icon}</span>
+        <span className="flex h-4 w-4 shrink-0 items-center justify-center text-primary/80">{icon}</span>
         <span
-          className="execution-title min-w-0 shrink-0 font-mono-code text-[11px] tracking-[0.02em] text-foreground-subtle"
+          className="execution-title min-w-0 shrink-0 text-[13px] font-medium text-foreground-muted"
           data-motion={disclosure.titleMotion}
           data-tone={disclosure.tone}
           data-kind="thinking"
@@ -66,19 +66,19 @@ export function ThinkingCard({ id, content, className, defaultExpanded = false, 
           {status === 'streaming' ? label : '思考'}
         </span>
         {status !== 'streaming' && (
-          <span className="min-w-0 flex-1 truncate text-[11.5px] text-foreground-subtle">{label}</span>
+          <span className="min-w-0 flex-1 truncate text-[12.5px] leading-5 text-foreground-subtle">{label}</span>
         )}
         {status === 'streaming' && <span className="flex-1" />}
         {hasContent && (
           expanded ? (
-            <ChevronDown className="h-3.5 w-3.5 flex-shrink-0 text-foreground-subtle group-hover/think:text-foreground-muted" />
+            <ChevronDown className="h-3.5 w-3.5 flex-shrink-0 text-foreground-subtle group-hover/think:text-foreground" />
           ) : (
-            <ChevronRight className="h-3.5 w-3.5 flex-shrink-0 text-foreground-subtle group-hover/think:text-foreground-muted" />
+            <ChevronRight className="h-3.5 w-3.5 flex-shrink-0 text-foreground-subtle group-hover/think:text-foreground" />
           )
         )}
       </button>
       {hasContent && (
-        <span className="absolute right-2 top-1.5 hidden shrink-0 items-center gap-0.5 group-hover/think:flex group-focus-within/think:flex" data-quote-card="thinking">
+        <span className="absolute right-6 top-0 hidden h-7 shrink-0 items-center gap-0.5 bg-background/95 px-1 group-hover/think:flex group-focus-within/think:flex" data-quote-card="thinking">
           <button type="button" onClick={() => addReference(draft)} className="rounded p-0.5 text-foreground-subtle hover:bg-white/5 hover:text-foreground" title="引用完整思考">
             <MessageSquareQuote className="h-3.5 w-3.5" />
           </button>
@@ -91,7 +91,7 @@ export function ThinkingCard({ id, content, className, defaultExpanded = false, 
         </span>
       )}
       <ExecutionCollapse open={expanded && hasContent}>
-        <div className="codex-panel-reveal border-t border-dashed border-border px-3.5 py-2.5 text-[12px] leading-[1.8] text-foreground-subtle">
+        <div className="codex-panel-reveal mt-1.5 rounded-md border border-white/[0.08] bg-[#1C1D20] px-3 py-2.5 text-[13px] leading-5 text-foreground-muted">
           <SmoothStreamingText text={content || '思考中...'} active={status === 'streaming'} chunkSize={5} />
         </div>
       </ExecutionCollapse>

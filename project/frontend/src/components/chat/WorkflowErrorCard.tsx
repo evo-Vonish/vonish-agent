@@ -85,10 +85,10 @@ export function WorkflowErrorCard({ error, retryPrompt, messageId, segmentId, cl
         className,
       )}
     >
-      <div className="flex items-center gap-2.5 border-b border-white/[0.06] px-3.5 py-2">
+      <div className="flex items-center gap-2.5 border-b border-white/[0.07] px-4 py-2.5">
         <span
           className={cn(
-            'shrink-0 rounded-full border px-2 py-0.5 font-mono-code text-[9.5px] tracking-[1.5px]',
+            'shrink-0 rounded-md border px-2 py-0.5 text-[10.5px] font-medium',
             tone === 'crit' && 'border-error/40 bg-error/15 text-error',
             tone === 'warn' && 'border-primary/40 bg-primary/15 text-primary',
             tone === 'info' && 'border-border bg-white/[0.06] text-foreground-muted',
@@ -102,7 +102,7 @@ export function WorkflowErrorCard({ error, retryPrompt, messageId, segmentId, cl
           className="flex min-w-0 flex-1 items-center gap-2 text-left"
         >
           <span
-            className="execution-title min-w-0 truncate font-mono-code text-[11px] text-foreground-subtle"
+            className="execution-title min-w-0 truncate text-[12.5px] text-foreground-muted"
             data-motion={disclosure.titleMotion}
             data-tone="failed"
             data-kind="tool"
@@ -116,8 +116,8 @@ export function WorkflowErrorCard({ error, retryPrompt, messageId, segmentId, cl
           )}
         </button>
       </div>
-      <div className="px-3.5 py-3">
-        <div className="text-[13px] leading-relaxed text-foreground">{error.message}</div>
+      <div className="px-4 py-3.5">
+        <div className="text-[14.5px] leading-6 text-foreground">{error.message}</div>
 
         <ExecutionCollapse open={expanded}>
           <div className="codex-panel-reveal mt-2.5 overflow-x-auto rounded-lg border border-dashed border-white/10 bg-black/20 px-3 py-2.5 font-mono-code text-[10.5px] leading-[1.7] text-foreground-subtle">
@@ -136,7 +136,7 @@ export function WorkflowErrorCard({ error, retryPrompt, messageId, segmentId, cl
             onClick={continueTask}
             disabled={isStreaming}
             className={cn(
-              'inline-flex h-[33px] items-center gap-1.5 rounded-lg px-4 text-xs font-semibold transition-colors',
+              'inline-flex h-9 items-center gap-1.5 rounded-lg px-4 text-[13px] font-semibold transition-colors',
               isStreaming
                 ? 'cursor-not-allowed bg-white/5 text-foreground-subtle'
                 : 'bg-primary text-[#241708] hover:bg-primary-hover',
@@ -149,7 +149,7 @@ export function WorkflowErrorCard({ error, retryPrompt, messageId, segmentId, cl
             <button
               type="button"
               onClick={dismiss}
-              className="inline-flex h-[33px] items-center gap-1.5 rounded-lg border border-border px-3 text-[11.5px] text-foreground-subtle transition-colors hover:border-border-hover hover:text-foreground"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border px-3 text-[12.5px] text-foreground-muted transition-colors hover:border-border-hover hover:text-foreground"
             >
               <X className="h-3.5 w-3.5" />
               {dismissLabel}
@@ -159,7 +159,7 @@ export function WorkflowErrorCard({ error, retryPrompt, messageId, segmentId, cl
           <button
             type="button"
             onClick={copyError}
-            className="inline-flex items-center gap-1 font-mono-code text-[10px] text-foreground-subtle transition-colors hover:text-foreground-muted"
+            className="inline-flex items-center gap-1 text-[11px] text-foreground-subtle transition-colors hover:text-foreground-muted"
           >
             <Copy className="h-3 w-3" />
             复制错误
@@ -167,7 +167,7 @@ export function WorkflowErrorCard({ error, retryPrompt, messageId, segmentId, cl
           <button
             type="button"
             onClick={() => disclosure.toggle()}
-            className="inline-flex items-center gap-1 font-mono-code text-[10px] text-foreground-subtle transition-colors hover:text-foreground-muted"
+            className="inline-flex items-center gap-1 text-[11px] text-foreground-subtle transition-colors hover:text-foreground-muted"
           >
             {expanded ? '收起详情' : '展开详情'}
             {expanded ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}

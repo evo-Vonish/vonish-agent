@@ -367,11 +367,11 @@ def _register_builtins(reg: ModelCapabilityRegistry) -> None:
             supports_prefix_cache=True,
             supports_context_cache=True,
         ),
-        # Kimi / Moonshot (wire id kimi-k2.7-code)
+        # Kimi / Moonshot
         ModelCapability(
             provider="kimi",
-            model_id="kimi-k2-7",
-            context_window=256_000,
+            model_id="kimi-k3",
+            context_window=1_048_576,
             max_output_tokens=8192,
             supports_tool_call=True,
             supports_vision=True,

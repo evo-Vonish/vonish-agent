@@ -1,6 +1,6 @@
 # VonishAgent Handover
 
-> **日期**: 2026-06-02 | **状态**: 活跃开发 | **GitHub**: `evo-Vonish/vonish-agent`
+> **日期**: 2026-08-08 | **版本基线**: v2026.8.8 | **状态**: 活跃开发 | **GitHub**: `evo-Vonish/vonish-agent`
 
 ## 1. 项目概述
 
@@ -10,10 +10,55 @@ AI Agent 工作台 — 多模型、多工具、流式 SSE、Workspace 隔离、�
 
 | 层 | 技术 |
 |----|------|
-| 后端 | Python 3.12 + FastAPI + SQLAlchemy (async) + SQLite |
+| 后端 | Python 3.12 + FastAPI + SQLAlchemy (async) + SQLite（本地）/ PostgreSQL（云端） |
 | 前端 | React 18 + TypeScript + Vite + Tailwind CSS + Zustand |
-| 模型 | DeepSeek V4 Pro, Kimi K2.7 Code, GLM-5.2 |
+| 模型 | DeepSeek V4 Pro, Kimi K3 Max, GLM-5.2 |
 | 依赖 | openai SDK, jupyter_client, python-pptx, python-docx, PyPDF2 |
+
+## v2026.8.8 当前交接基线
+
+### 身份与多租户
+
+- 本地账号服务、密码登录和本地账号数据源已经删除，只保留 `/api/account/*` 标准接口。不要重新引入第二套账号库。
+- 本地开发使用 `AUTH_REQUIRED=false` 和固定开发身份；云端必须使用 `AUTH_REQUIRED=true`、`IS_CLOUD=true`，账号生命周期统一委托外部 OIDC，当前生产提供方为 ZITADEL。
+- 云端采用 HttpOnly BFF 会话，OIDC access/refresh token 只在后端保存，前端不再使用 `localStorage` token。新应用登记 `/api/account/callback`；Tokyo 已登记的 `/auth/callback` 由 Caddy 兼容转发。
+- 云端启动会 fail closed 校验认证、OIDC、租户隔离、应用密钥和 Gateway 签名。会话、项目、工作区、工具、终端、浏览器和阅读器均有所有权校验。
+- Gateway 已与旧账号服务解耦。`VONISH_GATEWAY_JWT_SECRET` 在 Gateway 与 App 环境中必须一致，但 App 自己的 `SECRET_KEY` 是独立密钥；供应商 API key 只放 Gateway。
+
+### 模型
+
+- Kimi 对外模型 ID 为 `kimi-k3`，上下文窗口 1,048,576，产品名称为 **Kimi K3 Max**。
+- 请求固定在顶层发送 `reasoning_effort=max`，工具轮次保留 `reasoning_content`。
+- `kimi-k2-7` / `kimi-k2.7-code` 仅保留读取兼容并映射到 K3；模型列表只展示 Kimi K3。
+
+### 前端
+
+- 桌面基线：贴边侧栏、768px 对话列、64px 空态输入框、紧凑工作台标签和设置侧栏；字体、间距、圆角统一。
+- 助手消息使用正文流；用户消息、思考、工具、执行、交互和 Todo 使用克制的黑灰实体层级，已去除时间轴、虚线、扫光和重阴影。
+- 移动端已覆盖安全区、软键盘、抽屉侧栏、输入区、触控尺寸和横向溢出，并核对桌面、分屏和 390px 手机视口。
+- 保留黑灰、暖白和琥珀品牌色，移除移动网格、呼吸光晕、逐字擦写和常驻装饰动画。
+- 工作台/设计区按需加载，流式 RAF 追平后停止，生产 sourcemap 关闭；发布主包约从 2.33 MB / gzip 713 KB 降至 1.12 MB / gzip 332 KB。
+
+### 发布与运维
+
+- 发布目标是 xiaowo 的 `tokyo`。平台栈为 `/opt/vonish` 下的 Compose 项目 `vonish`；应用栈为 `/opt/vonish/app` 下的独立项目 `vonishapp`。
+- App 的每一条 Compose 命令都必须显式带 `--env-file app.env`，否则 `${APP_DB_*}` 在 Compose 解析阶段无法正确插值。
+- 线上已有 `app.env` 和 `gateway/.env` 时绝不重新运行密钥生成脚本、覆盖环境文件或把密钥写进发布包。
+- v2026.8.8 发布基线记录：前端生产构建通过、后端 295 项测试通过、Python 全量编译通过、Gateway 编译通过。
+- 2026-08-08 通过 xiaowo 对 Tokyo 做了只读运行核对：Gateway、Redis、App Backend、PostgreSQL 均为 `healthy`，8080/8090 loopback 健康接口正常，Gateway 模型列表为 `deepseek-v4-pro`、`kimi-k3`、`glm-5.2`。
+- 完整的备份、部署、健康检查和可恢复回滚命令以 [`deploy/DEPLOY.md`](deploy/DEPLOY.md) 为唯一运维入口。
+
+Tokyo 启动/更新命令：
+
+```bash
+cd /opt/vonish
+docker compose -p vonish -f docker-compose.yml config --quiet
+docker compose -p vonish -f docker-compose.yml up -d --build
+
+cd /opt/vonish/app
+docker compose --env-file app.env -p vonishapp -f docker-compose.app.yml config --quiet
+docker compose --env-file app.env -p vonishapp -f docker-compose.app.yml up -d --build
+```
 
 ## 2. 启动方式
 
@@ -22,23 +67,23 @@ AI Agent 工作台 — 多模型、多工具、流式 SSE、Workspace 隔离、�
 cd project/backend
 .venv\Scripts\activate  # Windows
 pip install -r requirements.txt
-python -m uvicorn main:app --host 127.0.0.1 --port 8000
-# 健康检查: http://127.0.0.1:8000/health
+python -m uvicorn main:app --host 127.0.0.1 --port 18481
+# 健康检查: http://127.0.0.1:18481/health
 
 # 前端
 cd project/frontend
 npm install
 npm run dev
-# UI: http://127.0.0.1:5173
+# UI: http://127.0.0.1:18473
 
 # 构建
 npm run build   # dist/ 输出，后端可挂载静态文件
 
-# 测试
-cd project/backend && pytest tests/ -q  # 16 passed
+# 测试（v2026.8.8 发布基线：295 passed）
+cd project/backend && pytest tests/ -q
 ```
 
-**注意**：Vite 代理配置在 `vite.config.ts` — `/api` → `http://127.0.0.1:8000`。后端必须以 `127.0.0.1` 启动，不能用 `localhost`。
+**注意**：Vite 代理配置在 `vite.config.ts` — `/api` → `http://127.0.0.1:18481`。后端必须以 `127.0.0.1` 启动，不能用 `localhost`。
 
 ## 3. 关键文件结构
 
@@ -52,7 +97,7 @@ VonishAgent/
       agent/
         agent_loop.py          # Agent 循环、context 构建、SSE 流、pause/resume
         tool_executor.py       # 工具调度 + 所有 handler
-        tool_registry.py       # 工具注册 (16 个工具)
+        tool_registry.py       # 工具注册（运行时清单为权威）
         model_adapter.py       # DeepSeek/Kimi/GLM 适配器
         interaction_tools.py   # ask_user_question/request_approval/set_todo_list
         tool_handlers/
@@ -84,7 +129,7 @@ VonishAgent/
     frontend/src/
       components/
         chat/
-          WelcomeScreen.tsx    # 首页打字机动画 + 任务卡片
+          WelcomeScreen.tsx    # 克制的静态空状态
           MessageBubble.tsx    # 消息气泡
           MessageStream.tsx    # 消息流 + 空状态
           TodoCard.tsx         # Todo 渲染
@@ -114,15 +159,16 @@ VonishAgent/
         uiStore.ts, workspaceStore.ts
 ```
 
-## 4. 工具清单 (16 个)
+## 4. 工具清单（以运行时 registry 为准）
 
 | 分类 | 工具 |
 |------|------|
 | 文件 | `file_read`, `edit_file`, `write_to_file`, `delete_file`, `apply_patch` |
-| 工作区 | `list_directory`, `snapshot`, `search_workspace`, `create_directories` |
+| 工作区 | `list_directory`, `list_workspace_files`, `read_workspace_file`, `get_workspace_summary`, `snapshot`, `search_workspace`, `create_directories` |
+| Git | `git_status`, `git_diff`, `git_history` |
 | 终端 | `shell_command` |
 | Python | `ipython` |
-| Web | `web_search`, `web_fetch` |
+| Web | `web_search`, `web_fetch`, `research_search`, `research_fetch`, `deep_research`, `research_status` |
 | 系统 | `set_todo_list`, `ask_user_question`, `request_approval` |
 
 工具白名单在 `api/prompt.py` 的 `_tool_configs`，启动时自动与 `tool_registry.py` 同步。
@@ -138,7 +184,7 @@ VonishAgent/
     → SSE Stream → 前端渲染
     → 工具执行 → 结果反馈 → 下一轮
     → 交互暂停 (ask/approval) → 前端 InteractionBar → 用户响应 → 继续
-  → message_end → 持久化到 SQLite
+  → message_end → 持久化到 SQLAlchemy 数据库（本地 SQLite / 云端 PostgreSQL）
 ```
 
 ## 6. SSE 事件 (24 个)
@@ -166,7 +212,7 @@ workflow_failure
 - 两处都要包含全部 6 个分类：`file_ops, workspace, python_ops, web_ops, shell_ops, system`
 
 ### 7.3 启动后端用 127.0.0.1 不用 localhost
-- Vite 代理用 `127.0.0.1:8000`，不用 `localhost:8000`
+- Vite 代理用 `127.0.0.1:18481`，不用 `localhost:18481`
 
 ### 7.4 `showSaveFilePicker` 兼容性
 - 导出功能优先用 `showSaveFilePicker`（Chrome/Edge），fallback 到 `a.click()`
@@ -179,19 +225,19 @@ workflow_failure
 
 | 检查项 | 状态 |
 |--------|------|
-| 所有更改已提交 | ✅ |
-| 已推送到 GitHub | ✅ |
-| 后端编译/测试 | ✅ 16 passed |
-| 前端构建 | ✅ |
-| 前后端服务 | ⚠️ 需要手动启动 |
+| v2026.8.8 后端测试 | ✅ 发布基线 295 passed |
+| v2026.8.8 前端生产构建 | ✅ 发布基线通过 |
+| Python / Gateway 编译 | ✅ 发布基线通过 |
+| 当前工作树 | ⚠️ 交接时必须重新执行 `git status --short`，不要假定干净 |
+| Tokyo 服务 | ✅ 2026-08-08 只读核对：四个容器 healthy，8080/8090 health 通过；后续交接仍须重查 |
 
-## 9. 待办 / 下一个任务
+## 9. 下次交接前的必查项
 
-1. **前端 toast 系统** — `workflow_failure` SSE 事件已注册，但前端还未消费它显示 toast
-2. **InteractionBar 构建验证** — 上次构建有 TS2657 错误，Fragment 已包但未重新构建确认
-3. **DOCX 导出** — 第二阶段，目前只有 MD/TXT
-4. **文件预览页面** — 点击文件卡片没有专门预览
-5. **`write_to_file` 被禁用** — `_tool_configs` 中默认 true，但 `syncFromBackend` 可能覆盖
+1. 执行当前工作树的前端生产构建与后端测试；发布基线结果不能替代新改动验证。
+2. 在 Tokyo 分别检查 `vonish` 与 `vonishapp`，App 命令始终带 `--env-file app.env`。
+3. 用真实 OIDC 用户核对登录、回调、刷新、登出，并确认浏览器存储中没有 access/refresh token。
+4. 用两个租户验证会话、项目、工作区、工具、终端、浏览器和阅读器的所有权边界。
+5. 发布前备份 App 源码、前端静态文件、Gateway、PostgreSQL 与工作区；保留 `.predeploy-<release-id>` 到冒烟测试完成。
 
 ## 10. 关键配置
 
@@ -201,20 +247,38 @@ DEEPSEEK_API_KEY=sk-xxx
 DEEPSEEK_API_BASE=https://api.deepseek.com
 ```
 
+### 云端外部 OIDC
+```env
+AUTH_REQUIRED=true
+IS_CLOUD=true
+SECRET_KEY=use-a-strong-server-side-secret
+ALLOW_CLOUD_FULL_ACCESS=false
+CLOUD_WORKSPACE_ISOLATION=true
+ACCOUNT_OIDC_ISSUER=https://identity.example.com
+ACCOUNT_OIDC_CLIENT_ID=...
+ACCOUNT_OIDC_AUDIENCE=...
+ACCOUNT_OIDC_REDIRECT_URI=https://app.example.com/api/account/callback
+ACCOUNT_OIDC_API_CLIENT_ID=...
+ACCOUNT_OIDC_API_CLIENT_SECRET=...
+OFFICIAL_GATEWAY_ENABLED=true
+VONISH_GATEWAY_JWT_SECRET=must-match-the-gateway-environment
+```
+
+真实值只存在线上受保护的 `/opt/vonish/app/app.env`。本地无账号开发使用 `AUTH_REQUIRED=false`，不要创建本地密码用户。
+
 ### workspace_root
 默认 `project/workspaces/`，在 `core/config.py`，按需调整
 
 ### 数据库
-`project/backend/local_agent.db` (SQLite)，已 gitignored
+本地默认 `project/backend/local_agent.db`（SQLite，已 gitignored）；Tokyo 使用 `vonishapp` Compose 内部 PostgreSQL，不能只复制源码代替数据库备份。
 
 ## 11. Git 仓库
 
 - **URL**: https://github.com/evo-Vonish/vonish-agent
 - **用户名**: evo-Vonish
 - **邮箱**: kk13132424@outlook.com
-- **Token**: 系统内已有过 `ghp_Aapi...` (已从 remote URL 清除，push 时会用到 credential manager)
-- **分支**: main (唯一)
-- **总 commit**: 46 个
+- **凭据**: 使用系统 credential manager；文档、remote URL 和日志中不得出现 token
+- **主分支**: `main`
 
 ## 12. 快速命令
 
@@ -223,7 +287,7 @@ DEEPSEEK_API_BASE=https://api.deepseek.com
 cd project/frontend && npm run build
 
 # 启动后端
-cd project/backend && .venv\Scripts\python.exe -m uvicorn main:app --host 127.0.0.1 --port 8000
+cd project/backend && .venv\Scripts\python.exe -m uvicorn main:app --host 127.0.0.1 --port 18481
 
 # 启动前端
 cd project/frontend && npm run dev
@@ -233,6 +297,12 @@ cd project/backend && .venv\Scripts\python.exe -m pytest tests/ -q
 
 # 查看工具
 cd project/backend && .venv\Scripts\python.exe -c "from agent.tool_registry import register_default_tools, ToolRegistry; register_default_tools(); print(sorted(ToolRegistry().list_all()))"
+
+# Tokyo 平台栈
+cd /opt/vonish && docker compose -p vonish -f docker-compose.yml up -d --build
+
+# Tokyo App 栈（--env-file app.env 不能省略）
+cd /opt/vonish/app && docker compose --env-file app.env -p vonishapp -f docker-compose.app.yml up -d --build
 
 # 提交 (Windows cmd)
 echo msg > _cm && git add -A && git commit -F _cm && del _cm && git push

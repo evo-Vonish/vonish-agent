@@ -232,16 +232,11 @@ def __safe_open(file, mode="r", *args, **kwargs):
             "Writes must be within workspace: " + __WORKSPACE_STR
         )
 
-    if not is_write:
-        fpath = str(file)
-        if ".." in fpath:
-            try:
-                p = __sandbox_Path(fpath)
-                resolved = p.resolve() if p.is_absolute() else (__WORKSPACE / p).resolve()
-                if not (str(resolved) == __WORKSPACE_STR or str(resolved).startswith(__WORKSPACE_STR + sep)):
-                    raise PermissionError("Path escape blocked: " + fpath)
-            except (ValueError, OSError):
-                raise PermissionError("Invalid path: " + fpath)
+    if not is_write and not __is_safe(file):
+        raise PermissionError(
+            "Read access denied: " + str(file) + ". "
+            "Reads must be within workspace: " + __WORKSPACE_STR
+        )
 
     return __sandbox_os.__orig_open(file, mode, *args, **kwargs)
 
@@ -256,13 +251,8 @@ def __safe_path_open(self, mode="r", buffering=-1, encoding=None, errors=None, n
     sep = __sandbox_os.sep
     if is_write and not __is_safe(p_str):
         raise PermissionError("Write access denied: " + p_str)
-    if not is_write and ".." in p_str:
-        try:
-            resolved = self.resolve() if self.is_absolute() else (__WORKSPACE / self).resolve()
-            if not (str(resolved) == __WORKSPACE_STR or str(resolved).startswith(__WORKSPACE_STR + sep)):
-                raise PermissionError("Path escape blocked: " + p_str)
-        except (ValueError, OSError):
-            raise PermissionError("Invalid path: " + p_str)
+    if not is_write and not __is_safe(p_str):
+        raise PermissionError("Read access denied: " + p_str)
     return _orig_pathlib_open(self, mode, buffering, encoding, errors, newline)
 __sandbox_Path.open = __safe_path_open
 

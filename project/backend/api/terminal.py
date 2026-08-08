@@ -52,10 +52,12 @@ from pathlib import Path
 from typing import Any, Optional
 
 from fastapi import APIRouter, Query, WebSocket, WebSocketDisconnect
-from fastapi.security import HTTPAuthorizationCredentials
 
-from core.auth import User, get_current_user
+from core.auth import User, authenticate_connection
+from services.account_session_service import SESSION_COOKIE
+from core.authz import enforce_owner_scope, get_owned_conversation, require_workspace_access
 from core.logging import get_logger
+from db.session import get_session_maker
 from services.git_service import WorkspaceGitError, workspace_root
 
 logger = get_logger(__name__)
@@ -113,10 +115,8 @@ def _shell_argv() -> list[str]:
 async def _authenticate_ws(websocket: WebSocket, token: Optional[str]) -> Optional[User]:
     """Resolve the current user for a WebSocket handshake.
 
-    Browsers cannot attach an ``Authorization`` header to a WebSocket upgrade,
-    so a ``token`` query param is accepted as an equivalent bearer credential.
-    Falls back to whatever ``get_current_user`` returns (the dev user when
-    ``AUTH_REQUIRED`` is off), keeping parity with the HTTP routes.
+    Same-origin browser sessions arrive as HttpOnly cookies. A bearer query
+    parameter remains accepted for non-browser OIDC clients.
     """
     header = websocket.headers.get("authorization", "")
     raw = ""
@@ -125,11 +125,11 @@ async def _authenticate_ws(websocket: WebSocket, token: Optional[str]) -> Option
     elif token:
         raw = token.strip()
 
-    credentials = (
-        HTTPAuthorizationCredentials(scheme="Bearer", credentials=raw) if raw else None
-    )
     try:
-        return await get_current_user(credentials)
+        return await authenticate_connection(
+            access_token=raw,
+            session_secret=websocket.cookies.get(SESSION_COOKIE, ""),
+        )
     except Exception:
         return None
 
@@ -398,6 +398,33 @@ async def terminal_ws(
     # The workspace id defaults to the conversation id, matching how every other
     # workspace route treats WORKSPACE_ROOT/<conversation_id> as the root.
     ws_id = (workspace_id or conversation_id or "").strip()
+    if not ws_id:
+        await _safe_send(websocket, {"type": "exit", "code": -1})
+        await websocket.close(code=1008)
+        return
+
+    if enforce_owner_scope():
+        from fastapi import HTTPException
+        from uuid import UUID as _UUID
+
+        try:
+            async with get_session_maker()() as session:
+                await require_workspace_access(session, user, ws_id)
+                try:
+                    _UUID(conversation_id)
+                except ValueError:
+                    pass
+                else:
+                    await get_owned_conversation(session, user, conversation_id)
+        except HTTPException:
+            await _safe_send(
+                websocket,
+                {"type": "stdout", "data": "[terminal] workspace access denied\r\n"},
+            )
+            await _safe_send(websocket, {"type": "exit", "code": -1})
+            await websocket.close(code=1008)
+            return
+
     try:
         cwd = workspace_root(ws_id)
     except WorkspaceGitError as exc:

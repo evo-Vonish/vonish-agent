@@ -23,12 +23,15 @@ export function Tooltip({ content, children, position = 'top', className }: Tool
       className={cn('relative inline-flex', className)}
       onMouseEnter={() => setShow(true)}
       onMouseLeave={() => setShow(false)}
+      onFocusCapture={() => setShow(true)}
+      onBlurCapture={() => setShow(false)}
     >
       {children}
       {show && (
         <div
+          role="tooltip"
           className={cn(
-            'absolute z-50 px-2.5 py-1.5 text-xs rounded-md bg-surface-elevated text-foreground border border-border shadow-lg whitespace-nowrap pointer-events-none',
+            'pointer-events-none absolute z-50 whitespace-nowrap rounded-md border border-white/[0.12] bg-surface-elevated px-2.5 py-1.5 text-[11.5px] font-medium text-foreground shadow-[0_10px_30px_rgba(0,0,0,0.38)]',
             posClasses[position]
           )}
         >

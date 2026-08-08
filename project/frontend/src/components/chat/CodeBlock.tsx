@@ -142,8 +142,10 @@ export function DiffViewer({ code }: { code: string }) {
       <div className="va-diff-scroll">
         {rows.map((row, index) => (
           <div key={`${index}-${row.text}`} className={cn('va-diff-row', `is-${row.kind}`)}>
-            <span className="va-diff-num">{row.oldLine ?? ''}</span>
-            <span className="va-diff-num">{row.newLine ?? ''}</span>
+            <span className="va-diff-gutter">
+              <span>{row.oldLine ?? ''}</span>
+              <span>{row.newLine ?? ''}</span>
+            </span>
             <span className="va-diff-mark">{row.kind === 'add' ? '+' : row.kind === 'delete' ? '-' : row.kind === 'hunk' ? '@' : ''}</span>
             <code className="va-diff-code">{row.text}</code>
           </div>

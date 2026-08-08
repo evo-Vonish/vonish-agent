@@ -22,7 +22,7 @@ export function ModeDrawer() {
       {/* click-away backdrop */}
       <div className="fixed inset-0 z-30" onClick={() => setOpen(false)} />
 
-      <div className="absolute bottom-full left-0 z-40 mb-2 w-[360px] overflow-hidden rounded-[13px] border border-border bg-surface shadow-[0_22px_50px_rgba(0,0,0,0.6)] duration-200 animate-in fade-in slide-in-from-bottom-2">
+      <div className="absolute bottom-full left-0 z-40 mb-2 w-[calc(100vw-24px)] max-w-[360px] overflow-hidden rounded-2xl border border-border bg-surface shadow-[0_22px_50px_rgba(0,0,0,0.6)] duration-200 animate-in fade-in slide-in-from-bottom-2">
         {/* header */}
         <div className="flex items-center gap-2.5 border-b border-border px-3.5 py-3">
           <span className="font-mono text-[10.5px] tracking-[0.08em] text-foreground-muted">能力卡片 · CAPABILITIES</span>
@@ -39,7 +39,8 @@ export function ModeDrawer() {
           <button
             type="button"
             onClick={() => setOpen(false)}
-            className="rounded-md p-0.5 text-foreground-muted transition-colors hover:bg-white/10 hover:text-foreground"
+            className="grid h-10 w-10 place-items-center rounded-md text-foreground-muted transition-colors hover:bg-white/10 hover:text-foreground sm:h-auto sm:w-auto sm:p-0.5"
+            aria-label="关闭能力卡片"
           >
             <X className="h-3.5 w-3.5" />
           </button>
@@ -66,13 +67,13 @@ export function ModeDrawer() {
         )}
 
         {/* grouped tree list */}
-        <div className="max-h-[280px] overflow-y-auto p-1.5">
+        <div className="va-mobile-scroll max-h-[min(42dvh,280px)] overflow-y-auto p-1.5 sm:max-h-[280px]">
           {COMPOSER_MODE_GROUPS.map((group) => {
             const modes = COMPOSER_MODES.filter((m) => m.group === group);
             if (modes.length === 0) return null;
             return (
               <div key={group}>
-                <div className="px-2 pb-0.5 pt-2.5 font-mono text-[9px] tracking-[0.15em] text-foreground-muted">
+                <div className="px-2 pb-0.5 pt-2.5 font-mono text-[10px] tracking-[0.14em] text-foreground-muted">
                   {group}
                 </div>
                 {modes.map((mode) => {
@@ -83,7 +84,7 @@ export function ModeDrawer() {
                       type="button"
                       onClick={() => toggleMode(mode.id)}
                       title={mode.description}
-                      className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[12.5px] text-foreground-muted transition-colors hover:bg-white/[0.04]"
+                      className="flex min-h-11 w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[12.5px] text-foreground-muted transition-colors hover:bg-white/[0.04] sm:min-h-0"
                     >
                       <span
                         className={cn(
@@ -105,11 +106,11 @@ export function ModeDrawer() {
 
         {/* footer */}
         <div className="flex items-center justify-between border-t border-border px-3.5 py-2.5">
-          <span className="text-[10.5px] text-foreground-subtle">随下一条消息发送 · 发送后自动移除</span>
+          <span className="min-w-0 truncate text-[10.5px] text-foreground-subtle">随下一条消息发送 · 发送后自动移除</span>
           <button
             type="button"
             onClick={() => setOpen(false)}
-            className="rounded-md border border-border px-2.5 py-1 font-mono text-[11px] text-foreground-muted transition-colors hover:border-primary/40 hover:text-primary"
+            className="min-h-10 rounded-md border border-border px-3 py-1 font-mono text-[11px] text-foreground-muted transition-colors hover:border-primary/40 hover:text-primary sm:min-h-0 sm:px-2.5"
           >
             完成
           </button>
@@ -140,7 +141,7 @@ export function ModeChips({ stacked = false }: { stacked?: boolean }) {
         return (
           <div
             key={id}
-            className="group flex min-w-[150px] max-w-[260px] items-center gap-2 rounded-[9px] border border-primary/30 bg-primary/[0.06] py-2 pl-2.5 pr-1.5 text-left text-primary"
+            className="group flex min-w-[150px] max-w-[260px] items-center gap-2 rounded-md border border-primary/30 bg-primary/[0.06] py-2 pl-2.5 pr-1.5 text-left text-primary"
             title={mode.description}
           >
             <span className="grid h-7 w-7 shrink-0 place-items-center rounded-md border border-primary/20 bg-primary/[0.08]">

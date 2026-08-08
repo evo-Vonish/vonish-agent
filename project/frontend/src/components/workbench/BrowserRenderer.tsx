@@ -111,7 +111,7 @@ export function BrowserRenderer({ tab }: { tab: WorkbenchTab }) {
 
         <div className="flex min-h-0 flex-col overflow-hidden">
           <section className="flex min-h-0 flex-1 flex-col overflow-hidden border-b border-border">
-            <header className="flex shrink-0 items-center gap-2 border-b border-border bg-white/[0.02] px-3 py-1.5 font-mono text-[9px] tracking-[2px] text-foreground-subtle">
+            <header className="flex shrink-0 items-center gap-2 border-b border-border bg-white/[0.02] px-3 py-1.5 font-mono text-[10px] tracking-[1.8px] text-foreground-subtle">
               <MousePointerClick className="h-3 w-3 text-primary" />
               动作结果
               {action?.success === true && <CheckCircle2 className="ml-auto h-3.5 w-3.5 text-success" />}
@@ -126,7 +126,7 @@ export function BrowserRenderer({ tab }: { tab: WorkbenchTab }) {
           </section>
 
           <section className="flex min-h-0 flex-1 flex-col overflow-hidden">
-            <header className="flex shrink-0 items-center gap-2 border-b border-border bg-white/[0.02] px-3 py-1.5 font-mono text-[9px] tracking-[2px] text-foreground-subtle">
+            <header className="flex shrink-0 items-center gap-2 border-b border-border bg-white/[0.02] px-3 py-1.5 font-mono text-[10px] tracking-[1.8px] text-foreground-subtle">
               <RefreshCcw className="h-3 w-3 text-primary" />
               无障碍元素
               <span className="ml-auto font-mono text-[10px] text-foreground-subtle">{elements.length}</span>

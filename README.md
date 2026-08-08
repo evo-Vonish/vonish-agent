@@ -5,6 +5,7 @@ AI Agent Workbench — a complete development environment where AI models execut
 ## Table of Contents
 
 - [Features](#features)
+- [v2026.8.8 Release](#v202688-release)
 - [Quick Start](#quick-start)
 - [Architecture](#architecture)
 - [Configuration](#configuration)
@@ -17,7 +18,7 @@ AI Agent Workbench — a complete development environment where AI models execut
 
 ### Agent Core
 
-- **Multi-model** — DeepSeek V4 Pro, Kimi K2.7 Code, GLM-5.2 with extensible adapter
+- **Multi-model** — DeepSeek V4 Pro, Kimi K3 Max, GLM-5.2 with extensible adapter
 - **Agent Loop** — Multi-round tool execution with native function calling and structured execution segments
 - **24 SSE Events** — text, thinking, tool_call, tool_result, segment_start/update/end, step_start/delta/end, workflow_error, context_usage
 - **SQLite Persistence** — Conversations, messages, tool calls survive restarts
@@ -69,8 +70,35 @@ AI Agent Workbench — a complete development environment where AI models execut
 - **Config Panel** — Model / Context / Task / Permission accessible from input row
 - **Conversation Sidebar** — Search, rename, delete, export (MD/TXT), workspace file tree
 - **Export** — Full conversation export with tool results, thinking, execution steps
-- **Welcome Screen** — Typewriter cycle with task prompts
+- **Welcome Screen** — Quiet, static empty state with a compact composer
 - **Tool Management** — Enable/disable per tool with category grouping
+
+## v2026.8.8 Release
+
+### External identity and tenant boundary
+
+- The local account service, password login, and local account data source have been removed. The application keeps the stable `/api/account/*` boundary while delegating account lifecycle to standard OIDC; the current cloud provider is ZITADEL.
+- Cloud authentication uses an HttpOnly BFF session. OIDC access and refresh tokens stay on the backend and are no longer stored in browser `localStorage`.
+- Local development remains account-free: `AUTH_REQUIRED=false` supplies one fixed development principal. A cloud process must use `AUTH_REQUIRED=true` and `IS_CLOUD=true`; startup fails closed when OIDC, tenant isolation, application secrets, or Gateway signing are incomplete.
+- Conversations, projects, workspaces, tools, terminals, browser sessions, and reader resources enforce owner checks in multi-tenant mode. Registration, login, MFA, recovery, and suspension remain the identity provider's responsibility.
+
+### Kimi K3 Max
+
+- The public model ID is `kimi-k3`, with a 1,048,576-token context window.
+- Kimi requests send top-level `reasoning_effort=max`, and tool continuations preserve `reasoning_content`.
+- Legacy reads using `kimi-k2-7` or `kimi-k2.7-code` map to K3; model selectors expose only Kimi K3.
+
+### Desktop, mobile, and performance
+
+- The desktop shell now follows a restrained Codex-like scale: edge-aligned sidebar, 768px conversation column, 64px empty-state composer, compact workbench tabs/settings, and consistent typography, spacing, radii, and solid black/gray card levels.
+- Assistant output returns to a flat reading flow. Tool, thinking, execution, interaction, and Todo surfaces no longer use decorative timelines, dashed frames, sheen effects, or heavy shadows.
+- Mobile support covers safe areas, soft keyboards, drawer navigation, composer placement, touch targets, and horizontal overflow. Desktop, split view, and a 390px viewport were audited.
+- The black/gray, warm-white, and amber palette remains. Mobile grids, breathing glows, typewriter wipes, and persistent decorative animation were removed.
+- Workbench/design features are lazy-loaded, streaming animation frames stop after catch-up, no-op resize work was removed, and production source maps are disabled. The main bundle moved from about 2.33 MB / gzip 713 KB to about 1.12 MB / gzip 332 KB in the release build.
+
+### Release verification and deployment
+
+The v2026.8.8 release baseline passed the frontend production build, 295 backend tests, the full Python compile check, and Gateway compilation. The deployment target is xiaowo / Tokyo. See [deploy/DEPLOY.md](deploy/DEPLOY.md) for the two-stack Compose procedure, mandatory `app.env` handling, backup, health checks, and rollback.
 
 ## Quick Start
 
@@ -96,13 +124,13 @@ python -m venv .venv
 .venv\Scripts\activate  # Windows
 pip install -r requirements.txt
 python main.py
-# → http://127.0.0.1:8000
+# → http://127.0.0.1:18481 (the value in project/backend/.env.example)
 
 # Terminal 2 — Frontend
 cd project/frontend
 npm install
 npm run dev
-# → http://127.0.0.1:5173
+# → http://127.0.0.1:18473
 ```
 
 ## Architecture
@@ -191,6 +219,28 @@ Configure via left-sidebar Settings button → API Config panel, or environment:
 DEEPSEEK_API_KEY=sk-xxx
 DEEPSEEK_API_BASE=https://api.deepseek.com
 ```
+
+### External identity
+
+Do not add a second local password database. Local development uses `AUTH_REQUIRED=false`. A cloud deployment uses an external OIDC application and at minimum configures:
+
+```env
+AUTH_REQUIRED=true
+IS_CLOUD=true
+SECRET_KEY=use-a-strong-server-side-secret
+ALLOW_CLOUD_FULL_ACCESS=false
+CLOUD_WORKSPACE_ISOLATION=true
+ACCOUNT_OIDC_ISSUER=https://identity.example.com
+ACCOUNT_OIDC_CLIENT_ID=...
+ACCOUNT_OIDC_AUDIENCE=...
+ACCOUNT_OIDC_REDIRECT_URI=https://app.example.com/api/account/callback
+ACCOUNT_OIDC_API_CLIENT_ID=...
+ACCOUNT_OIDC_API_CLIENT_SECRET=...
+OFFICIAL_GATEWAY_ENABLED=true
+VONISH_GATEWAY_JWT_SECRET=must-match-the-gateway-environment
+```
+
+Keep OIDC credentials, `SECRET_KEY`, and `VONISH_GATEWAY_JWT_SECRET` server-side. The Tokyo compatibility callback `/auth/callback` is rewritten by Caddy to `/api/account/callback`.
 
 ### Context Profiles
 
@@ -339,6 +389,9 @@ Detailed documentation in `project/docs/`:
 | [workspace.md](project/docs/workspace.md) | Workspace isolation design |
 | [SPEC.md](project/docs/SPEC.md) | Technical specification |
 | [project-map.md](project/docs/project-map.md) | Code navigation guide |
+| [deploy/DEPLOY.md](deploy/DEPLOY.md) | Tokyo deployment, backup, health checks, and rollback |
+| [HANDOVER.md](HANDOVER.md) | Current release handover and operational boundary |
+| [CHANGELOG.md](CHANGELOG.md) | CalVer release history |
 
 ## License
 

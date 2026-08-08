@@ -303,7 +303,7 @@ function ImageCandidateView({ result }: { result: unknown }) {
             )}
             <span
               className={cn(
-                'absolute bottom-1 left-1 rounded-full px-1.5 py-0.5 font-mono-code text-[8px] tracking-wide backdrop-blur',
+                'absolute bottom-1 left-1 rounded-full px-1.5 py-0.5 font-mono-code text-[10px] tracking-wide backdrop-blur',
                 item.licenseStatus === 'cleared'
                   ? 'bg-success/20 text-success'
                   : item.licenseStatus === 'blocked'
@@ -314,7 +314,7 @@ function ImageCandidateView({ result }: { result: unknown }) {
               {item.licenseStatus}
             </span>
             {item.width && item.height && (
-              <span className="absolute bottom-1 right-1 rounded bg-black/40 px-1 py-0.5 font-mono-code text-[8px] text-foreground/70">
+              <span className="absolute bottom-1 right-1 rounded bg-black/40 px-1 py-0.5 font-mono-code text-[10px] text-foreground/70">
                 {item.width}x{item.height}
               </span>
             )}
@@ -517,16 +517,15 @@ export function ToolCard({ tool, className }: ToolCardProps) {
   return (
     <div
       className={cn(
-        'group/toolrow relative rounded-[9px] border bg-primary/[0.02] transition-colors',
-        tool.status === 'error' ? 'border-error/25' : 'border-border hover:border-border-hover',
+        'group/toolrow relative w-full',
         className,
       )}
     >
-      <div className="flex items-center gap-2.5 px-3 py-2">
+      <div className="flex min-h-7 items-center gap-2 px-0.5">
         <button
           type="button"
           onClick={() => disclosure.toggle()}
-          className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
+          className="flex min-w-0 flex-1 items-center gap-2 text-left"
         >
           <span className="w-3.5 shrink-0 text-center" style={{ color: config.color }}>
             {tool.status === 'running' ? (
@@ -537,9 +536,9 @@ export function ToolCard({ tool, className }: ToolCardProps) {
               <Icon className="h-3.5 w-3.5" />
             )}
           </span>
-          <span className="shrink-0 font-mono-code text-[11.5px] text-foreground">{tool.name}</span>
+          <span className="shrink-0 font-mono-code text-[12.5px] font-medium text-foreground">{tool.name}</span>
           <span
-            className="execution-title min-w-0 flex-1 truncate text-[11px] text-foreground-subtle"
+            className="execution-title min-w-0 flex-1 truncate text-[12.5px] text-foreground-muted"
             data-motion={disclosure.titleMotion}
             data-tone={disclosure.tone}
             data-kind={tool.name === 'shell_command' || tool.name === 'powershell' || tool.name === 'cmd' || tool.name === 'ipython' ? 'command' : tool.name.startsWith('web_') ? 'web' : 'tool'}
@@ -548,12 +547,12 @@ export function ToolCard({ tool, className }: ToolCardProps) {
             <span className="ml-1">{title}</span>
           </span>
           {tool.duration !== undefined && (
-            <span className="shrink-0 font-mono-code text-[9.5px] text-foreground-subtle">
+            <span className="shrink-0 font-mono-code text-[10.5px] text-foreground-subtle">
               {formatDuration(tool.duration)}
             </span>
           )}
           <ChevronRight
-            className="h-3 w-3 shrink-0 text-foreground-subtle transition-transform duration-200"
+            className="h-3.5 w-3.5 shrink-0 text-foreground-subtle transition-transform duration-200"
             style={{ transform: expanded ? 'rotate(90deg)' : 'rotate(0deg)' }}
           />
         </button>
@@ -572,18 +571,18 @@ export function ToolCard({ tool, className }: ToolCardProps) {
       <ExecutionCollapse open={expanded}>
         <div
           className={cn(
-            'codex-panel-reveal border-t border-dashed px-3 py-2.5',
-            tool.status === 'error' ? 'border-error/20' : 'border-border',
+            'codex-panel-reveal mt-1.5 rounded-md border bg-[#1C1D20] px-3 py-2.5',
+            tool.status === 'error' ? 'border-error/25' : 'border-white/[0.08]',
           )}
         >
-          <div className="mb-2 flex items-center gap-2 font-mono-code text-[9.5px] uppercase tracking-[1.5px] text-foreground-subtle">
+          <div className="mb-2 flex items-center gap-2 text-[11.5px] font-medium text-foreground-subtle">
             <Icon className="h-3 w-3" style={{ color: config.color }} />
             {panelTitle(tool.name)}
           </div>
-          <div className="max-h-[360px] space-y-3 overflow-auto font-mono text-sm leading-6">
+          <div className="max-h-[420px] space-y-3 overflow-auto font-mono text-[12.5px] leading-5">
             {tool.status === 'running' && tool.argumentsRaw ? (
               <div>
-                <span className="font-mono-code text-[10.5px] uppercase tracking-[0.08em] text-foreground-subtle">参数</span>
+                <span className="font-sans text-[11.5px] font-medium text-foreground-subtle">参数</span>
                 <pre className="mt-1 whitespace-pre-wrap break-words text-foreground-muted">
                   <SmoothStreamingText text={tool.argumentsRaw} active chunkSize={4} />
                 </pre>
@@ -591,21 +590,21 @@ export function ToolCard({ tool, className }: ToolCardProps) {
             ) : (
               argsText && (
                 <div>
-                  <span className="font-mono-code text-[10.5px] uppercase tracking-[0.08em] text-foreground-subtle">参数</span>
+                  <span className="font-sans text-[11.5px] font-medium text-foreground-subtle">参数</span>
                   <pre className="mt-1 whitespace-pre-wrap break-words text-foreground-muted">{argsText}</pre>
                 </div>
               )
             )}
             {tool.result !== undefined && (
               <div>
-                <span className="font-mono-code text-[10.5px] uppercase tracking-[0.08em] text-foreground-subtle">结果</span>
+                <span className="font-sans text-[11.5px] font-medium text-foreground-subtle">结果</span>
                 <div className="mt-1">{structuredResult}</div>
                 {!showStructuredResult && <pre className="mt-1 whitespace-pre-wrap break-words text-foreground-muted">{resultText}</pre>}
               </div>
             )}
             {tool.error && (
               <div>
-                <span className="font-mono-code text-[10.5px] uppercase tracking-[0.08em] text-error/70">错误</span>
+                <span className="font-sans text-[11.5px] font-medium text-error/70">错误</span>
                 <pre className="mt-1 whitespace-pre-wrap break-words text-error">{tool.error}</pre>
               </div>
             )}

@@ -2,7 +2,6 @@ import { useState } from 'react';
 import {
   ArrowUpRight,
   Check,
-  ChevronRight,
   Copy,
   FileCode2,
   FileSpreadsheet,
@@ -19,12 +18,12 @@ import {
 import { cn } from '@/lib/utils';
 import { formatBytes, copyToClipboard } from '@/lib/utils';
 import type { ArtifactRef, Message, MessageSegment, Reference, UploadedFileMeta } from '@/types';
-import { useI18n } from '@/i18n';
 import { useChatStore } from '@/stores/chatStore';
 import { useScopedConversationId, useScopedIsStreaming } from '@/hooks/useConversationScope';
 import { useWorkbenchStore } from '@/stores/workbenchStore';
 import { useReferenceStore, type NewReference } from '@/stores/referenceStore';
 import { useInlinePromptStore } from '@/stores/inlinePromptStore';
+import { useUIStore } from '@/stores/uiStore';
 import { MarkdownRenderer } from './MarkdownRenderer';
 import { useSmoothStream } from '@/lib/useSmoothStream';
 import { ToolCard } from './ToolCard';
@@ -51,19 +50,12 @@ export function AssistantTextBlock({ content, streaming = false }: { content: st
   return (
     <div
       className={cn(
-        'mb-1 w-full rounded-[11px] border px-3.5 py-3 text-[14.5px] leading-[1.62] text-[#EAE5DA] transition-colors',
-        streaming
-          ? 'border-[#E3A455]/20 bg-[rgba(22,19,14,0.6)]'
-          : 'border-white/[0.09] bg-[rgba(16,17,19,0.55)]',
+        'mb-2 w-full text-[15px] leading-6 text-[#EAE5DA]',
+        streaming && 'text-foreground',
       )}
     >
-      {streaming && (
-        <div className="mb-1.5 flex items-center gap-2">
-          <span className="font-mono-code text-[9.5px] uppercase tracking-[2px] text-[#E3A455]">vonish</span>
-        </div>
-      )}
       <div data-quote-source="chat" className={streaming ? 'stream-caret-host' : undefined}>
-        <MarkdownRenderer content={streaming ? shown : content} />
+        <MarkdownRenderer content={streaming ? shown : content} className="text-[15px] leading-6" />
       </div>
     </div>
   );
@@ -155,7 +147,7 @@ function CardActions({ draft, copyText }: { draft: NewReference; copyText: strin
           event.stopPropagation();
           addReference(draft);
         }}
-        className="rounded-md p-1 text-[#8B8578] transition-colors hover:bg-[#E3A455]/10 hover:text-[#E3A455]"
+        className="rounded-md p-1 text-foreground-subtle transition-colors hover:bg-primary/10 hover:text-primary"
         title="引用"
       >
         <MessageSquareQuote className="h-3 w-3" />
@@ -166,14 +158,14 @@ function CardActions({ draft, copyText }: { draft: NewReference; copyText: strin
           event.stopPropagation();
           openPrompt(draft, elementPopoverPosition(event.currentTarget, 340, 150));
         }}
-        className="rounded-md p-1 text-[#8B8578] transition-colors hover:bg-[#E3A455]/10 hover:text-[#E3A455]"
+        className="rounded-md p-1 text-foreground-subtle transition-colors hover:bg-primary/10 hover:text-primary"
         title="回复"
       >
         <Sparkles className="h-3 w-3" />
       </button>
       <CopyButton
         text={copyText}
-        className="rounded-md p-1 text-[#8B8578] transition-colors hover:bg-[#E3A455]/10 hover:text-[#E3A455]"
+        className="rounded-md p-1 text-foreground-subtle transition-colors hover:bg-primary/10 hover:text-primary"
         iconClass="h-3 w-3"
       />
     </span>
@@ -208,7 +200,7 @@ function FileCard({ file, conversationId }: { file: UploadedFileMeta; conversati
         if ((event.key === 'Enter' || event.key === ' ') && canOpen) openFile();
       }}
       className={cn(
-        'group flex max-w-[320px] items-center gap-2 rounded-[10px] border px-2.5 py-2 text-left text-xs transition-colors',
+        'group flex max-w-[320px] items-center gap-2 rounded-lg border px-2.5 py-2 text-left text-xs transition-colors',
         file.status === 'failed'
           ? 'border-error/30 bg-error/10 text-error'
           : 'border-white/[0.14] bg-[rgba(16,17,19,0.6)] text-foreground hover:border-[#E3A455]/40 hover:bg-white/[0.04]',
@@ -287,7 +279,7 @@ function ModeHistoryCard({ modeId }: { modeId: string }) {
   const Icon = mode.icon;
   return (
     <div
-      className="flex max-w-[280px] items-center gap-2 rounded-[10px] border border-primary/25 bg-primary/[0.05] px-2.5 py-2 text-left"
+      className="flex max-w-[280px] items-center gap-2 rounded-lg border border-primary/25 bg-primary/[0.05] px-2.5 py-2 text-left"
       title={mode.description}
     >
       <span className="grid h-7 w-7 shrink-0 place-items-center rounded-md border border-primary/20 bg-primary/[0.08] text-primary">
@@ -346,12 +338,12 @@ function ArtifactCard({ artifact }: { artifact: ArtifactRef }) {
   };
   const typeLabel = artifactTypeLabel(artifact);
   return (
-    <div className="group/artifact hoverable relative my-1 w-full max-w-[680px] overflow-hidden rounded-xl border border-[#E3A455]/45 bg-gradient-to-b from-[rgba(30,25,17,0.96)] to-[rgba(20,17,12,0.96)] text-xs text-[#EAE5DA] shadow-[0_2px_10px_rgba(0,0,0,0.25)] transition-all duration-200 hover:border-[#E3A455]/70 hover:shadow-[0_14px_34px_-12px_rgba(227,164,85,0.30)]">
+    <div className="group/artifact hoverable relative my-1 w-full max-w-[680px] overflow-hidden rounded-xl border border-white/[0.12] bg-surface text-xs text-[#EAE5DA] shadow-[0_2px_10px_rgba(0,0,0,0.22)] transition-colors hover:border-[#E3A455]/40">
       <div className="pointer-events-none absolute -top-3.5 right-3 z-10 flex items-center gap-0.5 rounded-lg border border-white/[0.14] bg-[#101113] p-[3px] opacity-0 shadow-[0_8px_20px_rgba(0,0,0,0.4)] transition-all duration-150 group-hover/artifact:pointer-events-auto group-hover/artifact:translate-y-0 group-hover/artifact:opacity-100">
         <CardActions draft={draft} copyText={draft.preview} />
       </div>
 
-      <div className="flex items-center gap-2 border-b border-[#E3A455]/20 px-3.5 py-2">
+      <div className="flex items-center gap-2 border-b border-white/[0.08] px-3.5 py-2">
         <span className="h-[6px] w-[6px] shrink-0 rotate-45 bg-[#E3A455]" />
         <span className="font-mono-code text-[9.5px] uppercase tracking-[1.5px] text-[#E3A455]">交付 · deliver</span>
       </div>
@@ -366,7 +358,7 @@ function ArtifactCard({ artifact }: { artifact: ArtifactRef }) {
         className="flex items-center gap-3.5 px-4 py-3.5 text-left"
         data-quote-card="artifact"
       >
-        <div className="flex h-[54px] w-[74px] shrink-0 flex-col items-center justify-center gap-1 rounded-lg border border-[#E3A455]/30 bg-gradient-to-br from-[#2C2417] to-[#191309] text-[#F0B96B] shadow-[inset_0_1px_0_rgba(240,185,107,0.12),0_2px_8px_rgba(0,0,0,0.30)] ring-1 ring-inset ring-[#E3A455]/10 transition-transform duration-200 group-hover/artifact:scale-[1.03]">
+        <div className="flex h-[54px] w-[74px] shrink-0 flex-col items-center justify-center gap-1 rounded-lg border border-white/[0.10] bg-white/[0.035] text-[#F0B96B]">
           <ArtifactIcon artifact={artifact} />
         </div>
         <div className="min-w-0 flex-1">
@@ -376,20 +368,15 @@ function ArtifactCard({ artifact }: { artifact: ArtifactRef }) {
               {typeLabel}
             </span>
           </div>
-          <div className="mt-1.5 flex items-center gap-2 text-[11px]">
-            <span className="inline-flex items-center gap-1 rounded-full border border-[#E3A455]/25 bg-[#E3A455]/10 px-2 py-[1px] font-medium text-[#F0B96B]">
-              ✓ 已交付
-            </span>
-            {artifact.size !== undefined && (
-              <span className="text-[#8B8578]">{formatBytes(artifact.size)}</span>
-            )}
-          </div>
+          {artifact.size !== undefined && (
+            <div className="mt-1.5 text-[11px] text-foreground-subtle">{formatBytes(artifact.size)}</div>
+          )}
           {artifact.description && (
-            <div className="mt-1.5 line-clamp-2 max-w-[420px] text-[11.5px] leading-5 text-[#8B8578]">
+            <div className="mt-1.5 line-clamp-2 max-w-[420px] text-[11.5px] leading-5 text-foreground-subtle">
               {artifact.description}
             </div>
           )}
-          <div className="mt-1.5 truncate font-mono-code text-[10px] text-[#6E6960]">{artifact.path}</div>
+          <div className="mt-1.5 truncate font-mono-code text-[10px] text-foreground-subtle">{artifact.path}</div>
         </div>
         <button
           type="button"
@@ -403,19 +390,12 @@ function ArtifactCard({ artifact }: { artifact: ArtifactRef }) {
           在 Workbench 打开
         </button>
       </div>
-
-      <div className="flex items-center justify-between border-t border-white/[0.06] bg-black/10 px-4 py-2 text-[11px] text-[#8f8780]">
-        <span>已提交到右侧工作台，可预览、选择内容并引用修改</span>
-        <span className="inline-flex items-center gap-1 text-[#bfa08a]">
-          打开
-          <ChevronRight className="h-3.5 w-3.5" />
-        </span>
-      </div>
     </div>
   );
 }
 
 export function MessageBubble({ message, className, dimmed }: MessageBubbleProps) {
+  const isMobile = useUIStore((s) => s.isMobile);
   const isUser = message.role === 'user';
   const isAssistant = message.role === 'assistant';
   const hasContent = message.content && message.content.length > 0;
@@ -425,8 +405,6 @@ export function MessageBubble({ message, className, dimmed }: MessageBubbleProps
     !hasSegments && message.toolCalls
       ? message.toolCalls.map((tool) => ({ id: `tool-${tool.id}`, type: 'tool' as const, tool }))
       : [];
-  const isRecentUserMessage = isUser && Date.now() - message.timestamp < 1500;
-  const { t } = useI18n();
   // Scope-aware: no provider (center panel) → this is `currentConversationId`, so
   // every read below is unchanged. Inside a ConversationScopeProvider (side panel)
   // it targets the scoped conversation instead.
@@ -454,7 +432,7 @@ export function MessageBubble({ message, className, dimmed }: MessageBubbleProps
     if (!hasContent) return null;
     return (
       <div data-msg-id={message.id} className={cn('flex justify-center py-2', className)}>
-        <span className="max-w-[80%] select-none text-center text-[11px] text-[#6E6960]">
+        <span className="max-w-[80%] select-none text-center text-[11px] text-foreground-subtle">
           {message.content}
         </span>
       </div>
@@ -488,35 +466,26 @@ export function MessageBubble({ message, className, dimmed }: MessageBubbleProps
     <div
       data-msg-id={message.id}
       className={cn(
-        'group flex py-2.5 transition-all duration-300',
+        'group flex py-3 transition-opacity duration-150',
         isUser && 'flex-row-reverse',
         dimmed && 'pointer-events-none select-none opacity-30',
         className,
       )}
     >
-      <div className={cn('min-w-0', isUser ? 'ml-auto flex w-auto max-w-[76%] flex-col items-end' : 'flex-1')}>
-        <span className="font-mono-code mb-1.5 select-none text-[9.5px] uppercase tracking-[1.5px] text-[#6E6960]">
-          {isUser ? t('user.label') : isAssistant ? t('assistant.label') : t('system.label')}
-        </span>
-
+      <div className={cn('min-w-0', isUser ? 'ml-auto flex w-auto max-w-[94%] flex-col items-end sm:max-w-[88%]' : 'flex-1')}>
         {isUser && hasContent && (
-          <div className={cn('group/user relative mb-1 max-w-full', isRecentUserMessage && 'message-user-dock')}>
+          <div className="group/user relative mb-1 max-w-full">
             <div
               data-quote-source="chat"
               data-quote-msg={message.id}
-              className="max-w-full rounded-[11px] rounded-tr px-4 py-3 text-left text-[#EAE5DA] shadow-[0_8px_28px_rgba(0,0,0,0.18)]"
-              style={{
-                maxWidth: '100%',
-                background: 'rgba(235, 230, 220, 0.045)',
-                border: '1px solid rgba(235, 230, 220, 0.14)',
-              }}
+              className="max-w-full rounded-xl rounded-tr-sm border border-white/[0.08] bg-[#242528] px-3.5 py-2.5 text-left text-[15px] leading-6 text-[#EAE5DA]"
             >
-              <MarkdownRenderer content={message.content} />
+              <MarkdownRenderer content={message.content} className="text-[15px] leading-6" />
             </div>
-            <div className="absolute -bottom-8 right-1 z-10 hidden items-center gap-0.5 rounded-lg border border-white/[0.14] bg-[#101113] p-[3px] shadow-[0_8px_20px_rgba(0,0,0,0.4)] group-hover/user:flex group-focus-within/user:flex">
+            <div className="mt-1 flex items-center justify-end gap-0.5 self-end rounded-lg border border-white/[0.10] bg-[#101113] p-[3px] shadow-[0_8px_20px_rgba(0,0,0,0.4)] sm:absolute sm:-bottom-8 sm:right-1 sm:z-10 sm:mt-0 sm:hidden sm:border-white/[0.14] sm:group-hover/user:flex sm:group-focus-within/user:flex">
               <CopyButton
                 text={message.content}
-                className="rounded-md p-1 text-[#8B8578] hover:bg-[#E3A455]/10 hover:text-[#E3A455]"
+                className={cn('flex items-center justify-center rounded-md text-foreground-subtle hover:bg-primary/10 hover:text-primary', isMobile ? 'h-10 w-10' : 'p-1')}
                 iconClass="h-3.5 w-3.5"
               />
               {isCenterScope && (
@@ -525,7 +494,7 @@ export function MessageBubble({ message, className, dimmed }: MessageBubbleProps
                     type="button"
                     disabled={isStreaming}
                     onClick={() => beginEditMessage(message.id)}
-                    className="rounded-md p-1 text-[#8B8578] hover:bg-[#E3A455]/10 hover:text-[#E3A455] disabled:cursor-not-allowed disabled:opacity-40"
+                    className={cn('flex items-center justify-center rounded-md text-foreground-subtle hover:bg-primary/10 hover:text-primary disabled:cursor-not-allowed disabled:opacity-40', isMobile ? 'h-10 w-10' : 'p-1')}
                     title="修改"
                   >
                     <Pencil className="h-3.5 w-3.5" />
@@ -534,7 +503,7 @@ export function MessageBubble({ message, className, dimmed }: MessageBubbleProps
                     type="button"
                     disabled={isStreaming}
                     onClick={() => void retryMessage(message.id)}
-                    className="rounded-md p-1 text-[#8B8578] hover:bg-[#E3A455]/10 hover:text-[#E3A455] disabled:cursor-not-allowed disabled:opacity-40"
+                    className={cn('flex items-center justify-center rounded-md text-foreground-subtle hover:bg-primary/10 hover:text-primary disabled:cursor-not-allowed disabled:opacity-40', isMobile ? 'h-10 w-10' : 'p-1')}
                     title="重试"
                   >
                     <RotateCcw className="h-3.5 w-3.5" />

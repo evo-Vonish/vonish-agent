@@ -80,9 +80,14 @@ class Settings(BaseSettings):
         default="https://api.vonish.local/v1",
         alias="OFFICIAL_GATEWAY_BASE",
     )
-    official_gateway_enabled: bool = Field(default=True, alias="OFFICIAL_GATEWAY_ENABLED")
+    official_gateway_enabled: bool = Field(default=False, alias="OFFICIAL_GATEWAY_ENABLED")
     official_gateway_token_ttl_minutes: int = Field(
         default=15, alias="OFFICIAL_GATEWAY_TOKEN_TTL_MINUTES"
+    )
+    # Dedicated internal signing key for app -> gateway service tokens. This is
+    # deliberately separate from the browser-session encryption key.
+    official_gateway_jwt_secret: str = Field(
+        default="", alias="VONISH_GATEWAY_JWT_SECRET"
     )
 
     # Workspace
@@ -112,16 +117,7 @@ class Settings(BaseSettings):
         default="dev-secret-key-change-in-production",
         alias="SECRET_KEY",
     )
-    access_token_expire_minutes: int = Field(
-        default=60 * 24 * 7,  # 7 days
-        alias="ACCESS_TOKEN_EXPIRE_MINUTES",
-    )
     auth_required: bool = Field(default=False, alias="AUTH_REQUIRED")
-    auth_users_json: str = Field(default="", alias="AUTH_USERS_JSON")
-    auth_admin_username: str = Field(default="", alias="AUTH_ADMIN_USERNAME")
-    auth_admin_password: str = Field(default="", alias="AUTH_ADMIN_PASSWORD")
-    auth_admin_email: str = Field(default="", alias="AUTH_ADMIN_EMAIL")
-    auth_token_algorithm: str = Field(default="HS256", alias="AUTH_TOKEN_ALGORITHM")
     cloud_workspace_isolation: bool = Field(default=False, alias="CLOUD_WORKSPACE_ISOLATION")
     # SECURITY: must default False — True would neutralize the auth_required guard in
     # ToolExecutor._full_access for cloud deployments (workspace escape for all users).
@@ -135,6 +131,7 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _enforce_cloud_isolation_invariants(self) -> "Settings":
+        default_secret = "dev-secret-key-change-in-production"
         if self.is_cloud:
             if not self.auth_required:
                 raise ValueError(
@@ -146,18 +143,48 @@ class Settings(BaseSettings):
                     "IS_CLOUD=true forbids ALLOW_CLOUD_FULL_ACCESS=true — it neutralizes "
                     "per-user workspace isolation. Refusing to boot."
                 )
+            if self.secret_key == default_secret:
+                raise ValueError(
+                    "IS_CLOUD=true forbids the default SECRET_KEY — refusing to boot "
+                    "with a publicly known signing secret."
+                )
+            if not self.account_oidc_issuer or not self.account_oidc_client_id:
+                raise ValueError(
+                    "IS_CLOUD=true requires an external OIDC provider — set "
+                    "ACCOUNT_OIDC_ISSUER and ACCOUNT_OIDC_CLIENT_ID."
+                )
+            if self.official_gateway_enabled and not self.official_gateway_jwt_secret:
+                raise ValueError(
+                    "IS_CLOUD=true with OFFICIAL_GATEWAY_ENABLED=true requires "
+                    "VONISH_GATEWAY_JWT_SECRET."
+                )
+        elif self.auth_required and self.secret_key == default_secret:
+            raise ValueError(
+                "AUTH_REQUIRED=true forbids the default SECRET_KEY — set a strong "
+                "SECRET_KEY before enabling authentication."
+            )
         return self
 
-    # Unified account authority (the standalone account-service). When set, the app
-    # proxies login/refresh/logout/me to it and requires an account login (AUTH_REQUIRED).
-    # The account-service signs access tokens with the SAME SECRET_KEY, so this app's
-    # get_current_user validates them directly. website_url points users at the
-    # account-center site to register (the desktop client is login-only).
-    account_service_base: str = Field(default="", alias="ACCOUNT_SERVICE_BASE")
+    # External identity provider. Local development has no account database and
+    # simply runs with AUTH_REQUIRED=false. Cloud deployments configure a standard
+    # OpenID Connect issuer (currently ZITADEL).
+    account_oidc_issuer: str = Field(default="", alias="ACCOUNT_OIDC_ISSUER")
+    account_oidc_client_id: str = Field(default="", alias="ACCOUNT_OIDC_CLIENT_ID")
+    account_oidc_audience: str = Field(default="", alias="ACCOUNT_OIDC_AUDIENCE")
+    account_oidc_redirect_uri: str = Field(default="", alias="ACCOUNT_OIDC_REDIRECT_URI")
+    account_oidc_scopes: str = Field(
+        default="openid profile email offline_access", alias="ACCOUNT_OIDC_SCOPES"
+    )
+    account_oidc_audience_scope: str = Field(default="", alias="ACCOUNT_OIDC_AUDIENCE_SCOPE")
+    account_oidc_api_client_id: str = Field(default="", alias="ACCOUNT_OIDC_API_CLIENT_ID")
+    account_oidc_api_client_secret: str = Field(
+        default="", alias="ACCOUNT_OIDC_API_CLIENT_SECRET"
+    )
+    account_oidc_introspection_cache_seconds: int = Field(
+        default=15, alias="ACCOUNT_OIDC_INTROSPECTION_CACHE_SECONDS"
+    )
     account_website_url: str = Field(default="", alias="ACCOUNT_WEBSITE_URL")
-    # Set false when the account service sits behind a self-signed cert (e.g. the
-    # 小窝 deployment on https://39.105.132.24:34443). Default true = verify certs.
-    account_tls_verify: bool = Field(default=True, alias="ACCOUNT_TLS_VERIFY")
+    account_registration_url: str = Field(default="", alias="ACCOUNT_REGISTRATION_URL")
 
     # Server
     host: str = Field(default="127.0.0.1", alias="HOST")
@@ -295,9 +322,20 @@ class ModelConfig(BaseModel):
     default_thinking_effort: str = "max"
 
 
-# Going forward we keep exactly three models: deepseek-v4-pro, kimi-k2-7
-# (wire id kimi-k2.7-code), and glm-5.2. All are thinking-locked to max effort.
+# Going forward we keep exactly three models: deepseek-v4-pro, kimi-k3, and
+# glm-5.2. All are thinking-locked to max effort.
 DEFAULT_HELPER_MODEL_ID = "deepseek-v4-pro"
+
+LEGACY_MODEL_ALIASES: dict[str, str] = {
+    "kimi-k2-7": "kimi-k3",
+    "kimi-k2.7-code": "kimi-k3",
+}
+
+
+def canonical_model_id(model_id: str) -> str:
+    """Normalize retired model identifiers without exposing them in /models."""
+    normalized = str(model_id or "").strip()
+    return LEGACY_MODEL_ALIASES.get(normalized, normalized)
 
 MODEL_CONFIGS: dict[str, ModelConfig] = {
     "deepseek-v4-pro": ModelConfig(
@@ -310,9 +348,9 @@ MODEL_CONFIGS: dict[str, ModelConfig] = {
         supports_context_cache=True,
         default_thinking_effort="max",
     ),
-    "kimi-k2-7": ModelConfig(
+    "kimi-k3": ModelConfig(
         provider="kimi",
-        context_window=256_000,
+        context_window=1_048_576,
         max_output_tokens=8192,
         supports_vision=True,
         supports_json_mode=True,

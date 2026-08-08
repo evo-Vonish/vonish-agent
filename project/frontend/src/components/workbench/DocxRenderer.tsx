@@ -113,12 +113,12 @@ export function DocxRenderer({ tab }: { tab: WorkbenchTab }) {
       <div className="relative flex h-[42px] shrink-0 items-center gap-2.5 border-b border-border px-3.5">
         <span className="truncate text-[12px] font-medium text-foreground">{tab.title}</span>
         <div className="h-4 w-px shrink-0 bg-border" />
-        <div className="flex gap-0.5 rounded-[7px] bg-white/[0.05] p-0.5">
+        <div className="flex gap-0.5 rounded-md bg-white/[0.05] p-0.5">
           <button
             type="button"
             onClick={() => setMode('layout')}
             className={cn(
-              'rounded-[5px] px-2.5 py-1 text-[11px] transition-colors',
+              'rounded-sm px-2.5 py-1 text-[11px] transition-colors',
               mode === 'layout' ? 'bg-white/[0.11] font-semibold text-foreground' : 'text-foreground-muted hover:text-foreground',
             )}
           >
@@ -131,7 +131,7 @@ export function DocxRenderer({ tab }: { tab: WorkbenchTab }) {
               setMode('structure');
             }}
             className={cn(
-              'rounded-[5px] px-2.5 py-1 text-[11px] transition-colors',
+              'rounded-sm px-2.5 py-1 text-[11px] transition-colors',
               mode === 'structure' ? 'bg-white/[0.11] font-semibold text-foreground' : 'text-foreground-muted hover:text-foreground',
             )}
           >

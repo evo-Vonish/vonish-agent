@@ -81,7 +81,7 @@ export function ToolCard({ tool }: ToolCardProps) {
   return (
     <div
       className={cn(
-        'rounded-[11px] border transition-colors duration-200',
+        'rounded-xl border transition-colors duration-200',
         tool.isEnabled ? 'border-white/[0.09] bg-white/[0.02]' : 'border-white/[0.06] bg-transparent',
         'hover:bg-white/[0.03]'
       )}

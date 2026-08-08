@@ -129,7 +129,7 @@ export function CommentPopover() {
 
   return (
     <div
-      className="fixed z-[70] w-80 rounded-xl border border-border bg-surface p-2.5 shadow-[0_10px_30px_rgba(0,0,0,0.45)]"
+      className="fixed z-[70] w-[calc(100vw-24px)] max-w-80 rounded-xl border border-border bg-surface p-2.5 shadow-[0_10px_30px_rgba(0,0,0,0.45)]"
       style={{ left: pos.left, top: pos.top }}
     >
       <div className="mb-1.5 flex items-center gap-1.5">

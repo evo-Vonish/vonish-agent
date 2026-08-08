@@ -3,6 +3,7 @@ import { History, LayoutGrid, Quote, RotateCcw, ShieldAlert, ShieldCheck } from 
 import { cn } from '@/lib/utils';
 import { previewWorkspaceFile, readWorkspaceFile, revertPresentation, type SlideElement, type SlideInfo } from '@/services/api';
 import { useReferenceStore, type NewReference } from '@/stores/referenceStore';
+import { useUIStore } from '@/stores/uiStore';
 import { useWorkbenchStore, type WorkbenchTab } from '@/stores/workbenchStore';
 import type { DeckManifest, DeliveryGrade, ElementBox, SlideMeta, ValidatorIssue } from '@/types/ppt';
 import { useDocumentPreview } from './useDocumentPreview';
@@ -261,6 +262,7 @@ function StructureElementHit({
  * boxes for selection + 引用.
  */
 function ManifestPptxRenderer({ tab, manifest, onReverted }: { tab: WorkbenchTab; manifest: DeckManifest; onReverted: () => void }) {
+  const isMobile = useUIStore((s) => s.isMobile);
   const [active, setActive] = useState(0);
   const [mode, setMode] = useState<ViewMode>('rendered');
   const [selEl, setSelEl] = useState<string | null>(null);
@@ -347,20 +349,20 @@ function ManifestPptxRenderer({ tab, manifest, onReverted }: { tab: WorkbenchTab
   return (
     <div className="flex h-full min-h-0 flex-col">
       {/* toolbar: filename-less strip carrying mode toggle + version history + issues */}
-      <div className="flex h-[42px] shrink-0 items-center gap-2.5 border-b border-border bg-surface px-3.5">
+      <div className={cn('flex shrink-0 items-center gap-2.5 overflow-x-auto border-b border-border bg-surface', isMobile ? 'min-h-12 px-2' : 'h-[42px] px-3.5')}>
         <span className="font-mono-code text-[9.5px] tracking-wide text-foreground-subtle">MANIFEST</span>
         <div className="ml-auto flex items-center gap-2">
           <button
             onClick={() => setShowIssues((v) => !v)}
             title="在渲染图上标注问题元素"
-            className={cn('flex h-[26px] items-center gap-1.5 rounded-md border px-2.5 text-[11px] transition-colors',
+            className={cn('flex items-center gap-1.5 rounded-md border px-2.5 text-[11px] transition-colors', isMobile ? 'h-10' : 'h-[26px]',
               showIssues ? 'border-primary/30 bg-primary/10 text-primary' : 'border-transparent text-foreground-subtle hover:bg-white/[0.06] hover:text-foreground')}
           >
             问题{slideIssues.length > 0 ? ` ${slideIssues.length}` : ''}
           </button>
           {/* version history / rollback */}
           {versions.length > 1 && (
-            <div className="flex h-[26px] items-center gap-1.5 rounded-md border border-transparent px-2 text-foreground-subtle hover:bg-white/[0.06]" title="版本历史 / 回退">
+            <div className={cn('flex items-center gap-1.5 rounded-md border border-transparent px-2 text-foreground-subtle hover:bg-white/[0.06]', isMobile ? 'h-10' : 'h-[26px]')} title="版本历史 / 回退">
               <History className="h-3 w-3" />
               <select
                 value=""
@@ -378,16 +380,16 @@ function ManifestPptxRenderer({ tab, manifest, onReverted }: { tab: WorkbenchTab
               {reverting && <RotateCcw className="h-3 w-3 animate-spin text-primary" />}
             </div>
           )}
-          <div className="flex shrink-0 rounded-[7px] bg-white/[0.05] p-0.5">
+          <div className="flex shrink-0 rounded-md bg-white/[0.05] p-0.5">
             <button
               onClick={() => setMode('rendered')}
-              className={cn('rounded-[5px] px-2.5 py-1 text-[11px] transition-colors', mode === 'rendered' ? 'bg-white/[0.11] font-semibold text-foreground' : 'text-foreground-subtle hover:text-foreground-muted')}
+              className={cn('rounded-sm px-2.5 py-1 text-[11px] transition-colors', isMobile && 'min-h-9', mode === 'rendered' ? 'bg-white/[0.11] font-semibold text-foreground' : 'text-foreground-subtle hover:text-foreground-muted')}
             >
               渲染
             </button>
             <button
               onClick={() => setMode('structure')}
-              className={cn('flex items-center gap-1 rounded-[5px] px-2.5 py-1 text-[11px] transition-colors', mode === 'structure' ? 'bg-white/[0.11] font-semibold text-foreground' : 'text-foreground-subtle hover:text-foreground-muted')}
+              className={cn('flex items-center gap-1 rounded-sm px-2.5 py-1 text-[11px] transition-colors', isMobile && 'min-h-9', mode === 'structure' ? 'bg-white/[0.11] font-semibold text-foreground' : 'text-foreground-subtle hover:text-foreground-muted')}
             >
               <LayoutGrid className="h-3 w-3" /> 结构
             </button>
@@ -396,15 +398,15 @@ function ManifestPptxRenderer({ tab, manifest, onReverted }: { tab: WorkbenchTab
       </div>
 
       {/* validation header: grade badge + summary + auto-fix chip + score bar */}
-      <div className="shrink-0 border-b border-border bg-surface px-4 py-3">
-        <div className="flex items-center gap-2.5">
+      <div className={cn('shrink-0 border-b border-border bg-surface', isMobile ? 'px-3 py-2.5' : 'px-4 py-3')}>
+        <div className="flex flex-wrap items-center gap-2.5">
           <GradeBadge grade={grade} />
           <span className="text-[11.5px] text-foreground-muted">
             {count} 页 · {errors} 错误 · {warnings} 警告
             {visualFails > 0 && <span title="L2 视觉检查未通过项"> · {visualFails} 视觉</span>}
             {!manifest.validation?.deliverable && <span className="text-[#FF6B7D]"> · 不可交付</span>}
           </span>
-          <span className="ml-auto flex items-center gap-1.5 text-[10.5px] text-foreground-subtle">
+          <span className={cn('flex items-center gap-1.5 text-[10.5px] text-foreground-subtle', !isMobile && 'ml-auto')}>
             {autoFixed > 0 ? (<><b className="font-semibold text-primary">{autoFixed}</b>&nbsp;项已自动修复</>) : '无需修复'}
           </span>
         </div>
@@ -416,7 +418,7 @@ function ManifestPptxRenderer({ tab, manifest, onReverted }: { tab: WorkbenchTab
 
       <div className="flex min-h-0 flex-1">
         {/* thumbnail rail */}
-        <div className="w-[152px] shrink-0 space-y-2 overflow-y-auto border-r border-border bg-surface p-2">
+        {!isMobile && <div className="w-[152px] shrink-0 space-y-2 overflow-y-auto border-r border-border bg-surface p-2">
           {previews.map((p, idx) => (
             <Thumbnail
               key={p.slide_id || idx}
@@ -426,16 +428,16 @@ function ManifestPptxRenderer({ tab, manifest, onReverted }: { tab: WorkbenchTab
               onClick={() => { setActive(idx); setSelEl(null); }}
             />
           ))}
-        </div>
+        </div>}
 
         {/* main pane */}
-        <div className="min-h-0 flex-1 overflow-auto bg-[#0D0E10] p-4">
+        <div className={cn('min-h-0 flex-1 overflow-auto bg-[#0D0E10]', isMobile ? 'p-2' : 'p-4')}>
           <div className="mb-2 flex items-center gap-2">
             <span className="text-[12px] text-foreground-muted">Slide {activeIdx + 1} / {count}{preview?.title ? ` · ${preview.title}` : ''}</span>
             <button
               onClick={() => meta && addReference(metaSlideDraft(tab, meta))}
               disabled={!meta}
-              className="flex items-center gap-1 rounded-md border border-border px-2 py-0.5 text-[11px] text-foreground transition-colors hover:bg-white/[0.08] disabled:opacity-40"
+              className={cn('flex items-center gap-1 rounded-md border border-border px-2 text-[11px] text-foreground transition-colors hover:bg-white/[0.08] disabled:opacity-40', isMobile ? 'min-h-10' : 'py-0.5')}
             >
               <Quote className="h-3 w-3" /> 引用本页
             </button>
@@ -500,7 +502,7 @@ function ManifestPptxRenderer({ tab, manifest, onReverted }: { tab: WorkbenchTab
         </div>
 
         {/* right inspector: issues / element metadata / version history */}
-        <div className="flex w-[232px] shrink-0 flex-col border-l border-border bg-surface">
+        {!isMobile && <div className="flex w-[232px] shrink-0 flex-col border-l border-border bg-surface">
           <div className="flex shrink-0 border-b border-border text-[11px]">
             {([['issues', `问题 ${slideIssues.length}`], ['element', '元素'], ['versions', `版本 ${versions.length}`]] as const).map(([k, label]) => (
               <button
@@ -575,7 +577,7 @@ function ManifestPptxRenderer({ tab, manifest, onReverted }: { tab: WorkbenchTab
               <div>
                 {[...versions].reverse().map((v, i) => (
                   <div key={v.version_id} className="flex items-center gap-2.5 border-b border-white/[0.05] px-3.5 py-2.5 last:border-b-0">
-                    <span className="w-[34px] shrink-0 font-mono-code text-[10.5px]" style={{ color: i === 0 ? '#E3A455' : '#6E6960' }}>{v.version_id}</span>
+                    <span className="w-[34px] shrink-0 font-mono-code text-[10.5px]" style={{ color: i === 0 ? '#E3A455' : '#817B70' }}>{v.version_id}</span>
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-[11px] text-foreground-muted">{v.kind}{v.label ? ` · ${v.label}` : ''}</div>
                     </div>
@@ -591,7 +593,7 @@ function ManifestPptxRenderer({ tab, manifest, onReverted }: { tab: WorkbenchTab
               </div>
             )}
           </div>
-        </div>
+        </div>}
       </div>
     </div>
   );
@@ -666,6 +668,7 @@ function StructuralElementHit({
 }
 
 function StructuralPptxRenderer({ tab }: { tab: WorkbenchTab }) {
+  const isMobile = useUIStore((s) => s.isMobile);
   const { data, loading } = useDocumentPreview(tab.workspaceId, tab.path);
   const [active, setActive] = useState(0);
   const [revealedEl, setRevealedEl] = useState<string | null>(null);
@@ -691,7 +694,7 @@ function StructuralPptxRenderer({ tab }: { tab: WorkbenchTab }) {
     <div className="flex h-full min-h-0 flex-col">
       <LimitationBanner text="PPTX 文本与结构预览、引用已支持；悬停或点击元素即可回复 / 引用。完整视觉渲染与直接写入由后续 artifact 工具处理。" />
       <div className="flex min-h-0 flex-1">
-        <div className="w-[152px] shrink-0 space-y-2 overflow-y-auto border-r border-border bg-surface p-2">
+        {!isMobile && <div className="w-[152px] shrink-0 space-y-2 overflow-y-auto border-r border-border bg-surface p-2">
           {slides.map((s) => (
             <button
               key={s.index}
@@ -712,14 +715,14 @@ function StructuralPptxRenderer({ tab }: { tab: WorkbenchTab }) {
               <div className="truncate px-1.5 py-1 text-[10px] text-foreground-muted">{s.index + 1}. {s.title}</div>
             </button>
           ))}
-        </div>
+        </div>}
 
-        <div className="min-h-0 flex-1 overflow-auto bg-[#0D0E10] p-4">
+        <div className={cn('min-h-0 flex-1 overflow-auto bg-[#0D0E10]', isMobile ? 'p-2' : 'p-4')}>
           <div className="mb-2 flex items-center gap-2">
             <span className="text-[12px] text-foreground-muted">Slide {active + 1} / {slides.length}</span>
             <button
               onClick={() => addReference(slideDraft(tab, slide))}
-              className="flex items-center gap-1 rounded-md border border-border px-2 py-0.5 text-[11px] text-foreground transition-colors hover:bg-white/[0.08]"
+              className={cn('flex items-center gap-1 rounded-md border border-border px-2 text-[11px] text-foreground transition-colors hover:bg-white/[0.08]', isMobile ? 'min-h-10' : 'py-0.5')}
             >
               <Quote className="h-3 w-3" /> 引用本页
             </button>

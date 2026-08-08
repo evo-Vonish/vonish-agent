@@ -43,6 +43,7 @@ import {
 } from '@/services/api';
 import { useWorkbenchStore } from '@/stores/workbenchStore';
 import { AccountMenu } from '@/components/layout/AccountMenu';
+import { VersionBadge } from '@/components/layout/VersionBadge';
 
 interface SidebarProps {
   className?: string;
@@ -140,7 +141,7 @@ function SidebarIconButton({
       onClick={onClick}
       title={title}
       className={cn(
-        'grid h-6 w-6 place-items-center rounded text-foreground-subtle opacity-0 transition-all hover:bg-primary/10 group-hover:opacity-100',
+        'grid h-10 w-10 place-items-center rounded-md text-foreground-subtle opacity-100 transition-all hover:bg-primary/10 focus-visible:opacity-100 md:h-7 md:w-7 md:opacity-0 md:group-hover:opacity-100',
         danger ? 'hover:text-error' : 'hover:text-primary',
       )}
     >
@@ -168,7 +169,7 @@ function NavRow({
       type="button"
       onClick={onClick}
       title={title}
-      className="flex h-[34px] w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-[13px] font-medium text-foreground-muted transition-colors hover:bg-white/[0.055] hover:text-foreground"
+      className="flex h-11 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-[13px] font-normal text-foreground-muted transition-colors hover:bg-white/[0.05] hover:text-foreground md:h-[34px]"
     >
       <span className="grid h-4 w-4 shrink-0 place-items-center">{icon}</span>
       <span className="min-w-0 flex-1 truncate">{label}</span>
@@ -209,21 +210,16 @@ function ConversationRow({
       onClick={onSelect}
       onKeyDown={(event) => event.key === 'Enter' && onSelect()}
       className={cn(
-        'group flex cursor-pointer items-center gap-2 rounded-[10px] border px-2.5 text-left transition-colors',
-        matches.length ? 'min-h-[34px] py-1.5' : 'h-[34px]',
+        'group flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-2.5 text-left transition-colors md:min-h-0',
+        matches.length ? 'py-2 md:min-h-[34px] md:py-1.5' : 'md:h-[34px]',
         nested && 'ml-6',
         active
-          ? 'border-primary/30 bg-primary/[0.09] text-foreground'
-          : 'border-transparent text-foreground-muted hover:bg-white/[0.04] hover:text-foreground',
+          ? 'bg-white/[0.075] text-foreground'
+          : 'text-foreground-muted hover:bg-white/[0.04] hover:text-foreground',
       )}
     >
-      {!isRunning ? (
-        <span className={cn('h-1.5 w-1.5 shrink-0 rounded-full', active ? 'bg-primary' : 'bg-white/20')} />
-      ) : (
-        <span className="h-1.5 w-1.5 shrink-0 animate-spin rounded-full border-[1.5px] border-primary/80 border-t-transparent" />
-      )}
       <div className="min-w-0 flex-1">
-        <div className="truncate text-[12.5px] leading-4">{conversation.title}</div>
+        <div className="truncate text-[13.5px] leading-5">{conversation.title}</div>
         {matches.length > 0 && (
           <div className="mt-1 space-y-0.5">
             {matches.slice(0, 2).map((match) => (
@@ -234,16 +230,18 @@ function ConversationRow({
           </div>
         )}
       </div>
-      <div className="flex shrink-0 items-center gap-0.5">
+      <div className={cn('shrink-0 items-center gap-0.5', active ? 'flex' : 'hidden md:flex')}>
         {isRunning && (
-          <span className="grid h-6 w-6 place-items-center" title="运行中 · 后台继续">
+          <span className="grid h-7 w-7 place-items-center" title="运行中 · 后台继续">
             <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
           </span>
         )}
         {onMove && moveTarget && (
-          <SidebarIconButton title={moveLabel} onClick={(event) => { event.stopPropagation(); onMove(); }}>
-            {moveTarget === 'build' ? <Hammer className="h-3.5 w-3.5" /> : <MessageSquare className="h-3.5 w-3.5" />}
-          </SidebarIconButton>
+          <span className="hidden md:block">
+            <SidebarIconButton title={moveLabel} onClick={(event) => { event.stopPropagation(); onMove(); }}>
+              {moveTarget === 'build' ? <Hammer className="h-3.5 w-3.5" /> : <MessageSquare className="h-3.5 w-3.5" />}
+            </SidebarIconButton>
+          </span>
         )}
         <SidebarIconButton title="导出" onClick={(event) => { event.stopPropagation(); onExport(); }}>
           <Download className="h-3.5 w-3.5" />
@@ -336,7 +334,7 @@ function ExportModal({
       <div className="fixed inset-0 z-[90] bg-black/55 backdrop-blur-sm" onClick={onClose} />
       <div className="fixed inset-0 z-[91] grid place-items-center p-3 sm:p-4" onClick={onClose}>
         <div
-          className="flex max-h-[calc(100vh-24px)] w-[min(720px,calc(100vw-24px))] min-w-0 flex-col overflow-hidden rounded-xl border border-white/[0.12] bg-surface shadow-[0_24px_80px_rgba(0,0,0,0.55)]"
+          className="flex max-h-[calc(100dvh-24px)] w-[min(720px,calc(100vw-24px))] min-w-0 flex-col overflow-hidden rounded-xl border border-white/[0.12] bg-surface shadow-[0_24px_80px_rgba(0,0,0,0.55)]"
           onClick={(event) => event.stopPropagation()}
         >
           <div className="shrink-0 border-b border-white/10 px-5 py-4">
@@ -616,7 +614,7 @@ function ConversationManagerModal({
       <div className="fixed inset-0 z-[92] bg-black/60 backdrop-blur-sm" onClick={onClose} />
       <div className="fixed inset-0 z-[93] flex items-center justify-center p-3 sm:p-5" onClick={onClose}>
         <div
-          className="flex h-[min(820px,calc(100vh-40px))] w-[min(1180px,calc(100vw-32px))] flex-col overflow-hidden rounded-2xl border border-white/[0.12] bg-surface shadow-[0_28px_90px_rgba(0,0,0,0.65)]"
+          className="flex h-[min(820px,calc(100dvh-40px))] w-[min(1180px,calc(100vw-32px))] flex-col overflow-hidden rounded-2xl border border-white/[0.12] bg-surface shadow-[0_28px_90px_rgba(0,0,0,0.65)]"
           onClick={(event) => event.stopPropagation()}
         >
           <div className="flex shrink-0 items-center gap-3 border-b border-white/[0.08] px-5 py-4">
@@ -1019,6 +1017,13 @@ export function Sidebar({ className }: SidebarProps) {
   const exportTarget = exportConversationId ? conversations.find((conversation) => conversation.id === exportConversationId) : undefined;
   const copy = modeCopy[activeMode];
   const showProjects = activeMode !== 'chat';
+  const closeMobileSidebar = () => {
+    if (isMobile) setMobileSidebarOpen(false);
+  };
+  const openWorkbenchTab = (tab: 'workspace' | 'settings') => {
+    useWorkbenchStore.getState().openSpecialTab(tab);
+    closeMobileSidebar();
+  };
 
   const handleMouseDown = useCallback(
     (event: React.MouseEvent) => {
@@ -1072,6 +1077,7 @@ export function Sidebar({ className }: SidebarProps) {
     setDraftWorkspaceId(String(conversation.metadata?.project_id || conversation.metadata?.workspace_id || ''));
     void selectConversation(conversation.id);
     setSearchQuery('');
+    closeMobileSidebar();
   };
 
   const createProjectAndExpand = async (input: { name: string; directoryPath?: string }) => {
@@ -1097,6 +1103,7 @@ export function Sidebar({ className }: SidebarProps) {
       setDraftWorkspaceId(null);
       clearMessages();
     }
+    closeMobileSidebar();
   };
 
   const promptClearAll = () => {
@@ -1110,35 +1117,39 @@ export function Sidebar({ className }: SidebarProps) {
   };
 
   const sidebarBody = (
-    <div className="flex h-full min-h-0 flex-col px-3 pb-3 pt-3.5">
-      {/* Collapse control, top-right */}
-      <div className="mb-2.5 flex items-center justify-end">
+    <div className="va-mobile-scroll flex h-full min-h-0 flex-col px-3 pb-3 pt-2">
+      <div className="mb-2 flex h-10 items-center justify-between px-1">
+        <div className="flex min-w-0 items-center gap-2 px-1.5">
+          <span className="h-2.5 w-2.5 shrink-0 rotate-45 rounded-[2px] bg-primary" />
+          <span className="truncate text-[15px] font-semibold tracking-[-0.01em] text-foreground">Vonish</span>
+        </div>
         <Tooltip content="收起">
           <button
             type="button"
-            onClick={toggleSidebar}
-            className="grid h-6 w-6 place-items-center rounded text-foreground-subtle transition-colors hover:bg-white/[0.08] hover:text-foreground"
+            onClick={() => (isMobile ? setMobileSidebarOpen(false) : toggleSidebar())}
+            className="grid h-10 w-10 place-items-center rounded-lg text-foreground-subtle transition-colors hover:bg-white/[0.08] hover:text-foreground md:h-8 md:w-8"
+            aria-label={isMobile ? '关闭导航' : undefined}
           >
             <ChevronLeft className="h-3.5 w-3.5" />
           </button>
         </Tooltip>
       </div>
 
-      {/* Dashed amber "new" button, matching the design's newBtn atom */}
       <button
         type="button"
         onClick={() => {
           setDraftWorkspaceId(null);
           void createConversation();
+          closeMobileSidebar();
         }}
-        className="flex h-[38px] flex-none items-center justify-center gap-2 rounded-[10px] border border-dashed border-primary/45 text-[12.5px] font-semibold text-primary transition-colors hover:bg-primary/[0.08]"
+        className="flex h-11 flex-none items-center justify-start gap-2.5 rounded-lg px-2.5 text-[13.5px] font-medium text-foreground transition-colors hover:bg-white/[0.06] md:h-9"
       >
         <Plus className="h-3.5 w-3.5" />
         {copy.newLabel}
       </button>
 
       {/* Three-mode switch */}
-      <div className="mt-3 flex flex-none rounded-[9px] bg-white/[0.05] p-[3px]">
+      <div className="mt-2 flex flex-none border-b border-white/[0.07] px-1">
         {modeTabs.map((tab) => {
           const on = activeMode === tab.id;
           return (
@@ -1147,16 +1158,24 @@ export function Sidebar({ className }: SidebarProps) {
               type="button"
               onClick={() => switchMode(tab.id)}
               className={cn(
-                'flex flex-1 items-center justify-center gap-1.5 rounded-[7px] px-2 py-[6px] text-[11.5px] font-medium transition-colors',
+                'relative flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-md px-2 py-[6px] text-[12.5px] font-medium transition-colors hover:bg-white/[0.035] md:h-9 md:min-h-0',
                 on
                   ? tab.id === 'build'
-                    ? 'bg-primary/[0.12] font-semibold text-primary'
-                    : 'bg-white/10 font-semibold text-foreground'
+                    ? 'font-semibold text-primary'
+                    : 'font-semibold text-foreground'
                   : 'text-foreground-subtle hover:text-foreground',
               )}
             >
               <tab.icon className="h-3.5 w-3.5" />
               {tab.label}
+              {on && (
+                <span
+                  className={cn(
+                    'absolute inset-x-3 -bottom-px h-px',
+                    tab.id === 'build' ? 'bg-primary' : 'bg-foreground-muted',
+                  )}
+                />
+              )}
             </button>
           );
         })}
@@ -1181,7 +1200,7 @@ export function Sidebar({ className }: SidebarProps) {
               >
                 <Folder className="h-4 w-4 shrink-0" />
                 <span className="min-w-0 flex-1 truncate">{copy.projectTitle}</span>
-                <span className="grid h-4 w-4 place-items-center text-foreground-subtle opacity-0 transition-opacity group-hover:opacity-100">
+                <span className="grid h-4 w-4 place-items-center text-foreground-subtle opacity-100 transition-opacity md:opacity-0 md:group-hover:opacity-100">
                   {projectsExpanded ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
                 </span>
               </button>
@@ -1233,6 +1252,7 @@ export function Sidebar({ className }: SidebarProps) {
                             setDraftWorkspaceId(project.id);
                             void createConversation();
                             setExpandedProjects((current) => new Set(current).add(project.id));
+                            closeMobileSidebar();
                           }}
                         >
                           <Plus className="h-3.5 w-3.5" />
@@ -1291,14 +1311,14 @@ export function Sidebar({ className }: SidebarProps) {
             icon={<Package className="h-4 w-4" />}
             label="Artifacts"
             title="打开 Workspace 工件面板"
-            onClick={() => useWorkbenchStore.getState().openSpecialTab('workspace')}
+            onClick={() => openWorkbenchTab('workspace')}
           />
         )}
         <NavRow
           icon={<SlidersHorizontal className="h-4 w-4" />}
           label="Customize"
           title="打开设置"
-          onClick={() => useWorkbenchStore.getState().openSpecialTab('settings')}
+          onClick={() => openWorkbenchTab('settings')}
         />
 
         <div className="relative !mt-2">
@@ -1315,7 +1335,7 @@ export function Sidebar({ className }: SidebarProps) {
                 setManagerOpen(true);
               }
             }}
-            className="h-8 w-full rounded-lg bg-white/[0.045] pl-8 pr-2.5 text-[13px] text-foreground outline-none transition-colors placeholder:text-foreground-subtle focus:bg-white/[0.075]"
+            className="h-11 w-full rounded-lg bg-white/[0.045] pl-8 pr-2.5 text-[13px] text-foreground outline-none transition-colors placeholder:text-foreground-subtle focus:bg-white/[0.075] md:h-8"
           />
         </div>
       </div>
@@ -1326,8 +1346,8 @@ export function Sidebar({ className }: SidebarProps) {
       {activeMode === 'design' && (
         <div className="mt-3 flex-none border-t border-white/[0.07] pt-3">
           {/* header row: 项目 + hover-revealed page actions */}
-          <div className="group flex h-6 items-center gap-0.5 px-1.5">
-            <span className="min-w-0 flex-1 truncate font-mono text-[9px] uppercase tracking-[2px] text-foreground-subtle">
+          <div className="group flex h-7 items-center gap-0.5 px-1.5">
+            <span className="min-w-0 flex-1 truncate text-[11.5px] font-medium tracking-normal text-foreground-subtle">
               项目
             </span>
             <SidebarIconButton title="新建页面" onClick={() => { addDesignPage(); }}>
@@ -1351,7 +1371,7 @@ export function Sidebar({ className }: SidebarProps) {
 
           {/* 页面 — live list, active row shares the toolbar dropdown's selection */}
           <div className="mt-1.5">
-            <div className="mb-1 px-1.5 text-[10px] font-medium uppercase tracking-wide text-foreground-subtle">
+            <div className="mb-1 px-1.5 text-[11.5px] font-medium tracking-normal text-foreground-subtle">
               页面
             </div>
             <div className="max-h-48 space-y-0.5 overflow-y-auto">
@@ -1359,9 +1379,12 @@ export function Sidebar({ className }: SidebarProps) {
                 <button
                   key={page.id}
                   type="button"
-                  onClick={() => selectDesignPage(page.id)}
+                  onClick={() => {
+                    selectDesignPage(page.id);
+                    closeMobileSidebar();
+                  }}
                   className={cn(
-                    'flex w-full items-center gap-2 rounded-[10px] px-2.5 py-1.5 text-left text-[12.5px] transition-colors',
+                    'flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12.5px] transition-colors',
                     page.id === designActivePageId
                       ? 'bg-primary/10 text-foreground ring-1 ring-primary/25'
                       : 'text-foreground-muted hover:bg-white/[0.04] hover:text-foreground',
@@ -1376,10 +1399,10 @@ export function Sidebar({ className }: SidebarProps) {
 
           {/* 项目文件 — placeholder until the design-artifact pipeline lands */}
           <div className="mt-3">
-            <div className="mb-1 px-1.5 text-[10px] font-medium uppercase tracking-wide text-foreground-subtle">
+            <div className="mb-1 px-1.5 text-[11.5px] font-medium tracking-normal text-foreground-subtle">
               项目文件
             </div>
-            <div className="flex items-center gap-2 rounded-[10px] border border-dashed border-white/20 px-2.5 py-3 text-[12px] text-foreground-subtle">
+            <div className="flex items-center gap-2 rounded-lg border border-dashed border-white/20 px-2.5 py-3 text-[12px] text-foreground-subtle">
               <Folder className="h-3.5 w-3.5 shrink-0" />
               <span className="truncate">暂无文件</span>
             </div>
@@ -1389,11 +1412,11 @@ export function Sidebar({ className }: SidebarProps) {
 
       {/* Recents — grouped under a mono section label, matching design's secLabel/convItem atoms */}
       <div className="min-h-0 flex-1 overflow-y-auto pt-3">
-        <div className="group flex h-6 items-center gap-1 px-1.5">
+        <div className="group flex h-7 items-center gap-1 px-1.5">
           <button
             type="button"
             onClick={() => setConversationsExpanded((value) => !value)}
-            className="flex min-w-0 flex-1 items-center text-left font-mono text-[9px] uppercase tracking-[2px] text-foreground-subtle transition-colors hover:text-foreground-muted"
+            className="flex h-7 min-w-0 flex-1 items-center text-left text-[11.5px] font-medium tracking-normal text-foreground-subtle transition-colors hover:text-foreground-muted"
           >
             <span className="truncate">{copy.conversationTitle}</span>
           </button>
@@ -1414,6 +1437,7 @@ export function Sidebar({ className }: SidebarProps) {
                 onSelect={() => {
                   void selectConversation(conversation.id);
                   setDraftWorkspaceId(null);
+                  closeMobileSidebar();
                 }}
                 onExport={() => setExportConversationId(conversation.id)}
                 onDelete={() => {
@@ -1429,7 +1453,7 @@ export function Sidebar({ className }: SidebarProps) {
             ))}
             {looseConversations.length === 0 && (
               <div className="flex flex-col items-center gap-2.5 px-4 py-9 text-center">
-                <span className="grid h-[34px] w-[34px] place-items-center rounded-[10px] border border-dashed border-white/20 text-base text-foreground-subtle/60">
+                <span className="grid h-[34px] w-[34px] place-items-center rounded-lg border border-dashed border-white/20 text-base text-foreground-subtle/60">
                   ✦
                 </span>
                 <span className="text-[12.5px] text-foreground-muted">还没有会话</span>
@@ -1448,7 +1472,7 @@ export function Sidebar({ className }: SidebarProps) {
           icon={<Wrench className="h-4 w-4" />}
           label="Tools"
           title="工具与集成（设置 → 工具）"
-          onClick={() => useWorkbenchStore.getState().openSpecialTab('settings')}
+          onClick={() => openWorkbenchTab('settings')}
           trailing={
             <span className="rounded-md bg-primary/15 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-primary">
               New
@@ -1456,6 +1480,7 @@ export function Sidebar({ className }: SidebarProps) {
           }
         />
         <AccountMenu />
+        <VersionBadge />
       </div>
     </div>
   );
@@ -1465,8 +1490,8 @@ export function Sidebar({ className }: SidebarProps) {
       <>
         {mobileSidebarOpen && (
           <>
-            <div className="fixed inset-0 z-40 bg-black/55" onClick={() => setMobileSidebarOpen(false)} />
-            <aside className={cn('fixed bottom-0 left-0 top-0 z-50 flex w-[300px] flex-col border-r border-border bg-surface', className)}>
+            <div className="fixed inset-0 z-40 bg-black/60 backdrop-blur-[2px]" onClick={() => setMobileSidebarOpen(false)} />
+            <aside className={cn('va-mobile-safe-sidebar va-mobile-sidebar fixed bottom-0 left-0 top-0 z-50 flex w-[min(88vw,340px)] flex-col border-r border-border bg-surface shadow-[20px_0_60px_rgba(0,0,0,0.42)]', className)}>
               {sidebarBody}
             </aside>
             {createProjectOpen && showProjects && <CreateProjectModal onClose={() => setCreateProjectOpen(false)} onCreate={createProjectAndExpand} />}

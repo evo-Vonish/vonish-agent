@@ -88,7 +88,7 @@ export function SideChatTab({ tabId, conversationId }: SideChatTabProps) {
         >
           <span className="truncate">{title}</span>
           {isSideStreaming && (
-            <span className="shrink-0 rounded-full border border-primary/40 bg-primary/[0.08] px-2 py-[1px] font-mono-code text-[9px] text-primary">
+            <span className="shrink-0 rounded-full border border-primary/40 bg-primary/[0.08] px-2 py-[1px] font-mono-code text-[10px] text-primary">
               生成中
             </span>
           )}
@@ -96,7 +96,7 @@ export function SideChatTab({ tabId, conversationId }: SideChatTabProps) {
         </button>
 
         {pickerOpen && (
-          <div className="absolute left-2 top-9 z-40 max-h-80 w-72 overflow-y-auto rounded-[11px] border border-white/[0.14] bg-[var(--v-panel)] p-1.5 shadow-2xl">
+          <div className="absolute left-2 top-9 z-40 max-h-80 w-72 overflow-y-auto rounded-xl border border-white/[0.14] bg-[var(--v-panel)] p-1.5 shadow-2xl">
             <button
               type="button"
               onClick={() => void newSideConversation()}
@@ -123,7 +123,7 @@ export function SideChatTab({ tabId, conversationId }: SideChatTabProps) {
                   {c.title || '未命名会话'}
                 </span>
                 {Boolean(useChatStore.getState().conversationRuntimes[c.id]?.isStreaming) && (
-                  <span className="shrink-0 rounded-full border border-primary/40 bg-primary/[0.08] px-2 py-[1px] font-mono-code text-[9px] text-primary">
+                  <span className="shrink-0 rounded-full border border-primary/40 bg-primary/[0.08] px-2 py-[1px] font-mono-code text-[10px] text-primary">
                     生成中
                   </span>
                 )}

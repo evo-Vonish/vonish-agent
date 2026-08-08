@@ -43,7 +43,7 @@ function ModeCard({
   return (
     <label
       className={cn(
-        'flex flex-1 cursor-pointer items-start gap-[11px] rounded-[10px] border p-3 text-left transition-colors',
+        'flex flex-1 cursor-pointer items-start gap-[11px] rounded-lg border p-3 text-left transition-colors',
         selected
           ? 'border-primary/40 bg-primary/[0.07]'
           : 'border-white/10 hover:bg-white/[0.03]',
@@ -187,7 +187,7 @@ export function AiServiceModeSection({ customPanel }: { customPanel: ReactNode }
       </div>
 
       {mode === 'official' ? (
-        <div className="overflow-hidden rounded-[11px] border border-border bg-white/[0.02]">
+        <div className="overflow-hidden rounded-xl border border-border bg-white/[0.02]">
           <div className="flex items-center gap-2 border-b border-white/[0.055] px-3.5 py-2.5">
             <span className="text-[12.5px] font-medium text-foreground">官方网关</span>
             {mocked ? (
@@ -249,7 +249,7 @@ export function AiServiceModeSection({ customPanel }: { customPanel: ReactNode }
           )}
         </div>
       ) : (
-        <div className="overflow-hidden rounded-[11px] border border-border bg-white/[0.02]">
+        <div className="overflow-hidden rounded-xl border border-border bg-white/[0.02]">
           <div className="min-h-[440px]">{customPanel}</div>
         </div>
       )}

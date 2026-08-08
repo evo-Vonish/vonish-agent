@@ -33,16 +33,16 @@ function langShortLabel(code: Locale): string {
   return map[code] ?? code;
 }
 
-const PANEL_BG = '#101113';
-const PANEL_BORDER = '1px solid rgba(235,230,220,0.14)';
+const PANEL_BG = 'var(--v-panel)';
+const PANEL_BORDER = '1px solid var(--v-border-strong)';
 const PANEL_SHADOW = '0 22px 50px rgba(0,0,0,0.55)';
-const ITEM_HOVER_BG = 'rgba(227,164,85,0.08)';
-const TEXT_PRIMARY = '#EAE5DA';
-const TEXT_SECONDARY = '#B9B3A6';
-const TEXT_MUTED = '#6E6960';
-const ICON_COLOR = '#8B8578';
-const DIVIDER_COLOR = 'rgba(235,230,220,0.08)';
-const DOT_COLOR = '#E3A455';
+const ITEM_HOVER_BG = 'var(--v-accent-08)';
+const TEXT_PRIMARY = 'var(--v-text)';
+const TEXT_SECONDARY = 'var(--v-text-muted)';
+const TEXT_MUTED = 'var(--v-text-faint)';
+const ICON_COLOR = 'var(--v-text-faint)';
+const DIVIDER_COLOR = 'var(--v-border)';
+const DOT_COLOR = 'var(--v-accent)';
 
 export function StatusBar({ className }: StatusBarProps) {
   const { isMobile, toggleRightPanel } = useUIStore();
@@ -81,7 +81,7 @@ export function StatusBar({ className }: StatusBarProps) {
 
   // ── shared menu item styles ──
   const itemCls = cn(
-    'w-full flex items-center gap-2.5 px-3 h-[38px] rounded-[9px] text-[13px] cursor-pointer transition-colors',
+    'flex h-[38px] w-full cursor-pointer items-center gap-2.5 rounded-md px-3 text-[13px] transition-colors',
   );
 
   if (isMobile) {
@@ -226,7 +226,7 @@ export function StatusBar({ className }: StatusBarProps) {
                     <button
                       key={l.code}
                       onClick={() => { setLocale(l.code); closeAll(); }}
-                      className="w-full flex items-center justify-between px-3 h-[36px] rounded-[9px] text-[13px] transition-colors cursor-pointer"
+                      className="flex h-[36px] w-full cursor-pointer items-center justify-between rounded-md px-3 text-[13px] transition-colors"
                       style={{
                         color: locale === l.code ? TEXT_PRIMARY : TEXT_SECONDARY,
                         background: 'transparent',

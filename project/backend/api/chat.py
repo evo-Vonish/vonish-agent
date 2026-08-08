@@ -12,13 +12,13 @@ import time
 from typing import Any, AsyncGenerator
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from agent.agent_loop import AgentLoop, AgentLoopConfig
 from core.auth import User, get_current_user
 from core.authz import get_owned_conversation, require_workspace_access
-from core.config import DEFAULT_HELPER_MODEL_ID, MODEL_CONFIGS
+from core.config import DEFAULT_HELPER_MODEL_ID, MODEL_CONFIGS, canonical_model_id, settings
 from core.logging import get_logger
 from core.streaming import SSEStream, sse_event
 from db.session import get_db
@@ -27,6 +27,23 @@ from services.ai_settings_service import resolve_model_config
 logger = get_logger(__name__)
 
 router = APIRouter(prefix="/api")
+
+
+def _allow_dev_test_conversation() -> bool:
+    """Local-only bypass for conversation_id == 'test'. Never in cloud/auth mode."""
+    return not settings.auth_required and not settings.is_cloud
+
+
+async def _require_chat_conversation(
+    db: AsyncSession,
+    user: User,
+    conversation_id: str,
+) -> None:
+    if conversation_id == "test":
+        if not _allow_dev_test_conversation():
+            raise HTTPException(status_code=404, detail="Conversation not found")
+        return
+    await get_owned_conversation(db, user, conversation_id)
 
 # Fire-and-forget background tasks (e.g. best-effort git checkpoints). Keep strong refs
 # so they are not garbage-collected mid-flight.
@@ -138,6 +155,11 @@ class ChatStreamRequest(BaseModel):
 
     message: str = Field(default="", description="User message text")
     model: str = Field(default="deepseek-v4-pro", description="Model to use")
+
+    @field_validator("model", mode="before")
+    @classmethod
+    def normalize_retired_model_id(cls, value: Any) -> str:
+        return canonical_model_id(str(value or "deepseek-v4-pro"))
     context_profile: str = Field(default="balanced", description="Context profile to use")
     enable_thinking: bool = Field(default=True, description="Enable thinking/reasoning")
     internal_continue: bool = Field(
@@ -468,8 +490,7 @@ async def chat_stream(
 
     agent_loop = get_agent_loop()
     provider = MODEL_CONFIGS.get(request.model).provider if request.model in MODEL_CONFIGS else ""
-    if conversation_id != "test":
-        await get_owned_conversation(db, user, conversation_id)
+    await _require_chat_conversation(db, user, conversation_id)
     if request.workspace_id:
         await require_workspace_access(db, user, request.workspace_id)
     existing_run = _running_chat_run(conversation_id)
@@ -1185,8 +1206,7 @@ async def chat_run_status(
     user: User = Depends(get_current_user),
 ):
     """Return the backend-owned runtime status for a conversation."""
-    if conversation_id != "test":
-        await get_owned_conversation(db, user, conversation_id)
+    await _require_chat_conversation(db, user, conversation_id)
     run = _chat_runs.get(conversation_id)
     if not run:
         return {
@@ -1212,8 +1232,7 @@ async def chat_run_events(
     """Subscribe to an already-running backend chat run."""
     from fastapi.responses import StreamingResponse
 
-    if conversation_id != "test":
-        await get_owned_conversation(db, user, conversation_id)
+    await _require_chat_conversation(db, user, conversation_id)
     run = _chat_runs.get(conversation_id)
 
     async def _idle() -> AsyncGenerator[str, None]:
@@ -1350,10 +1369,10 @@ async def polish_text(
         if not config or not config.api_key:
             raise ValueError(f"No API configuration found for provider: {provider}")
 
-        # Wire id per provider (kimi's internal id maps to the -code variant).
+        # Wire id per provider.
         wire_model = {
             "deepseek-v4-pro": "deepseek-v4-pro",
-            "kimi-k2-7": "kimi-k2.7-code",
+            "kimi-k3": "kimi-k3",
             "glm-5.2": "glm-5.2",
         }.get(helper_model, helper_model)
         body: dict[str, Any] = {
@@ -1373,9 +1392,8 @@ async def polish_text(
             "max_tokens": 500,
             "stream": False,
         }
-        # Per-provider thinking + sampling. temperature is only sent where it is
-        # accepted: kimi-k2.7-code LOCKS temperature/top_p (sending them 400s), so
-        # it is omitted there. reasoning_effort is GLM/DeepSeek-only (Kimi has none).
+        # Per-provider thinking + sampling. Kimi K3 uses top-level
+        # reasoning_effort and always thinks; fixed sampling parameters are omitted.
         if provider == "deepseek":
             body["thinking"] = {"type": "enabled", "reasoning_effort": "max"}
             body["temperature"] = 0.3
@@ -1384,8 +1402,8 @@ async def polish_text(
             body["reasoning_effort"] = "max"
             body["temperature"] = 0.3
         elif provider == "kimi":
-            body["thinking"] = {"type": "enabled", "keep": "all"}
-            # Thinking shares the output budget on kimi-k2.7-code; give it room or
+            body["reasoning_effort"] = "max"
+            # Thinking shares the output budget on Kimi K3; give it room or
             # the polished text can come back truncated/empty.
             body["max_tokens"] = 16000
 

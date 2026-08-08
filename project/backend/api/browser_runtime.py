@@ -30,6 +30,13 @@ async def browser_runtime_open(req: BrowserOpenRequest, _: User = Depends(get_cu
     if not (url.startswith("http://") or url.startswith("https://")):
         url = "https://" + url
 
+    from core.url_safety import UnsafeUrlError, assert_safe_public_http_url
+
+    try:
+        url = assert_safe_public_http_url(url)
+    except UnsafeUrlError as exc:
+        return {"success": False, "error": str(exc)}
+
     from tools.browser_runtime_client import BrowserRuntimeClient, BrowserRuntimeError
 
     client = BrowserRuntimeClient()

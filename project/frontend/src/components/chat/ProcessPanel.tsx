@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { AlertTriangle, ChevronDown, ChevronRight, GitBranch, Loader2, Workflow } from 'lucide-react';
+import { AlertTriangle, ChevronDown, ChevronRight, GitBranch, Loader2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { Message, MessageSegment } from '@/types';
 import { ExecutionCollapse } from './ExecutionCollapse';
@@ -137,7 +137,7 @@ export function ProcessPanel({ segments, message }: ProcessPanelProps) {
   if (segments.length === 0) return null;
   const hasDetails = detailSegments.length > 0;
 
-  // Tone drives the framed-drawer border + the status-colored left edge ("状态线").
+  // Tone is expressed through the compact inline status icon.
   const tone: 'running' | 'error' | 'neutral' = isStreaming
     ? 'running'
     : stats.hasError
@@ -145,62 +145,50 @@ export function ProcessPanel({ segments, message }: ProcessPanelProps) {
       : 'neutral';
 
   return (
-    <div className="relative w-full pl-[43px]">
-      {hasDetails && open && (
-        <span
-          className={cn(
-            'absolute bottom-2 left-[15px] top-[37px] w-px',
-            tone === 'error' ? 'bg-error/25' : tone === 'running' ? 'bg-primary/25' : 'bg-white/10',
-          )}
-        />
-      )}
-      <span
-        className={cn(
-          'absolute left-0 top-0 z-[1] flex h-[31px] w-[31px] items-center justify-center rounded-[9px] border',
-          tone === 'running' && 'border-primary/40 bg-primary/10 text-primary',
-          tone === 'error' && 'border-error/35 bg-error/10 text-error',
-          tone === 'neutral' && 'border-border bg-white/[0.06] text-foreground-subtle',
-        )}
-      >
-        {isStreaming ? (
-          <Loader2 className="h-4 w-4 animate-spin" />
-        ) : tone === 'error' ? (
-          <AlertTriangle className="h-4 w-4" />
-        ) : (
-          <GitBranch className="h-4 w-4" />
-        )}
-      </span>
+    <div className="w-full">
       <button
         type="button"
         className={cn(
-          'group flex min-h-[31px] w-full items-center gap-2 rounded-[8px] text-left transition-colors',
-          hasDetails && 'hover:bg-white/[0.025]',
+          'group flex min-h-7 w-full items-center gap-2 rounded-md px-0.5 text-left transition-colors',
+          hasDetails && 'hover:text-foreground',
         )}
         onClick={() => hasDetails && disclosure.toggle()}
       >
         <span
-          className="execution-title min-w-0 flex-1 truncate text-[13px] font-semibold text-foreground"
+          className={cn(
+            'flex h-4 w-4 shrink-0 items-center justify-center',
+            tone === 'running' && 'text-primary',
+            tone === 'error' && 'text-error',
+            tone === 'neutral' && 'text-foreground-subtle',
+          )}
+        >
+          {isStreaming ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          ) : tone === 'error' ? (
+            <AlertTriangle className="h-3.5 w-3.5" />
+          ) : (
+            <GitBranch className="h-3.5 w-3.5" />
+          )}
+        </span>
+        <span
+          className="execution-title shrink-0 truncate text-[13px] font-medium text-foreground"
           data-motion={isStreaming ? 'running' : 'idle'}
           data-kind="segment"
         >
           {isStreaming ? '正在处理' : stats.hasError ? '处理完成，有异常' : '本轮处理完成'}
         </span>
-        <span className="hidden shrink-0 items-center gap-3.5 font-sans text-[11.5px] text-foreground-subtle md:flex">
+        <span className="min-w-0 flex-1 truncate text-[12.5px] leading-5 text-foreground-subtle">
           {summary}
         </span>
         {hasDetails && (
-          <span className="shrink-0 rounded-md p-0.5 text-foreground-subtle transition-colors group-hover:bg-white/5 group-hover:text-foreground">
-            {open ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+          <span className="shrink-0 rounded p-0.5 text-foreground-subtle transition-colors group-hover:text-foreground">
+            {open ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
           </span>
         )}
       </button>
 
       <ExecutionCollapse open={hasDetails && open}>
-        <div className="mt-2 space-y-2.5 rounded-[10px] border border-white/[0.07] bg-white/[0.018] px-3.5 py-3">
-          <div className="mb-1 flex items-center gap-2 font-mono-code text-[9.5px] uppercase tracking-[1.7px] text-foreground-subtle">
-            <Workflow className="h-3.5 w-3.5" />
-            Workline · {detailSegments.length} items
-          </div>
+        <div className="mt-1.5 space-y-2 rounded-md border border-white/[0.08] bg-[#1C1D20] px-3 py-2.5">
           {detailSegments.map((segment, index) => (
             <ProcessDetailSegment key={`${segment.id}-${index}`} segment={segment} messageId={message.id} />
           ))}

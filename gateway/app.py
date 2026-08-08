@@ -22,7 +22,6 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-import time
 from contextlib import asynccontextmanager
 
 import httpx
@@ -67,34 +66,6 @@ def verify_token(request: Request) -> dict:
     if CONFIG.require_aud and claims.get("aud") != CONFIG.expected_aud:
         raise HTTPException(status_code=403, detail="token not scoped for the gateway")
     return claims
-
-
-# ---------------------------------------------------------------------------
-# account-service kill switch (admin console): poll /service-status, cache the
-# answer briefly, FAIL OPEN on any error so an account-service outage never
-# takes LLM traffic down with it.
-# ---------------------------------------------------------------------------
-_svc_cache = {"checked_at": 0.0, "enabled": True}
-
-
-async def _api_service_enabled() -> bool:
-    if not CONFIG.account_status_check:
-        return True
-    now = time.monotonic()
-    if now - _svc_cache["checked_at"] < CONFIG.account_status_cache_seconds:
-        return _svc_cache["enabled"]
-    enabled = True  # fail-open default
-    try:
-        async with httpx.AsyncClient(timeout=3.0, trust_env=False) as client:
-            resp = await client.get(f"{CONFIG.account_base}/service-status")
-            data = resp.json()
-            if isinstance(data, dict):
-                enabled = bool(data.get("api_service_enabled", True))
-    except Exception:
-        enabled = True
-    _svc_cache["checked_at"] = now
-    _svc_cache["enabled"] = enabled
-    return enabled
 
 
 def _extract_usage(buf: bytes) -> dict | None:
@@ -160,9 +131,6 @@ async def status(request: Request):
 async def chat_completions(request: Request):
     claims = verify_token(request)
     user = str(claims.get("sub", "anon"))
-
-    if not await _api_service_enabled():
-        raise HTTPException(status_code=503, detail="the API service is temporarily disabled by the administrator")
 
     try:
         body = await request.json()

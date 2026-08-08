@@ -280,8 +280,8 @@ export function MessageStream({ className }: MessageStreamProps) {
         onWheel={handleWheel}
         onTouchMove={handleTouchMove}
         className={cn(
-          'flex-1 overflow-y-auto overflow-x-hidden',
-          'px-4 py-5',
+          'va-mobile-scroll flex-1 overflow-y-auto overflow-x-hidden',
+          'px-3 py-4 sm:px-8 sm:py-6',
           className
         )}
       >
@@ -308,7 +308,7 @@ export function MessageStream({ className }: MessageStreamProps) {
       {showScrollBtn && (
         <button
           onClick={scrollToBottom}
-          className="absolute bottom-4 right-4 z-10 inline-flex h-8 items-center gap-1.5 rounded-full border border-white/[0.16] bg-[rgba(16,17,19,0.94)] px-3.5 text-[11.5px] text-[#B9B3A6] shadow-[0_12px_30px_rgba(0,0,0,0.4)] transition-colors hover:border-[#E3A455]/45 hover:text-[#EAE5DA]"
+          className="absolute bottom-3 right-3 z-10 inline-flex h-10 items-center gap-1.5 rounded-full border border-white/[0.16] bg-[rgba(16,17,19,0.94)] px-3.5 text-[11.5px] text-[#B9B3A6] shadow-[0_12px_30px_rgba(0,0,0,0.4)] transition-colors hover:border-[#E3A455]/45 hover:text-[#EAE5DA] sm:bottom-4 sm:right-4 sm:h-8"
         >
           <MessageSquare className="h-3.5 w-3.5" />
           回到底部

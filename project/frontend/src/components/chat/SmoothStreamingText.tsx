@@ -28,7 +28,6 @@ export function SmoothStreamingText({
     const tick = () => {
       const current = indexRef.current;
       if (current >= text.length) {
-        frame = window.setTimeout(tick, 40);
         return;
       }
       const next = Math.min(text.length, current + chunkSize);

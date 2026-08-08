@@ -88,7 +88,7 @@ export function ComposerContextBar({ attachments, onRemoveAttachment, className 
             >
               [{index + 1}] {ref.title}
             </button>
-            {ref.instruction && <span className="shrink-0 rounded-full bg-primary/20 px-1.5 py-px text-[9px] font-medium text-primary-hover">指令</span>}
+            {ref.instruction && <span className="shrink-0 rounded-full bg-primary/20 px-1.5 py-px text-[10px] font-medium text-primary-hover">指令</span>}
             <button
               type="button"
               onClick={() => removeReference(ref.id)}

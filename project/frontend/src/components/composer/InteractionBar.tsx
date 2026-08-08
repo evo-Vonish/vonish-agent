@@ -44,7 +44,7 @@ export function InteractionBar({ className }: { className?: string }) {
   return (
     <div
       className={cn(
-        'mb-2 overflow-hidden rounded-[13px] border shadow-[0_18px_44px_rgba(0,0,0,0.45)] animate-in fade-in slide-in-from-bottom-2 duration-200',
+        'mb-2 overflow-hidden rounded-2xl border shadow-[0_18px_44px_rgba(0,0,0,0.45)] animate-in fade-in slide-in-from-bottom-2 duration-200',
         isApproval ? 'border-warning/35' : 'border-primary/35',
         className,
       )}
@@ -136,7 +136,7 @@ export function InteractionBar({ className }: { className?: string }) {
               onClick={() => submit('custom')}
               disabled={!customText.trim() || submitting}
               className={cn(
-                'flex h-[38px] w-[38px] flex-shrink-0 items-center justify-center rounded-[10px] transition-colors',
+                'flex h-[38px] w-[38px] flex-shrink-0 items-center justify-center rounded-lg transition-colors',
                 customText.trim() && !submitting
                   ? 'bg-primary text-[#241708] hover:bg-primary-hover'
                   : 'cursor-not-allowed bg-foreground/10 text-foreground-subtle',

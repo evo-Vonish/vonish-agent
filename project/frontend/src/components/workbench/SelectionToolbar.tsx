@@ -110,7 +110,7 @@ export function SelectionToolbar() {
           openPrompt(current.draft, popoverPosition(current.rect, 340, 150));
           setSelection(null);
         }}
-        className="flex items-center gap-1 rounded-md bg-primary/15 px-2 py-1 text-[11.5px] text-primary-hover transition-colors hover:bg-primary/25"
+        className="flex min-h-10 items-center gap-1 rounded-md bg-primary/15 px-2 py-1 text-[11.5px] text-primary-hover transition-colors hover:bg-primary/25 sm:min-h-0"
       >
         <Sparkles className="h-3.5 w-3.5" /> {SELECTION_LABELS.reply}
       </button>
@@ -120,7 +120,7 @@ export function SelectionToolbar() {
           setSelection(null);
           window.getSelection()?.removeAllRanges();
         }}
-        className="flex items-center gap-1 rounded-md border border-border px-2 py-1 text-[11.5px] text-foreground transition-colors hover:bg-white/[0.08]"
+        className="flex min-h-10 items-center gap-1 rounded-md border border-border px-2 py-1 text-[11.5px] text-foreground transition-colors hover:bg-white/[0.08] sm:min-h-0"
       >
         <MessageSquareQuote className="h-3.5 w-3.5" /> {SELECTION_LABELS.quote}
       </button>
@@ -130,7 +130,7 @@ export function SelectionToolbar() {
           setSelection(null);
           window.getSelection()?.removeAllRanges();
         }}
-        className="flex items-center gap-1 rounded-md px-2 py-1 text-[11.5px] text-foreground-muted transition-colors hover:bg-white/[0.06] hover:text-foreground"
+        className="flex min-h-10 items-center gap-1 rounded-md px-2 py-1 text-[11.5px] text-foreground-muted transition-colors hover:bg-white/[0.06] hover:text-foreground sm:min-h-0"
       >
         <Copy className="h-3.5 w-3.5" /> {SELECTION_LABELS.copy}
       </button>

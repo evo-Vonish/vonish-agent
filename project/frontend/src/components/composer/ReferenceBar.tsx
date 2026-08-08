@@ -47,7 +47,7 @@ export function ReferenceBar({ className }: { className?: string }) {
               [{index + 1}] {ref.title}
             </button>
             {ref.instruction && (
-              <span title={ref.instruction} className="shrink-0 rounded-full bg-primary/20 px-1.5 py-px text-[9px] font-medium text-primary-hover">
+              <span title={ref.instruction} className="shrink-0 rounded-full bg-primary/20 px-1.5 py-px text-[10px] font-medium text-primary-hover">
                 指令
               </span>
             )}

@@ -1,11 +1,11 @@
 """Visual QA — L2 image-grounded checks on the rendered PNG previews.
 
-This is the L2 layer from the design report, grounded in the actual rendered
-pixels (not the IR). It runs on the same Pillow previews the engine already
-produces, so it needs no headless Office and no extra services. OCR is *not*
-claimed here (tesseract is not a dependency); instead text presence is checked
-by foreground-ink analysis, which deterministically catches a text box that
-failed to render at all.
+This is the L2 layer from the design report, grounded in rendered pixels (not
+the IR). The engine prefers an Office/LibreOffice render of the actual PPTX;
+when it is unavailable, Pillow input is labelled as development-only and is
+never treated as a typeface-quality judgement. OCR is *not* claimed here
+(tesseract is not a dependency); text presence only catches a box that failed
+to paint at all.
 
 Concrete implementations of the previously-abstract ``ScreenshotInspector`` and
 ``VisualReviewProvider`` interfaces live here, turning those Phase-3 stubs into
@@ -47,20 +47,27 @@ TEXT_INK_MIN = 0.004         # foreground-ink fraction in a text box
 
 def _load_rgb(png_path: str | Path) -> np.ndarray:
     with Image.open(str(png_path)) as im:
-        return np.asarray(im.convert("RGB"), dtype=np.float64)
+        # Pixel QA is statistical; rendering a 4K slide into a second full
+        # float array wastes memory while the deck is still open. A 480px-wide
+        # sample preserves blankness/colour/ink signals and keeps the method
+        # viable for long decks on ordinary laptops.
+        sample = im.convert("RGB")
+        sample.thumbnail((480, 270))
+        return np.asarray(sample, dtype=np.float32)
 
 
 def _grayscale(rgb: np.ndarray) -> np.ndarray:
-    return rgb @ np.array([0.299, 0.587, 0.114])
+    return rgb @ np.array([0.299, 0.587, 0.114], dtype=np.float32)
 
 
 def _laplacian_variance(gray: np.ndarray) -> float:
-    # 4-neighbour Laplacian via array shifts (no scipy dependency)
-    lap = (-4.0 * gray
-           + np.roll(gray, 1, 0) + np.roll(gray, -1, 0)
-           + np.roll(gray, 1, 1) + np.roll(gray, -1, 1))
-    inner = lap[1:-1, 1:-1]
-    return float(inner.var())
+    # 4-neighbour Laplacian without np.roll's four full-size allocations.
+    if gray.shape[0] < 3 or gray.shape[1] < 3:
+        return 0.0
+    inner = gray[1:-1, 1:-1]
+    lap = (-4.0 * inner + gray[:-2, 1:-1] + gray[2:, 1:-1]
+           + gray[1:-1, :-2] + gray[1:-1, 2:])
+    return float(lap.var())
 
 
 def _prominent_colors(rgb: np.ndarray, bins: int = 6) -> list[tuple[tuple[int, int, int], float]]:

@@ -14,14 +14,14 @@ export function MarkdownPreviewRenderer({ tab }: { tab: WorkbenchTab }) {
     <div className="flex h-full min-h-0 flex-col">
       <ProposedEditBar tabId={tab.id} />
       <div className="flex h-[42px] shrink-0 items-center gap-2.5 border-b border-border bg-surface px-3.5">
-        <div className="flex shrink-0 rounded-[7px] bg-white/[0.05] p-0.5">
+        <div className="flex shrink-0 rounded-md bg-white/[0.05] p-0.5">
           {(['preview', 'source'] as const).map((m) => (
             <button
               key={m}
               type="button"
               onClick={() => setMode(m)}
               className={cn(
-                'flex items-center gap-1.5 rounded-[5px] px-2.5 py-1 text-[11px] transition-colors',
+                'flex items-center gap-1.5 rounded-sm px-2.5 py-1 text-[11px] transition-colors',
                 mode === m ? 'bg-white/[0.11] font-semibold text-foreground' : 'text-foreground-subtle hover:text-foreground-muted',
               )}
             >

@@ -226,12 +226,12 @@ const fallbackModels: Model[] = [
     tags: ['thinking'],
   },
   {
-    id: 'kimi-k2-7',
-    name: 'Kimi K2.7 Code',
+    id: 'kimi-k3',
+    name: 'Kimi K3',
     provider: 'kimi',
-    description: 'Kimi thinking model',
+    description: 'Kimi K3 · Max reasoning',
     maxTokens: 8192,
-    contextWindow: 256_000,
+    contextWindow: 1_048_576,
     tags: ['thinking', 'vision'],
   },
   {

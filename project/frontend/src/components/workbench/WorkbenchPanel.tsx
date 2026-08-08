@@ -180,9 +180,9 @@ export function WorkbenchPanel() {
 
   return (
     <div className="relative flex h-full min-h-0 flex-col">
-      <div className="flex h-[38px] shrink-0 items-stretch border-b border-white/[0.09] bg-surface/95">
+      <div className="flex h-11 shrink-0 items-center border-b border-white/[0.09] bg-surface/95">
         <WorkbenchTabs onRequestClose={requestClose} />
-        <div className="flex shrink-0 items-center gap-0.5 border-l border-white/[0.07] px-1.5">
+        <div className="mx-0.5 flex h-8 w-8 shrink-0 items-center justify-center [&>div]:!px-0 [&>div>button]:!h-8 [&>div>button]:!w-8 [&>div>button]:!justify-center [&>div>button]:!gap-0 [&>div>button]:!overflow-hidden [&>div>button]:!rounded-lg [&>div>button]:!border-0 [&>div>button]:!bg-transparent [&>div>button]:!px-0 [&>div>button]:!text-[0px] [&>div>button]:!text-foreground-subtle [&>div>button:hover]:!bg-white/[0.07] [&>div>button:hover]:!text-foreground">
           <WorkbenchLauncher variant="strip" />
         </div>
         {officeOpenable && (
@@ -190,15 +190,15 @@ export function WorkbenchPanel() {
             type="button"
             onClick={() => void openInOffice()}
             disabled={openingOffice}
-            className="group flex h-full shrink-0 items-center gap-1.5 border-l border-white/[0.07] px-2.5 text-[11.5px] text-foreground-subtle transition-colors hover:bg-primary/[0.08] hover:text-primary disabled:opacity-50"
+            className="mx-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-lg text-foreground-subtle transition-colors hover:bg-white/[0.07] hover:text-foreground disabled:opacity-50"
             title="用本机 Office / 默认程序打开原文件"
           >
             {openingOffice ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              <Loader2 className="h-4 w-4 animate-spin" />
             ) : (
-              <ExternalLink className="h-3.5 w-3.5 transition-transform duration-200 group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
+              <ExternalLink className="h-4 w-4" />
             )}
-            用 Office 打开
+            <span className="sr-only">用 Office 打开</span>
           </button>
         )}
         {activeTab?.type === 'file' && !!activeTab.workspaceId && (
@@ -206,29 +206,29 @@ export function WorkbenchPanel() {
             type="button"
             onClick={() => void exportFile()}
             disabled={exporting}
-            className="group flex h-full shrink-0 items-center gap-1.5 border-l border-white/[0.07] px-2.5 text-[11.5px] text-foreground-subtle transition-colors hover:bg-primary/[0.08] hover:text-primary disabled:opacity-50"
+            className="mx-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-lg text-foreground-subtle transition-colors hover:bg-white/[0.07] hover:text-foreground disabled:opacity-50"
             title="下载此文件到本机"
           >
             {exporting ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              <Loader2 className="h-4 w-4 animate-spin" />
             ) : (
-              <Download className="h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-y-0.5" />
+              <Download className="h-4 w-4" />
             )}
-            导出
+            <span className="sr-only">导出</span>
           </button>
         )}
         {activeTab?.type === 'file' && (
-          <div className="relative border-l border-white/[0.07]">
+          <div className="relative mx-0.5 h-8 w-8 shrink-0">
             <button
               type="button"
               onClick={() => void loadVersions()}
-              className="grid h-full w-9 place-items-center text-foreground-subtle transition-colors hover:bg-primary/[0.08] hover:text-primary"
+              className="grid h-8 w-8 place-items-center rounded-lg text-foreground-subtle transition-colors hover:bg-white/[0.07] hover:text-foreground"
               title="版本"
             >
               <History className="h-4 w-4" />
             </button>
             {versionsOpen && (
-              <div className="absolute right-0 top-full z-30 mt-1 w-72 rounded-[11px] border border-white/[0.14] bg-surface p-2 text-xs text-foreground shadow-2xl">
+              <div className="absolute right-0 top-full z-30 mt-1 w-72 rounded-xl border border-white/[0.14] bg-surface p-2 text-xs text-foreground shadow-2xl">
                 <div className="px-2 py-1 font-mono-code text-[9.5px] tracking-[2px] text-foreground-subtle">ARTIFACT VERSIONS</div>
                 {versionsLoading && <div className="px-2 py-3 text-foreground-subtle">Loading...</div>}
                 {!versionsLoading && versionsError && <div className="px-2 py-3 text-error">{versionsError}</div>}
@@ -256,7 +256,8 @@ export function WorkbenchPanel() {
         <button
           type="button"
           onClick={() => setRightPanelOpen(false)}
-          className="grid w-9 shrink-0 place-items-center border-l border-white/[0.09] text-foreground-subtle transition-colors hover:bg-primary/[0.08] hover:text-primary"
+          className="mx-0.5 mr-1.5 grid h-8 w-8 shrink-0 place-items-center rounded-lg text-foreground-subtle transition-colors hover:bg-white/[0.07] hover:text-foreground"
+          aria-label="关闭工作台面板"
           title="关闭工作台面板"
         >
           <PanelRightClose className="h-4 w-4" />
@@ -268,7 +269,7 @@ export function WorkbenchPanel() {
           {!activeTab && <WorkbenchLauncher variant="empty" />}
           {activeTab?.type === 'file' && activeFileActivity && isStreaming && (
             <div className="pointer-events-none absolute bottom-4 left-1/2 z-20 -translate-x-1/2">
-              <div className="flex items-center gap-2 rounded-full border border-primary/25 bg-surface/90 px-3 py-1.5 text-[11.5px] text-primary shadow-[0_10px_28px_rgba(0,0,0,0.36)] backdrop-blur-md">
+              <div className="flex items-center gap-2 rounded-lg border border-primary/20 bg-surface px-3 py-1.5 text-[11.5px] text-primary shadow-[0_2px_10px_rgba(0,0,0,0.2)]">
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
                 <span>{activeFileActivity.status === 'modifying' ? '修改中' : '思考中'}</span>
               </div>

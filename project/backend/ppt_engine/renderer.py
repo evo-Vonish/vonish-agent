@@ -17,8 +17,11 @@ from pptx.dml.color import RGBColor
 from pptx.enum.chart import XL_CHART_TYPE, XL_LEGEND_POSITION
 from pptx.enum.shapes import MSO_SHAPE
 from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
+from pptx.oxml.ns import qn
+from pptx.oxml.xmlchemy import OxmlElement
 from pptx.util import Emu, Pt
 
+from .font_registry import ThemeFontPlan
 from .image_assets import fit_image_to_png_bytes, resolve_image_source
 from .schema import (
     EMU_PER_PX,
@@ -63,7 +66,9 @@ class PptxRenderer:
 
     def render(self, slides: list[SlideIR], out_path: str | Path,
                tokens: ThemeTokens | None = None,
-               workspace_root: str | Path | None = None) -> str:
+               workspace_root: str | Path | None = None,
+               font_plan: ThemeFontPlan | None = None) -> str:
+        self._font_plan = font_plan
         prs = Presentation()
         if slides:
             cv = slides[0].canvas
@@ -82,6 +87,14 @@ class PptxRenderer:
 
     # -- background --------------------------------------------------------
     def _paint_background(self, slide, ir: SlideIR) -> None:
+        if ir.background.type == "gradient" and ir.background.color2:
+            # python-pptx exposes no public gradient API. A full-bleed shape
+            # is still editable in PowerPoint and carries a real a:gradFill.
+            rect = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, Emu(0), Emu(0),
+                                          Emu(_emu(ir.canvas.width)), Emu(_emu(ir.canvas.height)))
+            rect.line.fill.background()
+            self._set_gradient_fill(rect, ir.background.color, ir.background.color2)
+            return
         try:
             fill = slide.background.fill
             fill.solid()
@@ -93,6 +106,32 @@ class PptxRenderer:
             rect.fill.solid()
             rect.fill.fore_color.rgb = _rgb(ir.background.color)
             rect.line.fill.background()
+
+    @staticmethod
+    def _set_gradient_fill(shape, color1: str, color2: str) -> None:
+        """Set a native DrawingML linear gradient on an editable shape."""
+        sp_pr = shape._element.spPr
+        fill_tags = {
+            qn("a:noFill"), qn("a:solidFill"), qn("a:gradFill"), qn("a:blipFill"),
+            qn("a:pattFill"), qn("a:grpFill"),
+        }
+        for child in list(sp_pr):
+            if child.tag in fill_tags:
+                sp_pr.remove(child)
+        grad_fill = OxmlElement("a:gradFill")
+        gs_lst = OxmlElement("a:gsLst")
+        for pos, color in (("0", color1), ("100000", color2)):
+            gs = OxmlElement("a:gs")
+            gs.set("pos", pos)
+            srgb = OxmlElement("a:srgbClr")
+            srgb.set("val", _rgb_hex(color))
+            gs.append(srgb)
+            gs_lst.append(gs)
+        lin = OxmlElement("a:lin")
+        lin.set("ang", "5400000")  # 90 degrees
+        lin.set("scaled", "1")
+        grad_fill.extend((gs_lst, lin))
+        sp_pr.insert(0, grad_fill)
 
     # -- elements ----------------------------------------------------------
     def _render_element(self, slide, el: SlideElement,
@@ -226,9 +265,30 @@ class PptxRenderer:
             if ts:
                 run.font.size = Pt(ts.fontSize)
                 run.font.name = ts.fontFamily
+                self._apply_run_fonts(run, ts.role, ts.fontFamily)
                 run.font.bold = ts.bold
                 run.font.italic = ts.italic
                 run.font.color.rgb = _rgb(ts.color)
+
+    def _apply_run_fonts(self, run, role: str, fallback_family: str) -> None:
+        """Write all three OOXML typeface slots instead of theme fallbacks."""
+        if self._font_plan is not None:
+            latin, east_asia, complex_script = self._font_plan.for_role(role)
+            latin_name = latin.family
+            ea_name = east_asia.family
+            cs_name = complex_script.family
+        else:
+            # Direct renderer callers without a theme still get deterministic
+            # slots; engine callers always supply a resolved plan.
+            latin_name = ea_name = cs_name = fallback_family or "Arial"
+        run.font.name = latin_name
+        r_pr = run._r.get_or_add_rPr()
+        for tag, family in (("latin", latin_name), ("ea", ea_name), ("cs", cs_name)):
+            node = r_pr.find(qn(f"a:{tag}"))
+            if node is None:
+                node = OxmlElement(f"a:{tag}")
+                r_pr.append(node)
+            node.set("typeface", family)
 
     def _render_chart(self, slide, el: SlideElement) -> None:
         chart: ChartContent = el.chart or ChartContent()
@@ -262,5 +322,16 @@ class PptxRenderer:
 
 def render_pptx(slides: list[SlideIR], out_path: str | Path,
                 tokens: ThemeTokens | None = None,
-                workspace_root: str | Path | None = None) -> str:
-    return PptxRenderer().render(slides, out_path, tokens, workspace_root)
+                workspace_root: str | Path | None = None,
+                font_plan: ThemeFontPlan | None = None) -> str:
+    return PptxRenderer().render(slides, out_path, tokens, workspace_root, font_plan)
+
+
+def _rgb_hex(hex_color: str | None, fallback: str = "#000000") -> str:
+    """OOXML's srgbClr uses an uppercase six-character value without '#'."""
+    value = (hex_color or fallback).lstrip("#")
+    if len(value) == 3:
+        value = "".join(ch * 2 for ch in value)
+    if len(value) != 6:
+        value = fallback.lstrip("#")
+    return value.upper()

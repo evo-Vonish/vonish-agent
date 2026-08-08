@@ -25,6 +25,7 @@ export function InlineAIPrompt() {
   const addReference = useReferenceStore((s) => s.addReference);
   const setSelection = useSelectionStore((s) => s.setSelection);
   const workbenchFileComposerActive = useActiveWorkbenchFileComposer();
+  const isMobile = useUIStore((s) => s.isMobile);
   const [text, setText] = useState('');
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
@@ -89,12 +90,12 @@ export function InlineAIPrompt() {
   };
 
   return (
-    <div className="fixed z-[80] w-[340px]" style={{ left: position.left, top: position.top }}>
-      <div className="overflow-hidden rounded-[10px] border border-border bg-surface shadow-[0_18px_48px_rgba(0,0,0,0.5)]">
+    <div className="fixed z-[80] w-[calc(100vw-24px)] max-w-[340px]" style={{ left: position.left, top: position.top }}>
+      <div className="overflow-hidden rounded-lg border border-border bg-surface shadow-[0_18px_48px_rgba(0,0,0,0.5)]">
         <div className="flex items-center gap-1.5 border-b border-white/[0.06] px-3 py-1.5 text-[11px] text-foreground-muted">
           <Sparkles className="h-3.5 w-3.5 text-primary" />
           <span className="min-w-0 flex-1 truncate">{draft.title}</span>
-          <button onClick={close} className="rounded p-0.5 text-foreground-subtle hover:bg-white/10 hover:text-foreground" title="关闭 (Esc)">
+          <button onClick={close} className="grid h-8 w-8 place-items-center rounded text-foreground-subtle hover:bg-white/10 hover:text-foreground" title="关闭 (Esc)">
             <X className="h-3 w-3" />
           </button>
         </div>
@@ -105,7 +106,7 @@ export function InlineAIPrompt() {
               type="button"
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => submitWith(p)}
-              className="rounded-full border border-border px-2 py-0.5 text-[10.5px] text-foreground-muted transition-colors hover:border-primary/40 hover:bg-primary/10 hover:text-primary-hover"
+              className="min-h-9 rounded-full border border-border px-2.5 py-0.5 text-[10.5px] text-foreground-muted transition-colors hover:border-primary/40 hover:bg-primary/10 hover:text-primary-hover"
             >
               {p}
             </button>
@@ -117,7 +118,7 @@ export function InlineAIPrompt() {
             value={text}
             onChange={(event) => setText(event.target.value)}
             onKeyDown={(event) => {
-              if (event.key === 'Enter' && !event.shiftKey) {
+              if (!isMobile && event.key === 'Enter' && !event.shiftKey) {
                 event.preventDefault();
                 submit();
               }
@@ -128,7 +129,7 @@ export function InlineAIPrompt() {
           />
           <button
             onClick={submit}
-            className="mb-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-md bg-primary text-background transition-colors hover:bg-primary-hover"
+            className="mb-0.5 grid h-10 w-10 shrink-0 place-items-center rounded-md bg-primary text-background transition-colors hover:bg-primary-hover sm:h-7 sm:w-7"
             title="填入输入框 (Enter)"
           >
             <CornerDownLeft className="h-3.5 w-3.5" />
@@ -136,11 +137,11 @@ export function InlineAIPrompt() {
         </div>
         {/* Codex-style dual exit: into the current conversation, or straight to a
             fresh parallel side conversation in the right panel. */}
-        <div className="flex items-center gap-1.5 border-t border-white/[0.06] px-2.5 py-1.5">
+        <div className="flex flex-wrap items-center gap-1.5 border-t border-white/[0.06] px-2.5 py-1.5">
           <button
             type="button"
             onClick={submit}
-            className="inline-flex items-center gap-1.5 rounded-full border border-border px-2.5 py-1 text-[11px] text-foreground-muted transition-colors hover:border-primary/40 hover:bg-primary/10 hover:text-primary"
+            className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-border px-2.5 py-1 text-[11px] text-foreground-muted transition-colors hover:border-primary/40 hover:bg-primary/10 hover:text-primary sm:min-h-0"
             title="引用 + 你的话填入下方输入框，确认后发送 (Enter)"
           >
             <MessageSquarePlus className="h-3 w-3" />
@@ -149,7 +150,7 @@ export function InlineAIPrompt() {
           <button
             type="button"
             onClick={() => void askInSideChat()}
-            className="inline-flex items-center gap-1.5 rounded-full border border-border px-2.5 py-1 text-[11px] text-foreground-muted transition-colors hover:border-primary/40 hover:bg-primary/10 hover:text-primary"
+            className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-border px-2.5 py-1 text-[11px] text-foreground-muted transition-colors hover:border-primary/40 hover:bg-primary/10 hover:text-primary sm:min-h-0"
             title="新建一个并行侧边会话，把引用和问题直接发过去"
           >
             <PanelRight className="h-3 w-3" />

@@ -1,4 +1,5 @@
 import ReactMarkdown from 'react-markdown';
+import { Children, isValidElement } from 'react';
 import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
@@ -23,17 +24,19 @@ export function MarkdownRenderer({ content, className }: MarkdownRendererProps) 
       remarkPlugins={[remarkGfm, remarkMath]}
       rehypePlugins={[rehypeKatex]}
       components={{
-        code({ inline, className: codeClassName, children, ...props }: any) {
-          const match = /language-([\w-]+)/.exec(codeClassName || '');
-          const code = String(children ?? '');
-          if (inline) {
-            return (
-              <code className="inline-code" {...props}>
-                {children}
-              </code>
-            );
-          }
-          return <CodeBlock language={match?.[1]} code={code} />;
+        pre({ children }: any) {
+          const child = Children.toArray(children)[0];
+          if (!isValidElement(child)) return <pre>{children}</pre>;
+          const childProps = child.props as { className?: string; children?: unknown };
+          const match = /language-([\w-]+)/.exec(childProps.className || '');
+          return <CodeBlock language={match?.[1]} code={String(childProps.children ?? '')} />;
+        },
+        code({ node: _node, className: codeClassName, children, ...props }: any) {
+          return (
+            <code className={cn('inline-code', codeClassName)} {...props}>
+              {children}
+            </code>
+          );
         },
         a({ children, href, ...props }) {
           const isExternal = typeof href === 'string' && /^https?:\/\//i.test(href);

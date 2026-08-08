@@ -44,7 +44,7 @@ export default function ToolsPage() {
       <div className="flex-shrink-0 border-b border-white/[0.08] bg-[var(--v-bg)]">
         <div className="flex items-center justify-between px-5 py-4">
           <div className="flex items-center gap-3">
-            <div className="flex h-8 w-8 items-center justify-center rounded-[9px] border border-primary/30 bg-primary/[0.1]">
+            <div className="flex h-8 w-8 items-center justify-center rounded-md border border-primary/30 bg-primary/[0.1]">
               <Wrench className="h-4 w-4 text-primary" />
             </div>
             <div>
@@ -64,7 +64,7 @@ export default function ToolsPage() {
                 placeholder="搜索工具…"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="h-8 w-56 rounded-[9px] border border-white/10 bg-white/[0.05] pl-8 pr-3 text-[11.5px] text-foreground outline-none transition-colors placeholder:text-foreground-subtle focus:border-primary/65"
+                className="h-8 w-56 rounded-md border border-white/10 bg-white/[0.05] pl-8 pr-3 text-[11.5px] text-foreground outline-none transition-colors placeholder:text-foreground-subtle focus:border-primary/65"
               />
             </div>
 
@@ -72,7 +72,7 @@ export default function ToolsPage() {
             <button
               onClick={() => setShowAddModal(true)}
               className={cn(
-                'flex h-9 items-center gap-1.5 rounded-[9px] px-3.5 text-[12px] font-semibold transition-colors',
+                'flex h-9 items-center gap-1.5 rounded-md px-3.5 text-[12px] font-semibold transition-colors',
                 'bg-primary text-[#241708] hover:bg-primary-hover'
               )}
             >
@@ -102,7 +102,7 @@ export default function ToolsPage() {
               {tools.filter((t) => t.approvalLevel === 'required').length} 高风险
             </span>
           </div>
-          <div className="ml-auto hidden items-center gap-1 rounded-[9px] border border-white/10 bg-white/[0.02] p-1 sm:flex">
+          <div className="ml-auto hidden items-center gap-1 rounded-md border border-white/10 bg-white/[0.02] p-1 sm:flex">
             <SlidersHorizontal className="mx-1 h-3.5 w-3.5 text-foreground-subtle" />
             {[
               ['all', `All ${totalCount}`],
@@ -135,7 +135,7 @@ export default function ToolsPage() {
               placeholder="搜索工具…"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="h-8 w-full rounded-[9px] border border-white/10 bg-white/[0.05] pl-8 pr-3 text-[11.5px] text-foreground outline-none transition-colors placeholder:text-foreground-subtle focus:border-primary/65"
+              className="h-8 w-full rounded-md border border-white/10 bg-white/[0.05] pl-8 pr-3 text-[11.5px] text-foreground outline-none transition-colors placeholder:text-foreground-subtle focus:border-primary/65"
             />
           </div>
         </div>

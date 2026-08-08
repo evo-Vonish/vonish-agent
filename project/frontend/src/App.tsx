@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
-import { AgentIDEShell } from '@/components/layout';
+import { AgentIDEShell } from '@/components/layout/AgentIDEShell';
 import { AuthGate } from '@/components/layout/AuthGate';
-import { PresentStandalone } from '@/components/design';
+import { PresentStandalone } from '@/components/design/PresentStandalone';
 import { useChatStore } from '@/stores/chatStore';
 import { useAuthStore } from '@/stores/authStore';
 

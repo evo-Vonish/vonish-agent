@@ -35,9 +35,16 @@ interface UIState {
   focusComposer: () => void;
 }
 
-const MIN_SIDEBAR_WIDTH = 200;
-const MAX_SIDEBAR_WIDTH = 350;
+const MIN_SIDEBAR_WIDTH = 288;
+const MAX_SIDEBAR_WIDTH = 344;
 const ACTIVE_MODE_KEY = 'vonish.activeMode';
+
+function initialSidebarWidth(): number {
+  if (typeof window === 'undefined') return 304;
+  return Math.round(
+    Math.max(MIN_SIDEBAR_WIDTH, Math.min(MAX_SIDEBAR_WIDTH, window.innerWidth * 0.168)),
+  );
+}
 
 function initialActiveMode(): AppMode {
   if (typeof window === 'undefined') return 'chat';
@@ -59,7 +66,7 @@ export const useUIStore = create<UIState>((set) => ({
   },
 
   sidebarOpen: true,
-  sidebarWidth: 260,
+  sidebarWidth: initialSidebarWidth(),
   sidebarHoverOpen: false,
 
   setSidebarOpen: (open) => set({ sidebarOpen: open }),

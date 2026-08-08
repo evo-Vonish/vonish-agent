@@ -111,7 +111,7 @@ async def get_context_preview(
 
     Args:
         conversation_id: Conversation ID.
-        model_id: Model identifier (e.g. 'deepseek-v4-pro', 'kimi-k2-7').
+        model_id: Model identifier (e.g. 'deepseek-v4-pro', 'kimi-k3').
         profile_name: Context profile name (cheap, balanced, max).
     """
     await get_owned_conversation(db, user, conversation_id)

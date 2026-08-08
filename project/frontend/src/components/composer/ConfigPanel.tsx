@@ -6,17 +6,17 @@ import { useChatStore } from '@/stores/chatStore';
 import { latestTodoFromMessages } from '@/lib/todo';
 
 // ── Vonish dark-amber panel tokens (mirrors the g5 menuPop atom) ──
-const BG = '#101113';
-const BORDER = '1px solid rgba(235,230,220,0.14)';
+const BG = 'var(--v-panel)';
+const BORDER = '1px solid var(--v-border-strong)';
 const SHADOW = '0 22px 50px rgba(0,0,0,0.6)';
-const T1 = '#EAE5DA';
-const T2 = '#B9B3A6';
-const TM = '#6E6960';
-const HOVER = 'rgba(227,164,85,0.08)';
-const ACTIVE = 'rgba(227,164,85,0.08)';
-const DIV = 'rgba(235,230,220,0.1)';
-const IC = '#8B8578';
-const BLUE = '#E3A455';
+const T1 = 'var(--v-text)';
+const T2 = 'var(--v-text-muted)';
+const TM = 'var(--v-text-faint)';
+const HOVER = 'var(--v-accent-08)';
+const ACTIVE = 'var(--v-accent-08)';
+const DIV = 'var(--v-border)';
+const IC = 'var(--v-text-faint)';
+const BLUE = 'var(--v-accent)';
 
 // ═══════════════════════════════════════════
 //  Shared primitives
@@ -63,7 +63,7 @@ function ModelSub({ onClose }: { onClose: () => void }) {
   const { models, selectedModelId, setSelectedModel } = useChatStore();
 
   return (
-    <div className="w-52" style={{ background: BG, border: BORDER, borderRadius: 14, boxShadow: SHADOW, padding: 6 }}>
+    <div className="w-full sm:w-52" style={{ background: BG, border: BORDER, borderRadius: 14, boxShadow: SHADOW, padding: 6 }}>
       <SectionLabel>{t('model.selector')}</SectionLabel>
       {models.map((m) => {
         const active = m.id === selectedModelId;
@@ -132,7 +132,7 @@ function ContextSub({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <div className="w-60" style={{ background: BG, border: BORDER, borderRadius: 14, boxShadow: SHADOW, padding: 6 }}>
+    <div className="w-full sm:w-60" style={{ background: BG, border: BORDER, borderRadius: 14, boxShadow: SHADOW, padding: 6 }}>
       <div className="flex items-center justify-between px-2 pt-1 pb-0.5">
         <SectionLabel>{t('context.title')}</SectionLabel>
         <button
@@ -211,7 +211,7 @@ function TaskSub({ onClose }: { onClose: () => void }) {
   const done = (todo?.items ?? []).filter((it) => it.status === 'done' || it.status === 'cancelled').length;
 
   return (
-    <div className="w-52" style={{ background: BG, border: BORDER, borderRadius: 14, boxShadow: SHADOW, padding: 6 }}>
+    <div className="w-full sm:w-52" style={{ background: BG, border: BORDER, borderRadius: 14, boxShadow: SHADOW, padding: 6 }}>
       <SectionLabel>{t('todo.title')}</SectionLabel>
       <div className="px-3 py-2 space-y-1">
         {total > 0 ? (
@@ -275,12 +275,11 @@ export function ConfigPanel({ className }: { className?: string }) {
       {open && (
         <div
           ref={panelRef}
-          className="absolute left-0 bottom-[calc(100%+8px)] z-50 flex"
-          style={{ alignItems: 'flex-end' }}
+          className="va-config-popover fixed inset-x-3 bottom-[calc(104px+env(safe-area-inset-bottom))] z-50 flex max-h-[65dvh] flex-col items-stretch overflow-y-auto sm:absolute sm:inset-x-auto sm:bottom-[calc(100%+8px)] sm:left-0 sm:max-h-none sm:flex-row sm:items-end sm:overflow-visible"
           onClick={(e) => e.stopPropagation()}
         >
           {/* Main panel */}
-          <div className="flex-shrink-0 w-52 animate-in fade-in slide-in-from-bottom-1 duration-150"
+          <div className="w-full flex-shrink-0 animate-in fade-in slide-in-from-bottom-1 duration-150 sm:w-52"
             style={{ background: BG, border: BORDER, borderRadius: 14, boxShadow: SHADOW, padding: 6 }}>
             {items.map(({ key, icon: Icon, label, right }) => (
               <button key={key} style={itemStyle(sub === key)}
@@ -300,7 +299,7 @@ export function ConfigPanel({ className }: { className?: string }) {
 
           {/* Sub-panel to the right */}
           {sub && (
-            <div className="flex-shrink-0 ml-1.5 animate-in fade-in slide-in-from-left-1 duration-150">
+            <div className="mt-1.5 w-full flex-shrink-0 animate-in fade-in slide-in-from-left-1 duration-150 sm:ml-1.5 sm:mt-0 sm:w-auto">
               {sub === 'model' && <ModelSub onClose={closeAll} />}
               {sub === 'context' && <ContextSub onClose={closeAll} />}
               {sub === 'task' && <TaskSub onClose={closeAll} />}

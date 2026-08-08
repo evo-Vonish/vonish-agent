@@ -530,22 +530,14 @@ MODEL_CONFIGS = {
         "default_thinking_effort": "high",
         "supports_context_cache": True,
     },
-    "kimi-k2-6": {
+    "kimi-k3": {
         "provider": "kimi",
-        "context_window": 256_000,
+        "context_window": 1_048_576,
         "max_output_tokens": 8192,
         "supports_vision": True,
         "supports_json_mode": True,
         "supports_thinking": True,
-        "supports_context_cache": True,  # 自动
-    },
-    "kimi-k2-5": {
-        "provider": "kimi",
-        "context_window": 256_000,
-        "max_output_tokens": 8192,
-        "supports_vision": True,
-        "supports_json_mode": True,
-        "supports_thinking": True,
+        "default_thinking_effort": "max",
         "supports_context_cache": True,
     },
 }

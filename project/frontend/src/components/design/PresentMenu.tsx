@@ -114,7 +114,7 @@ export function PresentMenu() {
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
         className={cn(
-          'flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors',
+          'flex h-10 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors md:h-auto md:py-1',
           active
             ? 'bg-primary/15 text-primary ring-1 ring-primary/30'
             : 'text-foreground-muted hover:bg-surface-hover hover:text-foreground',
@@ -138,7 +138,7 @@ export function PresentMenu() {
               type="button"
               role="menuitem"
               onClick={onClick}
-              className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-xs font-medium text-foreground-muted transition-colors hover:bg-surface-hover hover:text-foreground"
+              className="flex h-10 w-full items-center gap-2 rounded-md px-2.5 text-xs font-medium text-foreground-muted transition-colors hover:bg-surface-hover hover:text-foreground md:h-auto md:py-1.5"
             >
               <Icon className="h-3.5 w-3.5 flex-shrink-0" />
               <span>{label}</span>

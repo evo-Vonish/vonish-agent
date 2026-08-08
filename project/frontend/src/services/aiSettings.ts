@@ -1,5 +1,5 @@
 // AI service mode (Official gateway vs Custom API) — client API.
-// Auth is injected globally by installAuthenticatedFetch (Bearer on /api/*).
+// The global fetch wrapper adds the OIDC session's CSRF header on writes.
 
 export type AiServiceMode = 'official' | 'custom';
 

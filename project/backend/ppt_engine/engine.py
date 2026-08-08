@@ -4,7 +4,7 @@
       -> SlideIR            (layout engine)
       -> repair loop        (validate + auto-fix, <=3 rounds)
       -> PPTX               (renderer)
-      -> PNG previews       (Pillow)
+      -> PNG previews       (LibreOffice/Office render; labelled dev fallback)
       -> ValidationReport + manifest written to the workspace
 
 ``generate_deck`` builds a deck from a spec. ``apply_deck_patch`` loads the
@@ -20,7 +20,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .autorepair import repair_loop
+from .font_registry import bind_font_plan, resolve_theme_fonts
 from .ir import build_deck_ir
+from .office_preview import render_pptx_previews
 from .patch import apply_patch
 from .preview import render_previews
 from .registry import get_theme_registry
@@ -98,6 +100,16 @@ def _finalize_deck(
     version_label: str = "",
 ) -> DeckResult:
     """Validate + repair + render + preview + persist. Shared by generate/patch."""
+    # Resolve against fonts installed on this host before IR becomes durable.
+    # This rejects unavailable theme names and makes later patch/restore stable.
+    font_plan = resolve_theme_fonts(theme)
+    bind_font_plan(slides, font_plan)
+    log.append("fonts=" + ", ".join(
+        f"{role}:{values['latin']}/{values['east_asia']}"
+        for role, values in font_plan.to_manifest().items()
+        if role in {"heading", "body", "code"}
+    ))
+
     # 1. validate + auto-repair (mutates SlideIR in place)
     report, rounds = repair_loop(slides, theme, max_rounds=max_repair_rounds,
                                  workspace_root=workspace_root)
@@ -110,20 +122,44 @@ def _finalize_deck(
     # 2. render PPTX from the repaired IR
     out_dir.mkdir(parents=True, exist_ok=True)
     pptx_path = out_dir / "deck.pptx"
-    render_pptx(slides, pptx_path, theme.tokens, workspace_root=workspace_root)
+    render_pptx(slides, pptx_path, theme.tokens, workspace_root=workspace_root,
+                font_plan=font_plan)
     log.append(f"rendered {pptx_path.name}")
 
-    # 3. preview PNGs
+    # 3. Preview actual Office output. Pillow only preserves an interactive
+    # Workbench fallback when LibreOffice is not installed; it never validates
+    # typeface quality or marks a deck as Office-rendered.
     previews_dir = out_dir / "previews"
-    png_names = render_previews(slides, theme.tokens, previews_dir, scale=scale,
-                                workspace_root=workspace_root)
+    office_preview = render_pptx_previews(pptx_path, previews_dir)
+    authoritative_render = office_preview.available and len(office_preview.pages) == len(slides)
+    if authoritative_render:
+        png_names = [page.path.name for page in office_preview.pages]
+        preview_dimensions = [(page.width, page.height) for page in office_preview.pages]
+        rendering_qa = {
+            "provider": "libreoffice", "authoritative": True,
+            "renderer": office_preview.renderer, "reason": "",
+            "font_quality_checked": True,
+        }
+        log.append(f"Office previews: {len(png_names)} page(s)")
+    else:
+        png_names = render_previews(slides, theme.tokens, previews_dir, scale=scale,
+                                    workspace_root=workspace_root)
+        preview_dimensions = [(int(ir.canvas.width * scale), int(ir.canvas.height * scale)) for ir in slides]
+        reason = office_preview.reason or (
+            f"LibreOffice rendered {len(office_preview.pages)} page(s) for {len(slides)} slides")
+        rendering_qa = {
+            "provider": "pillow_development_fallback", "authoritative": False,
+            "renderer": office_preview.renderer, "reason": reason,
+            "font_quality_checked": False,
+        }
+        log.append("Office render unavailable; generated labelled Pillow development previews")
     previews: list[ArtifactPreview] = []
-    for ir, name in zip(slides, png_names):
+    for ir, name, (width, height) in zip(slides, png_names, preview_dimensions):
         png_path = previews_dir / name
         previews.append(ArtifactPreview(
             slide_id=ir.slide_id, slide_index=ir.slide_index,
             path=_rel(png_path, workspace_root),
-            width=int(ir.canvas.width * scale), height=int(ir.canvas.height * scale),
+            width=width, height=height,
             title=_slide_title(ir)))
     log.append(f"exported {len(previews)} previews")
 
@@ -160,7 +196,14 @@ def _finalize_deck(
                 report.summary.warning_count += 1
         if report.summary.error_count > 0:
             report.delivery_grade = "blocked" if not report.deliverable else "acceptable"
-        log.append(f"visual QA: {len(vissues)} image issue(s)")
+        if authoritative_render:
+            log.append(f"visual QA: {len(vissues)} Office-rendered image issue(s)")
+        else:
+            # These are generic bitmap health checks (blank/missing/colour),
+            # not a judgement of actual Office font choice or shaping.
+            log.append(
+                f"visual QA: {len(vissues)} Pillow fallback image issue(s); "
+                "font quality remains unverified until Office rendering is available")
 
     # 5. slide meta for the workbench overlay
     slides_meta = [SlideMeta(slide_id=ir.slide_id, slide_index=ir.slide_index,
@@ -207,7 +250,8 @@ def _finalize_deck(
         manifest_path=_rel(manifest_path, workspace_root),
         slide_count=len(slides), previews=previews, slides_meta=slides_meta,
         validation=report, versions=versions, visual_findings=visual_findings,
-        design_review=design_review,
+        design_review=design_review, rendering_qa=rendering_qa,
+        font_resolution=font_plan.to_manifest(),
         generation_log=log, created_at=_now_iso())
     manifest_path.write_text(result.model_dump_json(indent=2), encoding="utf-8")
     return result

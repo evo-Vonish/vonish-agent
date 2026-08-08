@@ -103,7 +103,7 @@ async def create_official_token(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    token, expires_in = issue_gateway_token(user.id)
+    token, expires_in = await issue_gateway_token(user.id)
     return OfficialTokenResponse(
         gateway_token=token,
         token_type="bearer",

@@ -8,7 +8,8 @@ Every stage of the pipeline binds to these types:
                      engine, NOT by the model)
       -> PPTX       (python-pptx renderer reads SlideIR)
       -> ValidationReport (validator reads SlideIR)
-      -> ArtifactPreview[] (Pillow renders the same SlideIR to PNG)
+      -> ArtifactPreview[] (Office-faithful PPTX render, with a labelled
+         Pillow development fallback when no Office renderer is available)
 
 Geometry contract (single source of truth):
   * Canvas is pixels. Default 1280x720 (16:9).
@@ -715,6 +716,8 @@ class DeckResult(BaseModel):
     versions: list[DeckVersion] = Field(default_factory=list)
     visual_findings: list[VisualFinding] = Field(default_factory=list)
     design_review: Optional[DesignJudgeReport] = None
+    rendering_qa: dict[str, Any] = Field(default_factory=dict)
+    font_resolution: dict[str, Any] = Field(default_factory=dict)
     generation_log: list[str] = Field(default_factory=list)
     created_at: str = ""
 

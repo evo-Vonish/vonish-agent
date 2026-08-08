@@ -17,5 +17,8 @@ export default defineConfig({
     strictPort: true,
     proxy: { '/api': { target: backendTarget, changeOrigin: true } },
   },
-  build: { outDir: 'dist', sourcemap: true },
+  build: {
+    outDir: 'dist',
+    sourcemap: process.env.VITE_BUILD_SOURCEMAP === 'true',
+  },
 })

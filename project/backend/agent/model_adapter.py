@@ -2,7 +2,7 @@
 
 Provides a unified interface for the three supported LLM providers:
 - DeepSeek (deepseek-v4-pro)
-- Kimi / Moonshot (kimi-k2.7-code)
+- Kimi / Moonshot (kimi-k3)
 - GLM / Zhipu AI (glm-5.2)
 
 Implements abstract ModelAdapter with stream_chat() interface.
@@ -847,12 +847,11 @@ class DeepSeekAdapter(ModelAdapter):
 
 
 class KimiAdapter(ModelAdapter):
-    """Adapter for Kimi / Moonshot API (kimi-k2.7-code).
+    """Adapter for Kimi / Moonshot API (kimi-k3).
 
-    kimi-k2.7-code specifics (per Moonshot docs):
-    - Thinking is always on and cannot be disabled; there is NO reasoning_effort
-      field (sending one 400s). "Max thinking" = the model itself + generous
-      output budget. thinking.keep="all" locks Preserved Thinking on.
+    kimi-k3 specifics (per Moonshot docs):
+    - Thinking is always enabled. ``reasoning_effort`` is a top-level field and
+      supports low/high/max; Vonish locks it to max.
     - reasoning_content MUST be carried back on assistant tool-call turns (handled
       in the shared _build_api_messages), or the API returns 400.
     - temperature / top_p / n / penalties are FIXED — we never send them.
@@ -863,8 +862,10 @@ class KimiAdapter(ModelAdapter):
     ENV_KEY_NAME = "KIMI_API_KEY"
 
     MODEL_MAP = {
-        # Moonshot ships K2.7 only as the code variant (no plain "kimi-k2.7").
-        "kimi-k2-7": "kimi-k2.7-code",
+        "kimi-k3": "kimi-k3",
+        # Read-boundary compatibility for old persisted/local callers. The public
+        # model catalog exposes only kimi-k3.
+        "kimi-k2-7": "kimi-k3",
     }
 
     def __init__(
@@ -886,7 +887,7 @@ class KimiAdapter(ModelAdapter):
         return ModelCapability(
             provider="kimi",
             model_id=self.model_id,
-            context_window=cfg.context_window if hasattr(cfg, "context_window") else 256_000,
+            context_window=cfg.context_window if hasattr(cfg, "context_window") else 1_048_576,
             max_output_tokens=cfg.max_output_tokens if hasattr(cfg, "max_output_tokens") else 8192,
             supports_vision=cfg.supports_vision if hasattr(cfg, "supports_vision") else True,
             supports_json_mode=True,
@@ -910,8 +911,8 @@ class KimiAdapter(ModelAdapter):
                 messages, system_prompt, enable_thinking, vision=True
             ),
             "stream": True,
-            # keep="all" = Preserved Thinking. NO reasoning_effort (Kimi has none).
-            "thinking": {"type": "enabled", "keep": "all"},
+            # Kimi K3 is always-thinking; max is the highest documented effort.
+            "reasoning_effort": "max",
         }
 
         tool_defs = self._tool_defs_body(tools)
@@ -1019,6 +1020,7 @@ class ModelAdapterFactory:
 
     _adapters: dict[str, type[ModelAdapter]] = {
         "deepseek-v4-pro": DeepSeekAdapter,
+        "kimi-k3": KimiAdapter,
         "kimi-k2-7": KimiAdapter,
         "glm-5.2": GLMAdapter,
     }

@@ -20,7 +20,7 @@ from sqlalchemy.orm import selectinload
 
 from core.auth import User, get_current_user
 from core.authz import get_owned_conversation, user_uuid
-from core.config import DEFAULT_HELPER_MODEL_ID
+from core.config import DEFAULT_HELPER_MODEL_ID, canonical_model_id
 from core.logging import get_logger
 from db.models import Conversation, Message
 from db.session import get_db
@@ -171,7 +171,7 @@ def _conv_to_response(conv: Conversation, msg_count: int = 0) -> ConversationRes
     return ConversationResponse(
         id=str(conv.id),
         title=conv.title,
-        model=conv.model,
+        model=canonical_model_id(conv.model),
         context_profile=conv.context_profile,
         mode=_normalize_mode(getattr(conv, "mode", None)),
         created_at=conv.created_at.isoformat() if conv.created_at else "",
@@ -263,7 +263,14 @@ async def create_conversation(
     workspace_id = str(meta.get("workspace_id") or meta.get("project_id") or "")
     workspace_path = f"/workspaces/{user.id}/{uuid_lib.uuid4()}"
     if workspace_id:
+        from core.authz import enforce_owner_scope, require_workspace_access
         from services.git_service import workspace_root
+
+        # Client-supplied workspace ids are attach-only: the caller must already
+        # own that workspace. Prevents planting another tenant's UUID into
+        # metadata to pass user_can_access_workspace.
+        if enforce_owner_scope():
+            await require_workspace_access(db, user, workspace_id)
 
         # ensure_workspace() only ran 2 git subprocess probes and discarded the result
         # (it never created the dir or init'd git) — slow on Windows on the new-chat hot path.
@@ -275,7 +282,7 @@ async def create_conversation(
     conv = Conversation(
         user_id=_user_uuid(user),
         title=request.title,
-        model=request.model,
+        model=canonical_model_id(request.model),
         context_profile=request.context_profile,
         mode=_normalize_mode(request.mode),
         workspace_path=workspace_path,
@@ -402,7 +409,7 @@ async def create_project(
     conv = Conversation(
         user_id=_user_uuid(user),
         title=request.first_conversation_title.strip() or "新对话",
-        model=request.model,
+        model=canonical_model_id(request.model),
         context_profile="balanced",
         mode=_normalize_mode(request.mode),
         workspace_path=str(workspace),

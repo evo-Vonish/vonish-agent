@@ -1,209 +1,273 @@
-"""Account proxy — bridges the desktop client to the standalone account-service.
+"""Browser-facing bridge to the configured external identity provider.
 
-The account-service (see ../../account-service) is the single identity authority.
-This router proxies login / refresh / logout / me to it over HTTP and provisions a
-local app ``User`` row keyed by the account-service user id (a UUID) so per-user
-data scoping works. The account-service signs access tokens with the SHARED
-``SECRET_KEY``, so this app's ``core.auth.get_current_user`` validates those tokens
-directly on every other endpoint — no second verification needed here.
-
-The desktop client is LOGIN-ONLY; registration happens on the account website
-(``ACCOUNT_WEBSITE_URL``). A disabled (banned) account surfaces as HTTP 403 with
-``{"code": "account_disabled"}`` from the account-service, which the client turns
-into a "banned" screen.
+The browser receives only opaque cookies. Passwords and OIDC tokens never pass
+through browser-readable storage, and this application contains no registration
+or local credential database.
 """
 
 from __future__ import annotations
 
+import hmac
+from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
-import httpx
-from fastapi import APIRouter, Depends, Header, HTTPException
-from pydantic import BaseModel, Field
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi.responses import JSONResponse, RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from core.auth import User, _account_user_uuid, get_current_user
 from core.config import settings
-from core.logging import get_logger
-from db.models import User as UserModel
+from db.models import AccountSession, OidcTransaction, User as UserModel
 from db.session import get_db
-
-logger = get_logger(__name__)
+from services.account_session_service import (
+    CSRF_COOKIE,
+    SESSION_COOKIE,
+    TRANSACTION_COOKIE,
+    decrypt_tokens,
+    encrypt_tokens,
+    opaque_secret,
+    pkce_challenge,
+    secret_hash,
+)
+from services.identity_provider import (
+    IdentityRejected,
+    IdentityUnavailable,
+    get_identity_provider,
+)
 
 router = APIRouter(prefix="/api/account")
 
-_TIMEOUT = httpx.Timeout(15.0, connect=5.0)
-_UNREACHABLE = {"code": "account_unreachable", "message": "account service is unreachable"}
+# The Tokyo OIDC application predates the BFF route and is registered with
+# /auth/callback. Caddy rewrites that public callback to /api/account/callback;
+# a root-scoped, short-lived HttpOnly cookie works for both URLs and contains no
+# provider token or user data.
+TRANSACTION_COOKIE_PATH = "/"
 
 
-def _client() -> httpx.AsyncClient:
-    """An httpx client for talking to the account service.
-
-    trust_env=False keeps proxy/env settings out of the loop; verify follows
-    ACCOUNT_TLS_VERIFY so the self-signed 小窝 deployment (34443) works when set
-    false, while a real cert keeps verification on by default.
-    """
-    return httpx.AsyncClient(timeout=_TIMEOUT, trust_env=False,
-                             verify=settings.account_tls_verify)
+def _callback_uri(request: Request) -> str:
+    configured = settings.account_oidc_redirect_uri.strip()
+    return configured or f"{str(request.base_url).rstrip('/')}/api/account/callback"
 
 
-def _base() -> str:
-    base = (settings.account_service_base or "").rstrip("/")
-    if not base:
-        raise HTTPException(
-            status_code=503,
-            detail={"code": "account_mode_off", "message": "account service is not configured"},
+def _auth_failure(code: str) -> RedirectResponse:
+    safe = code if code.replace("_", "").isalnum() else "login_failed"
+    return RedirectResponse(url=f"/?auth_error={safe}", status_code=303)
+
+
+async def _provision_user(db: AsyncSession, user: User) -> None:
+    uid = UUID(user.id)
+    existing = await db.get(UserModel, uid)
+    if existing is None:
+        db.add(
+            UserModel(
+                id=uid,
+                username=(user.username or user.id)[:100],
+                email=(user.email or "").strip() or None,
+            )
         )
-    return base
-
-
-def _err(resp: httpx.Response) -> dict:
-    """Normalize an account-service error body to {code, message}."""
+    else:
+        existing.username = (user.username or user.id)[:100]
+        if user.email:
+            existing.email = user.email
     try:
-        body = resp.json()
+        await db.commit()
     except Exception:
-        return {"code": "account_error", "message": (resp.text or "")[:300]}
-    detail = body.get("detail", body) if isinstance(body, dict) else body
-    if isinstance(detail, dict):
-        return {"code": str(detail.get("code") or "account_error"), "message": str(detail.get("message") or "")}
-    return {"code": "account_error", "message": str(detail)[:300]}
-
-
-async def _provision_user(db: AsyncSession, user_obj: dict) -> None:
-    """Get-or-create the local app user keyed by the account-service user id.
-
-    account-service ids are uuid4 hex strings, which are valid UUIDs, so they map
-    straight onto the app's UUID-keyed User table. Best-effort: a provisioning
-    hiccup must not block a successful login.
-    """
-    uid_raw = str(user_obj.get("id") or "").strip()
-    try:
-        uid = UUID(uid_raw)
-    except (ValueError, AttributeError):
-        return
-    username = str(user_obj.get("username") or uid_raw)
-    email = user_obj.get("email") or None
-    try:
-        existing = await db.get(UserModel, uid)
-        if existing is None:
-            db.add(UserModel(id=uid, username=username, email=email))
-            await db.commit()
-            return
-        changed = False
-        if username and existing.username != username:
-            existing.username = username
-            changed = True
-        if email and existing.email != email:
-            existing.email = email
-            changed = True
-        if changed:
-            await db.commit()
-    except Exception as exc:  # never fail the login on a provisioning glitch
-        logger.warning(f"account user provisioning skipped: {exc}")
         await db.rollback()
-
-
-class LoginReq(BaseModel):
-    identifier: str = Field(..., min_length=1, max_length=255)
-    password: str = Field(..., min_length=1, max_length=500)
-
-
-class RefreshReq(BaseModel):
-    refresh_token: str = Field(..., min_length=1)
-
-
-class LogoutReq(BaseModel):
-    refresh_token: str | None = None
 
 
 @router.get("/config")
 async def account_config():
-    """Public: tells the client whether login is required and where to register."""
+    provider = get_identity_provider()
+    issuer = provider.issuer
     return {
-        "account_required": bool(settings.account_service_base) and settings.auth_required,
-        "login_enabled": bool(settings.account_service_base),
-        "website_url": settings.account_website_url or (settings.account_service_base or ""),
+        "account_required": settings.auth_required,
+        "login_enabled": provider.configured,
+        "website_url": settings.account_website_url or issuer,
+        "registration_url": settings.account_registration_url,
+        "login_url": "/api/account/login" if provider.configured else "",
+        "logout_url": "/api/account/logout" if provider.configured else "",
     }
 
 
-@router.post("/login")
-async def login(body: LoginReq, db: AsyncSession = Depends(get_db)):
+@router.get("/login")
+async def login(request: Request, db: AsyncSession = Depends(get_db)):
+    provider = get_identity_provider()
+    if not provider.configured:
+        raise HTTPException(status_code=503, detail={"code": "account_mode_off"})
+    transaction_secret = opaque_secret()
+    state_value = opaque_secret()
+    verifier = opaque_secret(64)
+    nonce = opaque_secret()
+    now = datetime.now(timezone.utc)
+    db.add(
+        OidcTransaction(
+            id_hash=secret_hash(transaction_secret),
+            state_hash=secret_hash(state_value),
+            verifier=verifier,
+            nonce=nonce,
+            expires_at=now + timedelta(minutes=10),
+        )
+    )
+    await db.commit()
+    scopes = settings.account_oidc_scopes.split()
+    if settings.account_oidc_audience_scope:
+        scopes.append(settings.account_oidc_audience_scope)
     try:
-        async with _client() as client:
-            resp = await client.post(
-                f"{_base()}/api/auth/login",
-                json={"identifier": body.identifier, "password": body.password},
-            )
-    except httpx.HTTPError as exc:
-        logger.warning(f"account login proxy failed: {exc}")
-        raise HTTPException(status_code=502, detail=_UNREACHABLE)
-    if resp.status_code >= 400:
-        raise HTTPException(status_code=resp.status_code, detail=_err(resp))
-    data = resp.json()
-    user_obj = data.get("user") or {}
-    await _provision_user(db, user_obj)
-    return {
-        "access_token": data.get("access_token"),
-        "refresh_token": data.get("refresh_token"),
-        "expires_in": data.get("expires_in"),
-        "user": {
-            "id": user_obj.get("id"),
-            "username": user_obj.get("username"),
-            "email": user_obj.get("email"),
-        },
-    }
+        url = await provider.authorization_url(
+            {
+                "client_id": settings.account_oidc_client_id,
+                "redirect_uri": _callback_uri(request),
+                "response_type": "code",
+                "scope": " ".join(dict.fromkeys(scopes)),
+                "state": state_value,
+                "nonce": nonce,
+                "code_challenge": pkce_challenge(verifier),
+                "code_challenge_method": "S256",
+            }
+        )
+    except (IdentityRejected, IdentityUnavailable) as exc:
+        raise HTTPException(
+            status_code=503,
+            detail={"code": "account_unreachable", "message": "account authority is unavailable"},
+        ) from exc
+    response = RedirectResponse(url, status_code=302)
+    response.set_cookie(
+        TRANSACTION_COOKIE,
+        transaction_secret,
+        max_age=600,
+        secure=settings.is_cloud,
+        httponly=True,
+        samesite="lax",
+        path=TRANSACTION_COOKIE_PATH,
+    )
+    return response
 
 
-@router.post("/refresh")
-async def refresh(body: RefreshReq):
+@router.get("/callback")
+async def callback(
+    request: Request,
+    code: str | None = Query(default=None),
+    state_value: str | None = Query(default=None, alias="state"),
+    error: str | None = Query(default=None),
+    db: AsyncSession = Depends(get_db),
+):
+    secret = request.cookies.get(TRANSACTION_COOKIE, "")
+    transaction = await db.get(OidcTransaction, secret_hash(secret)) if secret else None
+    now = datetime.now(timezone.utc)
+    if error or not transaction or transaction.expires_at <= now or not code or not state_value:
+        return _auth_failure(error or "invalid_authorization_response")
+    if not hmac.compare_digest(transaction.state_hash, secret_hash(state_value)):
+        return _auth_failure("invalid_authorization_state")
+    verifier, nonce = transaction.verifier, transaction.nonce
+    await db.delete(transaction)
+    await db.commit()
+
+    provider = get_identity_provider()
     try:
-        async with _client() as client:
-            resp = await client.post(
-                f"{_base()}/api/auth/refresh",
-                json={"refresh_token": body.refresh_token},
-            )
-    except httpx.HTTPError as exc:
-        logger.warning(f"account refresh proxy failed: {exc}")
-        raise HTTPException(status_code=502, detail=_UNREACHABLE)
-    if resp.status_code >= 400:
-        raise HTTPException(status_code=resp.status_code, detail=_err(resp))
-    data = resp.json()
-    return {
-        "access_token": data.get("access_token"),
-        "refresh_token": data.get("refresh_token"),
-        "expires_in": data.get("expires_in"),
-    }
+        tokens = await provider.exchange_code(code, _callback_uri(request), verifier)
+        id_claims = await provider.validate_id_token(str(tokens["id_token"]), nonce)
+        identity = await provider.authenticate_access_token(str(tokens["access_token"]))
+        if str(id_claims.get("sub") or "") != identity.subject:
+            return _auth_failure("identity_mismatch")
+    except (IdentityRejected, IdentityUnavailable, KeyError, TypeError, ValueError):
+        return _auth_failure("login_failed")
 
-
-@router.post("/logout")
-async def logout(body: LogoutReq):
-    """Best-effort: revoke the refresh token upstream, always succeed locally."""
-    if body.refresh_token and settings.account_service_base:
-        try:
-            async with _client() as client:
-                await client.post(
-                    f"{_base()}/api/auth/logout",
-                    json={"refresh_token": body.refresh_token},
-                )
-        except httpx.HTTPError:
-            pass
-    return {"status": "logged_out"}
+    user = User(
+        id=_account_user_uuid(identity.subject),
+        username=identity.username,
+        email=identity.email,
+    )
+    session_secret = opaque_secret()
+    csrf_secret = opaque_secret()
+    db.add(
+        AccountSession(
+            id_hash=secret_hash(session_secret),
+            issuer=identity.issuer,
+            subject=identity.subject,
+            username=user.username,
+            email=user.email,
+            encrypted_tokens=encrypt_tokens(tokens),
+            csrf_hash=secret_hash(csrf_secret),
+            expires_at=now + timedelta(days=30),
+        )
+    )
+    await db.commit()
+    await _provision_user(db, user)
+    response = RedirectResponse(url="/", status_code=303)
+    response.delete_cookie(TRANSACTION_COOKIE, path=TRANSACTION_COOKIE_PATH)
+    response.set_cookie(
+        SESSION_COOKIE,
+        session_secret,
+        max_age=30 * 86400,
+        secure=settings.is_cloud,
+        httponly=True,
+        samesite="strict",
+        path="/",
+    )
+    response.set_cookie(
+        CSRF_COOKIE,
+        csrf_secret,
+        max_age=30 * 86400,
+        secure=settings.is_cloud,
+        httponly=False,
+        samesite="strict",
+        path="/",
+    )
+    return response
 
 
 @router.get("/me")
-async def me(authorization: str | None = Header(default=None)):
-    """Ban detector: forwards the client's access token to the account-service.
+async def me(
+    request: Request,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    provider = get_identity_provider()
+    profile = await provider.userinfo(str(getattr(request.state, "access_token", "")))
+    resolved = user.model_copy(
+        update={
+            "username": str(profile.get("name") or profile.get("preferred_username") or user.username),
+            "email": str(profile.get("email") or user.email or ""),
+        }
+    )
+    await _provision_user(db, resolved)
+    return {"id": resolved.id, "username": resolved.username, "email": resolved.email}
 
-    Returns the account profile, 401 if the token is expired/invalid (client should
-    refresh), or 403 {"code": "account_disabled"} if the account has been banned.
-    """
-    if not authorization:
-        raise HTTPException(status_code=401, detail={"code": "missing_token", "message": "no token"})
+
+@router.post("/logout")
+async def logout(
+    request: Request,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    del user
+    provider = get_identity_provider()
+    session_hash = str(getattr(request.state, "account_session_hash", ""))
+    row = await db.get(AccountSession, session_hash) if session_hash else None
+    id_token = ""
+    refresh_token = ""
+    if row is not None:
+        try:
+            tokens = decrypt_tokens(row.encrypted_tokens)
+            id_token = str(tokens.get("id_token") or "")
+            refresh_token = str(tokens.get("refresh_token") or "")
+        except ValueError:
+            pass
+        await db.delete(row)
+        await db.commit()
+    if refresh_token:
+        await provider.revoke(refresh_token)
+    params = {
+        "client_id": settings.account_oidc_client_id,
+        "post_logout_redirect_uri": f"{str(request.base_url).rstrip('/')}/",
+    }
+    if id_token:
+        params["id_token_hint"] = id_token
     try:
-        async with _client() as client:
-            resp = await client.get(f"{_base()}/api/auth/me", headers={"Authorization": authorization})
-    except httpx.HTTPError as exc:
-        logger.warning(f"account me proxy failed: {exc}")
-        raise HTTPException(status_code=502, detail=_UNREACHABLE)
-    if resp.status_code >= 400:
-        raise HTTPException(status_code=resp.status_code, detail=_err(resp))
-    return resp.json()
+        logout_url = await provider.end_session_url(params)
+    except (IdentityRejected, IdentityUnavailable):
+        logout_url = ""
+    response = JSONResponse({"logout_url": logout_url})
+    response.delete_cookie(SESSION_COOKIE, path="/")
+    response.delete_cookie(CSRF_COOKIE, path="/")
+    return response

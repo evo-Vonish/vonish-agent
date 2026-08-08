@@ -20,6 +20,7 @@ import { useToolStore } from '@/stores/useToolStore';
 import { useWorkspaceStore } from '@/stores/workspaceStore';
 import { useWorkbenchStore } from '@/stores/workbenchStore';
 import type { Locale } from '@/i18n/types';
+import { useUIStore } from '@/stores/uiStore';
 
 type SettingsSectionId = 'general' | 'models' | 'tools' | 'context' | 'appearance' | 'workbench' | 'capabilities';
 
@@ -49,11 +50,11 @@ const sections: Array<{ id: SettingsSectionId; label: string; group: string; ico
 ];
 
 const selectClass =
-  'w-full max-w-[320px] h-9 rounded-md border border-border bg-[var(--v-panel)] px-2.5 text-[12.5px] text-foreground outline-none transition-colors focus:border-primary/50';
+  'h-11 w-full max-w-[320px] rounded-md border border-border bg-[var(--v-panel)] px-2.5 text-[13px] text-foreground outline-none transition-colors focus:border-primary/50 sm:h-9';
 
 function SectionLabel({ children }: { children: ReactNode }) {
   return (
-    <div className="mb-3 font-mono-code text-[9.5px] tracking-[2px] text-foreground-subtle">
+    <div className="mb-3 text-[13px] font-medium text-foreground-muted">
       {children}
     </div>
   );
@@ -63,7 +64,7 @@ function SettingsGroup({ title, children }: { title: string; children: ReactNode
   return (
     <section className="space-y-3">
       <SectionLabel>{title}</SectionLabel>
-      <div className="overflow-hidden rounded-[11px] border border-border bg-white/[0.02]">{children}</div>
+      <div className="overflow-hidden rounded-xl border border-border bg-white/[0.02]">{children}</div>
     </section>
   );
 }
@@ -78,12 +79,12 @@ function SettingsRow({
   children?: ReactNode;
 }) {
   return (
-    <div className="flex min-h-[58px] items-center justify-between gap-4 border-b border-white/[0.055] px-4 py-3 last:border-b-0">
+    <div className="flex min-h-[64px] flex-col items-stretch justify-between gap-3 border-b border-white/[0.055] px-4 py-3.5 last:border-b-0 sm:flex-row sm:items-center sm:gap-5">
       <div className="min-w-0">
-        <div className="text-[12.5px] font-medium text-foreground">{label}</div>
-        {hint && <div className="mt-0.5 max-w-[420px] text-[11px] leading-[1.6] text-foreground-subtle">{hint}</div>}
+        <div className="text-[13px] font-medium text-foreground">{label}</div>
+        {hint && <div className="mt-1 max-w-[460px] text-[11.5px] leading-[1.55] text-foreground-subtle">{hint}</div>}
       </div>
-      {children && <div className="flex shrink-0 min-w-0 justify-end">{children}</div>}
+      {children && <div className="flex w-full min-w-0 shrink-0 justify-start sm:w-auto sm:justify-end">{children}</div>}
     </div>
   );
 }
@@ -92,7 +93,7 @@ function Pill({ children, tone = 'neutral' }: { children: ReactNode; tone?: 'neu
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-[3px] font-mono-code text-[9.5px] tracking-[.5px]',
+        'inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-[3px] font-mono-code text-[10px] tracking-[.4px]',
         tone === 'ok' && 'border-primary/40 bg-primary/[0.08] text-primary',
         tone === 'warn' && 'border-warning/40 bg-warning/[0.08] text-warning',
         tone === 'error' && 'border-error/40 bg-error/[0.08] text-error',
@@ -109,14 +110,15 @@ function Capability({ label, detail }: { label: string; detail: string }) {
     <div className="flex items-start gap-3 border-b border-white/[0.055] px-4 py-3 last:border-b-0">
       <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-foreground-subtle" />
       <div className="min-w-0">
-        <div className="text-[12.5px] font-medium text-foreground">{label}</div>
-        <div className="mt-0.5 text-[11px] leading-[1.6] text-foreground-subtle">{detail}</div>
+        <div className="text-[13px] font-medium text-foreground">{label}</div>
+        <div className="mt-1 text-[11.5px] leading-[1.55] text-foreground-subtle">{detail}</div>
       </div>
     </div>
   );
 }
 
 export function SettingsTab() {
+  const isMobile = useUIStore((s) => s.isMobile);
   const [active, setActive] = useState<SettingsSectionId>('general');
   const locale = useLanguageStore((s) => s.locale);
   const setLocale = useLanguageStore((s) => s.setLocale);
@@ -151,41 +153,37 @@ export function SettingsTab() {
   const activeAutoSave = AUTO_SAVE.find((item) => item.id === autoSave);
 
   return (
-    <div className="grid h-full min-h-0 grid-cols-[172px_minmax(0,1fr)] bg-background">
-      <aside className="flex min-h-0 flex-col gap-0.5 overflow-y-auto border-r border-white/[0.08] bg-[var(--v-panel)]/60 px-2.5 py-3.5">
+    <div className={cn('va-settings-layout grid h-full min-h-0 bg-background md:grid-cols-[224px_minmax(0,1fr)]', isMobile && 'va-mobile-settings')}>
+      <aside className="va-mobile-scroll flex min-h-0 flex-row items-center gap-1 overflow-x-auto border-b border-white/[0.08] bg-[var(--v-panel)]/60 px-2 py-2 md:flex-col md:items-stretch md:gap-0.5 md:overflow-y-auto md:border-b-0 md:border-r md:px-2.5 md:py-3.5">
         <button
           type="button"
           onClick={() => openSpecialTab('workspace')}
-          className="mb-3 flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-[12px] text-foreground-muted transition-colors hover:bg-white/[0.03] hover:text-foreground"
+          className="flex h-[38px] w-auto shrink-0 items-center gap-2 rounded-lg px-3 text-left text-[14px] text-foreground-muted transition-colors hover:bg-white/[0.04] hover:text-foreground md:mb-3 md:w-full"
         >
           <FolderTree className="h-4 w-4" />
           返回 Workspace
         </button>
 
         {groupedSections.map(([group, items]) => (
-          <div key={group} className="mb-4">
-            <div className="px-2.5 pb-1.5 font-mono-code text-[9.5px] tracking-[2px] text-foreground-subtle">{group}</div>
-            <div className="space-y-0.5">
+          <div key={group} className="contents md:mb-4 md:block">
+            <div className="hidden px-3 pb-1.5 text-[12.5px] font-medium text-foreground-subtle md:block">{group}</div>
+            <div className="flex gap-1 space-y-0 md:block md:space-y-0.5">
               {items.map((item) => {
                 const selected = active === item.id;
+                const Icon = item.icon;
                 return (
                   <button
                     key={item.id}
                     type="button"
                     onClick={() => setActive(item.id)}
                     className={cn(
-                      'flex w-full items-center gap-[9px] rounded-lg px-3 py-[9px] text-left text-[12.5px] transition-colors',
+                      'flex h-[38px] w-auto shrink-0 items-center gap-2.5 rounded-lg px-3 text-left text-[14px] transition-colors md:w-full',
                       selected
-                        ? 'bg-primary/10 font-semibold text-foreground'
-                        : 'text-foreground-muted hover:bg-white/[0.03] hover:text-foreground',
+                        ? 'bg-white/[0.08] font-medium text-foreground'
+                        : 'text-foreground-muted hover:bg-white/[0.04] hover:text-foreground',
                     )}
                   >
-                    <span
-                      className={cn(
-                        'h-[5px] w-[5px] shrink-0 rounded-full',
-                        selected ? 'bg-primary' : 'bg-foreground-subtle/60',
-                      )}
-                    />
+                    <Icon className="h-4 w-4 shrink-0 text-foreground-subtle" />
                     {item.label}
                   </button>
                 );
@@ -195,8 +193,8 @@ export function SettingsTab() {
         ))}
       </aside>
 
-      <div className="min-h-0 overflow-y-auto">
-        <div className="mx-auto max-w-[860px] space-y-8 px-6 py-7">
+      <div className="va-mobile-scroll min-h-0 overflow-y-auto">
+        <div className="mx-auto max-w-[860px] space-y-6 px-3 py-4 sm:space-y-8 sm:px-6 sm:py-7">
           {active === 'general' && (
             <>
               <SettingsGroup title="常规 · GENERAL">
@@ -227,7 +225,7 @@ export function SettingsTab() {
                   <button
                     type="button"
                     onClick={() => openSpecialTab('workspace')}
-                    className="h-9 rounded-md border border-white/[0.16] px-3.5 text-[12px] text-foreground-muted transition-colors hover:border-primary/40 hover:text-foreground"
+                    className="h-11 rounded-md border border-white/[0.16] px-3.5 text-[12px] text-foreground-muted transition-colors hover:border-primary/40 hover:text-foreground sm:h-9"
                   >
                     打开 Workspace
                   </button>
@@ -256,7 +254,7 @@ export function SettingsTab() {
           {active === 'models' && (
             <AiServiceModeSection
               customPanel={
-                <div className="h-[calc(100vh-360px)] min-h-[440px]">
+                <div className="h-[calc(100dvh-360px)] min-h-[440px]">
                   <ContextManagerPanel embedded lockedTab="api" className="border-0 bg-transparent" />
                 </div>
               }
@@ -268,7 +266,7 @@ export function SettingsTab() {
               <SettingsRow label="启用工具" hint="工具注册、启停状态来自后端 /api/tools 和 /api/tools/config。">
                 <Pill tone="ok">{enabledToolCount} / {tools.length}</Pill>
               </SettingsRow>
-              <div className="h-[calc(100vh-260px)] min-h-[520px] border-t border-white/[0.055]">
+              <div className="h-[calc(100dvh-260px)] min-h-[520px] border-t border-white/[0.055]">
                 <ContextManagerPanel embedded lockedTab="tools" className="border-0 bg-transparent" />
               </div>
             </SettingsGroup>
@@ -312,7 +310,7 @@ export function SettingsTab() {
                 <button
                   type="button"
                   onClick={() => openSpecialTab('workspace')}
-                  className="h-9 rounded-md border border-white/[0.16] px-3.5 text-[12px] text-foreground-muted transition-colors hover:border-primary/40 hover:text-foreground"
+                  className="h-11 rounded-md border border-white/[0.16] px-3.5 text-[12px] text-foreground-muted transition-colors hover:border-primary/40 hover:text-foreground sm:h-9"
                 >
                   打开
                 </button>

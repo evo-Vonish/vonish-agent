@@ -19,7 +19,7 @@ import { TweaksPanel } from './panels/TweaksPanel';
 
 const MODE_BUTTON_CLS = (active: boolean) =>
   cn(
-    'flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors',
+    'flex h-10 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors md:h-auto md:py-1',
     active
       ? 'bg-primary/15 text-primary ring-1 ring-primary/30'
       : 'text-foreground-muted hover:bg-surface-hover hover:text-foreground',
@@ -192,7 +192,7 @@ export function WorkspaceToolbar() {
   return (
     <div
       className={cn(
-        'flex h-12 flex-shrink-0 items-center justify-between gap-3 border-b border-border px-3',
+        'flex min-h-12 flex-shrink-0 flex-wrap items-center justify-center gap-1.5 border-b border-border px-2 py-1.5 md:h-12 md:flex-nowrap md:justify-between md:gap-3 md:py-0 md:px-3',
         isPresent ? 'bg-background' : 'bg-surface',
       )}
     >
@@ -200,7 +200,7 @@ export function WorkspaceToolbar() {
       <PagesSwitcher />
 
       {/* Center: 4 operational modes over the shared artifact — 评论 微调(下拉) 编辑 演示(下拉) */}
-      <div className="flex items-center gap-0.5 rounded-lg border border-border bg-background p-0.5">
+      <div className="flex shrink-0 items-center gap-0.5 rounded-lg border border-border bg-background p-0.5">
         {(() => {
           const [comment, edit] = PLAIN_MODES;
           const renderPlain = ({ id, label, icon: Icon }: (typeof PLAIN_MODES)[number]) => (
@@ -227,14 +227,14 @@ export function WorkspaceToolbar() {
       </div>
 
       {/* Right: checkpoint red-pen entry + share */}
-      <div className="flex items-center gap-2">
+      <div className="flex shrink-0 items-center gap-2">
         <button
           type="button"
           onClick={handleCheckpoint}
           disabled={checkpointDisabled}
           title={checkpointTitle}
           className={cn(
-            'flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors',
+            'flex h-10 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition-colors md:h-auto md:py-1',
             scanError
               ? 'border-error/40 text-error'
               : 'border-border bg-background text-foreground-muted hover:bg-surface-hover hover:text-foreground',
@@ -251,7 +251,7 @@ export function WorkspaceToolbar() {
 
         <button
           type="button"
-          className="flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground-muted transition-colors hover:bg-surface-hover hover:text-foreground"
+          className="flex h-10 items-center gap-1.5 rounded-md border border-border bg-background px-2.5 text-xs font-medium text-foreground-muted transition-colors hover:bg-surface-hover hover:text-foreground md:h-auto md:py-1"
         >
           <Share2 className="h-3.5 w-3.5" />
           <span>分享</span>

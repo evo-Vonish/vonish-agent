@@ -49,6 +49,7 @@ export function HtmlRenderer({ tab }: { tab: WorkbenchTab }) {
 
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
+      if (event.source !== iframeRef.current?.contentWindow) return;
       const data = event.data;
       if (data && data.__wb_html_select && data.info) setSelected(data.info as ElementInfo);
     };
@@ -100,13 +101,13 @@ export function HtmlRenderer({ tab }: { tab: WorkbenchTab }) {
       <div className="flex h-[42px] shrink-0 items-center gap-2.5 border-b border-border px-3.5">
         <span className="truncate text-[12px] font-medium text-foreground">{tab.title}</span>
         <div className="h-4 w-px shrink-0 bg-border" />
-        <div className="flex gap-0.5 rounded-[7px] bg-white/[0.05] p-0.5">
+        <div className="flex gap-0.5 rounded-md bg-white/[0.05] p-0.5">
           {(['rendered', 'source'] as const).map((m) => (
             <button
               key={m}
               onClick={() => setMode(m)}
               className={cn(
-                'flex items-center gap-1.5 rounded-[5px] px-2.5 py-1 text-[11px] transition-colors',
+                'flex items-center gap-1.5 rounded-sm px-2.5 py-1 text-[11px] transition-colors',
                 mode === m ? 'bg-white/[0.11] font-semibold text-foreground' : 'text-foreground-muted hover:text-foreground',
               )}
             >

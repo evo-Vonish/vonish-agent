@@ -4,6 +4,7 @@ import { cn } from '@/lib/utils';
 import { getDocumentPage, type PdfBlock, type PdfPageInfo, type PdfPageResult } from '@/services/api';
 import type { NewReference } from '@/stores/referenceStore';
 import { useWorkbenchStore, type WorkbenchTab } from '@/stores/workbenchStore';
+import { useUIStore } from '@/stores/uiStore';
 import { useDocumentPreview } from './useDocumentPreview';
 import { useSelectable } from './useSelectable';
 import { CenteredMessage, ErrorView } from './RendererChrome';
@@ -63,6 +64,7 @@ function PdfBlockOverlay({
 }
 
 export function PdfRenderer({ tab }: { tab: WorkbenchTab }) {
+  const isMobile = useUIStore((s) => s.isMobile);
   const { data, loading } = useDocumentPreview(tab.workspaceId, tab.path);
   const [page, setPage] = useState(0);
   const [zoom, setZoom] = useState(1.3);
@@ -119,14 +121,14 @@ export function PdfRenderer({ tab }: { tab: WorkbenchTab }) {
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-surface">
-      <div className="flex h-[42px] shrink-0 items-center gap-2.5 border-b border-border px-3.5">
+      <div className={cn('flex shrink-0 items-center gap-1.5 overflow-x-auto border-b border-border', isMobile ? 'h-12 px-2' : 'h-[42px] px-3.5')}>
         <span className="truncate text-[12px] font-medium text-foreground">{tab.title}</span>
         <div className="h-4 w-px shrink-0 bg-border" />
         <button
           onClick={() => setPage((p) => Math.max(0, p - 1))}
           disabled={page <= 0}
           title="上一页"
-          className="flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-md text-foreground-muted transition-colors hover:bg-white/[0.06] hover:text-foreground disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-foreground-muted"
+          className={cn('flex shrink-0 items-center justify-center rounded-md text-foreground-muted transition-colors hover:bg-white/[0.06] hover:text-foreground disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-foreground-muted', isMobile ? 'h-10 w-10' : 'h-[26px] w-[26px]')}
         >
           <ChevronLeft className="h-4 w-4" />
         </button>
@@ -137,7 +139,7 @@ export function PdfRenderer({ tab }: { tab: WorkbenchTab }) {
           onClick={() => setPage((p) => Math.min(pageCount - 1, p + 1))}
           disabled={page >= pageCount - 1}
           title="下一页"
-          className="flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-md text-foreground-muted transition-colors hover:bg-white/[0.06] hover:text-foreground disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-foreground-muted"
+          className={cn('flex shrink-0 items-center justify-center rounded-md text-foreground-muted transition-colors hover:bg-white/[0.06] hover:text-foreground disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-foreground-muted', isMobile ? 'h-10 w-10' : 'h-[26px] w-[26px]')}
         >
           <ChevronRight className="h-4 w-4" />
         </button>
@@ -145,7 +147,7 @@ export function PdfRenderer({ tab }: { tab: WorkbenchTab }) {
         <button
           onClick={() => setZoom((z) => Math.max(0.6, +(z - 0.15).toFixed(2)))}
           title="缩小"
-          className="flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-md text-foreground-muted transition-colors hover:bg-white/[0.06] hover:text-foreground"
+          className={cn('flex shrink-0 items-center justify-center rounded-md text-foreground-muted transition-colors hover:bg-white/[0.06] hover:text-foreground', isMobile ? 'h-10 w-10' : 'h-[26px] w-[26px]')}
         >
           <ZoomOut className="h-4 w-4" />
         </button>
@@ -153,13 +155,13 @@ export function PdfRenderer({ tab }: { tab: WorkbenchTab }) {
         <button
           onClick={() => setZoom((z) => Math.min(3, +(z + 0.15).toFixed(2)))}
           title="放大"
-          className="flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-md text-foreground-muted transition-colors hover:bg-white/[0.06] hover:text-foreground"
+          className={cn('flex shrink-0 items-center justify-center rounded-md text-foreground-muted transition-colors hover:bg-white/[0.06] hover:text-foreground', isMobile ? 'h-10 w-10' : 'h-[26px] w-[26px]')}
         >
           <ZoomIn className="h-4 w-4" />
         </button>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-auto bg-[#0D0E10] p-4">
+      <div className="min-h-0 flex-1 overflow-auto bg-[#0D0E10] p-2 sm:p-4">
         <div ref={pageRef} className="relative mx-auto bg-white shadow-[0_14px_34px_rgba(0,0,0,0.4)]" style={{ width: displayWidth }}>
           {img ? (
             <img src={img} alt={`page ${page + 1}`} className="block w-full" />

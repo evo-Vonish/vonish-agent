@@ -20,6 +20,11 @@ def user_uuid(user: User) -> UUID:
     try:
         return UUID(str(user.id))
     except ValueError:
+        if settings.auth_required:
+            raise HTTPException(
+                status_code=401,
+                detail="Invalid user id in access token",
+            ) from None
         return UUID("00000000-0000-0000-0000-000000000001")
 
 

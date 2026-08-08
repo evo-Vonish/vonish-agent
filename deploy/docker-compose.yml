@@ -1,12 +1,5 @@
-# Vonish account system — Tokyo (198.13.51.165).
-# Lives at /opt/vonish/docker-compose.yml with account-service/ + gateway/ as siblings.
-# account-service + gateway publish ONLY to 127.0.0.1 so Caddy reverse-proxies them;
-# the public internet + ufw never see the app ports. redis is internal-only.
-#
-# THE #1 GOTCHA: both apps default their bind host to 127.0.0.1 (config.py). Inside a
-# container that means the container's OWN loopback, so the host publish can't reach it.
-# We override ACCOUNT_HOST / VONISH_GATEWAY_HOST to 0.0.0.0 here; the loopback
-# restriction lives on the PUBLISH side (127.0.0.1:8070:8070).
+# Vonish AI gateway stack. Authentication is delegated to external OIDC and is
+# intentionally not implemented in this compose project.
 
 services:
   redis:
@@ -23,37 +16,15 @@ services:
       retries: 5
     logging: { driver: json-file, options: { max-size: "10m", max-file: "3" } }
 
-  account-service:
-    build: ./account-service
-    env_file: ./account-service/.env
-    environment:
-      ACCOUNT_HOST: "0.0.0.0"                       # bind ALL interfaces INSIDE the container
-      ACCOUNT_PORT: "8070"
-      ACCOUNT_DB_PATH: "/app/data/accounts.db"      # data dir is bind-mounted below
-      ACCOUNT_REDIS_URL: "redis://redis:6379/2"     # slowapi shared store, logical DB 2
-      ACCOUNT_GATEWAY_BASE: "http://gateway:8080"   # admin balance/health peek
-      ACCOUNT_COOKIE_SECURE: "true"                 # public HTTPS via Caddy+CF -> keep true
-    volumes:
-      - ./data/account:/app/data                    # accounts.db + -wal + -shm ALL persist here
-    ports:
-      - "127.0.0.1:8070:8070"                       # loopback only -> Caddy reverse-proxies
-    depends_on:
-      redis: { condition: service_healthy }
-    networks: [vonish]
-    restart: unless-stopped
-    mem_limit: 512m
-    logging: { driver: json-file, options: { max-size: "10m", max-file: "3" } }
-
   gateway:
     build: ./gateway
     env_file: ./gateway/.env
     environment:
       VONISH_GATEWAY_HOST: "0.0.0.0"
       VONISH_GATEWAY_PORT: "8080"
-      VONISH_GATEWAY_REDIS_URL: "redis://redis:6379/1"       # metering, logical DB 1
-      VONISH_GATEWAY_ACCOUNT_BASE: "http://account-service:8070"  # /service-status kill-switch
+      VONISH_GATEWAY_REDIS_URL: "redis://redis:6379/1"
     ports:
-      - "127.0.0.1:8080:8080"                       # loopback only (public exposure = phase 1.5)
+      - "127.0.0.1:8080:8080"
     depends_on:
       redis: { condition: service_healthy }
     networks: [vonish]

@@ -12,7 +12,6 @@ This is the ONE place the call layer resolves *where the model config comes from
 from __future__ import annotations
 
 import uuid
-from datetime import timedelta
 from typing import Any
 
 import httpx
@@ -52,14 +51,15 @@ async def has_custom_config(db: AsyncSession, user_id: Any) -> bool:
 
 
 def _issue_gateway_token(user_id: str) -> str:
-    """Mint a short-lived placeholder gateway token (real gateway is a stub)."""
-    from core.auth import create_access_token
+    """Mint a short-lived internal app -> gateway service token."""
+    from services.gateway_token_service import issue_gateway_token
 
-    return create_access_token(
-        str(user_id),
-        expires_delta=timedelta(minutes=settings.official_gateway_token_ttl_minutes),
-        extra={"aud": "vonish-gateway", "scope": "llm", "mode": "official"},
-    )
+    return issue_gateway_token(str(user_id))
+
+
+async def _issue_gateway_token_checked(user_id: str) -> str:
+    """Mint after the request has already passed external authentication."""
+    return _issue_gateway_token(str(user_id))
 
 
 # ---------------------------------------------------------------------------
@@ -91,10 +91,11 @@ async def set_mode(db: AsyncSession, user_id: Any, mode: str) -> str:
     return mode
 
 
-def issue_gateway_token(user_id: Any) -> tuple[str, int]:
+async def issue_gateway_token(user_id: Any) -> tuple[str, int]:
     """Return (gateway_token, expires_in_seconds)."""
     ttl = settings.official_gateway_token_ttl_minutes
-    return _issue_gateway_token(str(user_id)), ttl * 60
+    token = await _issue_gateway_token_checked(str(user_id))
+    return token, ttl * 60
 
 
 def official_status_mock(user_id: Any) -> dict:
@@ -119,7 +120,7 @@ async def fetch_official_status(user_id: Any) -> dict:
     On any failure (gateway down/misconfigured) it degrades to official_status_mock.
     """
     base = settings.official_gateway_base.rstrip("/")
-    token = _issue_gateway_token(str(user_id))
+    token = await _issue_gateway_token_checked(str(user_id))
     try:
         async with httpx.AsyncClient(timeout=5.0, trust_env=False) as client:
             resp = await client.get(
@@ -152,7 +153,7 @@ async def resolve_model_config(
             provider=provider,
             name="official",
             api_base=settings.official_gateway_base,
-            api_key=_issue_gateway_token(str(user_id)),
+            api_key=await _issue_gateway_token_checked(str(user_id)),
         )
     # custom: preserve legacy behavior exactly
     return await get_default_api_config(db, user_id, provider)

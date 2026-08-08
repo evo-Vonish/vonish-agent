@@ -1,16 +1,16 @@
 # ============================================================================
-# VonishAgent app stack — INCREMENTAL add-on to the existing Tokyo account stack.
+# VonishAgent app stack — add-on to the gateway/Redis platform stack.
 # ============================================================================
 # This is a SEPARATE compose project ("vonishapp"). It ONLY defines postgres +
-# app-backend. It NEVER touches account-service / gateway / redis (those live in
+# app-backend. It never recreates gateway / redis (those live in
 # /opt/vonish/docker-compose.yml, project "vonish"). We attach to the existing
 # "vonish_vonish" bridge network as EXTERNAL so app-backend can reach
 # redis:6379 and gateway:8080 by service name.
 #
 # Deploy from /opt/vonish/app/ on Tokyo with:
-#   docker compose -p vonishapp -f docker-compose.app.yml up -d --build
-# Bring down ONLY this stack (never the account stack) with:
-#   docker compose -p vonishapp -f docker-compose.app.yml down
+#   docker compose --env-file app.env -p vonishapp -f docker-compose.app.yml up -d --build
+# Bring down only this stack with:
+#   docker compose --env-file app.env -p vonishapp -f docker-compose.app.yml down
 # ============================================================================
 
 services:
@@ -59,7 +59,7 @@ volumes:
   app_pgdata:
 
 networks:
-  # The account stack's network, joined as external so we never recreate it.
+  # The gateway stack's network, joined as external so we never recreate it.
   vonish:
     external: true
     name: vonish_vonish

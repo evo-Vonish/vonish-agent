@@ -36,6 +36,27 @@ const HOST_CSS = `
 }
 `;
 
+/** Strip active content from docx-preview output (runs in the parent SPA origin). */
+function sanitizeDocxHost(host: HTMLElement): void {
+  host.querySelectorAll('script, iframe, object, embed, link[rel="import"]').forEach((el) => {
+    el.remove();
+  });
+  host.querySelectorAll('*').forEach((node) => {
+    const el = node as HTMLElement;
+    for (const attr of Array.from(el.attributes)) {
+      if (/^on/i.test(attr.name)) {
+        el.removeAttribute(attr.name);
+      }
+    }
+  });
+  host.querySelectorAll('a[href]').forEach((anchor) => {
+    const href = (anchor.getAttribute('href') || '').trim();
+    if (!/^(https?:|mailto:|#)/i.test(href)) {
+      anchor.removeAttribute('href');
+    }
+  });
+}
+
 /**
  * 版式 (Layout) mode: client-side faithful rendering of the original .docx via
  * docx-preview — real pagination, fonts, colors, inline images, tables.
@@ -80,6 +101,7 @@ export function DocxLayoutView({
         renderFooters: true,
         useBase64URL: true, // data URIs instead of blob URLs — nothing to revoke on unmount
       });
+      sanitizeDocxHost(hostRef.current);
       if (alive) setLoading(false);
     })().catch((err: unknown) => {
       if (alive) onError(err instanceof Error ? err.message : '版式渲染失败');

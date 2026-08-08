@@ -42,12 +42,12 @@ class Config:
     }
 
     # Logical models the gateway serves. The client sends provider-mapped names
-    # (e.g. deepseek-v4-pro, kimi-k2.7-code, glm-5.2); routing is by name prefix below.
+    # (e.g. deepseek-v4-pro, kimi-k3, glm-5.2); routing is by name prefix below.
     models: list[str] = [
         m.strip()
         for m in _env(
             "VONISH_GATEWAY_MODELS",
-            "deepseek-v4-pro,kimi-k2.7-code,glm-5.2",
+            "deepseek-v4-pro,kimi-k3,glm-5.2",
         ).split(",")
         if m.strip()
     ]
@@ -62,14 +62,6 @@ class Config:
     # --- streaming auto-reconnect knobs (bounded; only before first byte forwarded) ---
     stream_max_retries: int = int(_env("VONISH_GATEWAY_STREAM_MAX_RETRIES", "2"))
     stream_retry_backoff: float = float(_env("VONISH_GATEWAY_STREAM_RETRY_BACKOFF", "1.0"))
-
-    # --- account-service kill switch (admin console toggles api_service_enabled;
-    #     the gateway polls /service-status, caches briefly, and FAILS OPEN so an
-    #     account-service outage never takes LLM traffic down with it) ---
-    account_base: str = _env("VONISH_GATEWAY_ACCOUNT_BASE", "http://127.0.0.1:8070").rstrip("/")
-    account_status_check: bool = _env("VONISH_GATEWAY_ACCOUNT_STATUS_CHECK", "true").lower() == "true"
-    account_status_cache_seconds: float = float(_env("VONISH_GATEWAY_ACCOUNT_STATUS_CACHE", "15"))
-
 
 CONFIG = Config()
 

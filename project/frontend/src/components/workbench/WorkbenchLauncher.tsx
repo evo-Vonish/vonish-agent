@@ -16,6 +16,7 @@ import { useWorkbenchStore } from '@/stores/workbenchStore';
 import { useChatStore } from '@/stores/chatStore';
 import { useWorkspaceStore } from '@/stores/workspaceStore';
 import { createWorkspaceItem, uploadWorkspaceFiles } from '@/services/api';
+import { useUIStore } from '@/stores/uiStore';
 
 interface LauncherOption {
   key: string;
@@ -41,6 +42,7 @@ type Submenu = null | 'browser' | 'file';
  * which also opens the right panel when needed.
  */
 export function WorkbenchLauncher({ variant = 'strip' }: { variant?: 'strip' | 'empty' }) {
+  const isMobile = useUIStore((s) => s.isMobile);
   const openSpecialTab = useWorkbenchStore((s) => s.openSpecialTab);
   const openTerminalTab = useWorkbenchStore((s) => s.openTerminalTab);
   const openSideChatTab = useWorkbenchStore((s) => s.openSideChatTab);
@@ -164,7 +166,7 @@ export function WorkbenchLauncher({ variant = 'strip' }: { variant?: 'strip' | '
   const menu = (
     <div
       className={cn(
-        'flex flex-col gap-0.5 rounded-[11px] border border-white/[0.14] bg-surface p-1.5 shadow-2xl',
+        'flex flex-col gap-0.5 rounded-xl border border-white/[0.14] bg-surface p-1.5 shadow-2xl',
         variant === 'strip' ? 'w-60' : 'w-72',
       )}
     >
@@ -204,7 +206,7 @@ export function WorkbenchLauncher({ variant = 'strip' }: { variant?: 'strip' | '
             <ChevronLeft className="h-3 w-3" />
             返回
           </button>
-          <div className="mb-1.5 font-mono-code text-[9px] tracking-[1.5px] text-foreground-subtle">打开网址</div>
+          <div className="mb-1.5 font-mono-code text-[10px] tracking-[1.4px] text-foreground-subtle">打开网址</div>
           <div className="flex h-8 items-center gap-1.5 rounded-md border border-white/[0.12] bg-white/[0.05] px-2.5">
             <span className="font-mono-code text-[11px] text-foreground-subtle">https://</span>
             <input
@@ -275,11 +277,8 @@ export function WorkbenchLauncher({ variant = 'strip' }: { variant?: 'strip' | '
 
   if (variant === 'empty') {
     return (
-      <div ref={rootRef} className="relative flex h-full flex-col items-center justify-center overflow-hidden px-6 text-center">
-        <span
-          className="inline-block h-4 w-4 rotate-45 rounded-[2px] bg-primary"
-          style={{ boxShadow: '0 0 26px var(--v-accent-32, rgba(227,164,85,0.7))' }}
-        />
+      <div ref={rootRef} className="va-workbench-empty relative flex h-full flex-col items-center justify-center overflow-hidden px-6 text-center">
+        <span className="inline-block h-4 w-4 rotate-45 rounded-[2px] bg-primary" />
         <div className="mt-[22px] text-[19px] font-semibold text-foreground">Workbench 还是空的</div>
         <div className="mt-2 text-[12.5px] text-foreground-subtle">打开一个界面开始工作 —— 工作台、终端、浏览器，或是一个文件。</div>
         <div className="mt-7">{menu}</div>
@@ -294,7 +293,8 @@ export function WorkbenchLauncher({ variant = 'strip' }: { variant?: 'strip' | '
         type="button"
         onClick={() => { setOpen((v) => !v); setSubmenu(null); setError(''); }}
         className={cn(
-          'my-auto flex h-[30px] items-center gap-1.5 rounded-lg border border-dashed border-primary/45 bg-primary/[0.06] px-3 text-[11.5px] font-semibold text-primary transition-colors',
+          'my-auto flex items-center gap-1.5 rounded-lg border border-dashed border-primary/45 bg-primary/[0.06] px-3 text-[11.5px] font-semibold text-primary transition-colors',
+          isMobile ? 'h-10' : 'h-[30px]',
           open ? 'bg-primary/[0.12]' : 'hover:bg-primary/[0.12]',
         )}
         title="新建面板"

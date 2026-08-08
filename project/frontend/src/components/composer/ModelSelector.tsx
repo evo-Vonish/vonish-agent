@@ -26,7 +26,7 @@ export function ModelSelector({ className }: ModelSelectorProps) {
       {open && (
         <>
           <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
-          <div className="absolute left-0 bottom-full z-50 mb-2 w-[280px] overflow-hidden rounded-[11px] border border-border bg-surface p-1.5 shadow-[0_22px_50px_rgba(0,0,0,0.6)]">
+          <div className="absolute bottom-full left-0 z-50 mb-2 w-[280px] overflow-hidden rounded-xl border border-border bg-surface p-1.5 shadow-[0_22px_50px_rgba(0,0,0,0.6)]">
             {models.map((model) => {
               const active = selectedModelId === model.id;
               return (

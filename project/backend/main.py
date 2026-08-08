@@ -241,13 +241,11 @@ def _register_routers(app: FastAPI) -> None:
     from api.api_configs import router as api_configs_router
     from api.ai_settings import router as ai_settings_router
     from api.prompt import router as prompt_router
-    from api.auth import router as auth_router
     from api.account import router as account_router
     from api.browser_runtime import router as browser_runtime_router
     from api.reader import router as reader_router
     from api.terminal import router as terminal_router
 
-    app.include_router(auth_router)
     app.include_router(account_router)
     app.include_router(browser_runtime_router)
     app.include_router(reader_router)

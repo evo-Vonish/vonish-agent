@@ -18,12 +18,24 @@ from agent.tool_registry import ToolRegistry
 from api.prompt import get_all_tool_configs
 from core.auth import User, get_current_user
 from core.authz import get_owned_conversation
+from core.config import settings
 from core.logging import get_logger
 from db.session import get_db
 
 logger = get_logger(__name__)
 
 router = APIRouter(prefix="/api")
+
+_SHELL_TOOLS = frozenset({"shell_command", "powershell", "cmd"})
+_DIRECT_EXECUTE_BLOCKED_WHEN_AUTH = _SHELL_TOOLS | frozenset(
+    {
+        "ipython",
+        "delete_file",
+        "write_to_file",
+        "edit_file",
+        "apply_patch",
+    }
+)
 
 
 # ---------------------------------------------------------------------------
@@ -154,17 +166,44 @@ async def execute_tool(
 
     This endpoint allows direct tool execution outside of the
     normal chat flow, useful for testing and one-off operations.
+    Cloud / AUTH_REQUIRED mode is locked down: owned conversation required,
+    no shell/high-risk tools, workspace escape disabled.
     """
-    if request.conversation_id:
-        await get_owned_conversation(db, user, request.conversation_id)
     registry = ToolRegistry()
-
-    # Validate tool exists
     tool_def = registry.get(request.tool)
     if tool_def is None:
         raise HTTPException(
             status_code=404, detail=f"Tool not found: {request.tool}"
         )
+
+    auth_locked = bool(settings.auth_required or settings.is_cloud)
+    if auth_locked:
+        if not request.conversation_id.strip():
+            raise HTTPException(
+                status_code=400,
+                detail="conversation_id is required when authentication is enabled.",
+            )
+        await get_owned_conversation(db, user, request.conversation_id)
+        if (
+            request.tool in _DIRECT_EXECUTE_BLOCKED_WHEN_AUTH
+            or tool_def.requires_confirmation
+        ):
+            raise HTTPException(
+                status_code=403,
+                detail=(
+                    f"Tool '{request.tool}' cannot be run via /api/tools/execute "
+                    "when AUTH_REQUIRED/IS_CLOUD is on. Use the chat agent loop "
+                    "(with approval) instead."
+                ),
+            )
+    else:
+        if request.conversation_id:
+            await get_owned_conversation(db, user, request.conversation_id)
+        elif request.tool in _SHELL_TOOLS:
+            raise HTTPException(
+                status_code=400,
+                detail="conversation_id is required for shell tools.",
+            )
 
     configs = get_all_tool_configs()
     if not configs.get(request.tool, True):
@@ -173,7 +212,6 @@ async def execute_tool(
             detail=f"Tool '{request.tool}' is disabled. Enable it in the Tool Management panel.",
         )
 
-    # Validate arguments
     validation = registry.validate_call(request.tool, request.arguments)
     if not validation.valid:
         raise HTTPException(
@@ -181,13 +219,22 @@ async def execute_tool(
             detail=f"Validation failed: {'; '.join(validation.errors)}",
         )
 
-    # Execute
+    permission_mode = "full_access"
+    directory_access_mode = "request_external"
+    if auth_locked:
+        permission_mode = "workspace"
+        directory_access_mode = "locked_workspace"
+
     executor = get_tool_executor()
     result = await executor.execute(
         ToolCallRequest(
             tool_name=request.tool,
             arguments=validation.normalized_arguments,
             conversation_id=request.conversation_id,
+            permission_mode=permission_mode,
+            directory_access_mode=directory_access_mode,
+            # Direct API must never auto-confirm high-risk tools.
+            confirmed=False,
         )
     )
 

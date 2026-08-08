@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from core.auth import User, get_current_user
-from core.config import MODEL_CONFIGS
+from core.config import MODEL_CONFIGS, canonical_model_id
 from core.logging import get_logger
 
 logger = get_logger(__name__)
@@ -107,22 +107,23 @@ async def select_model(
 
     Changes the LLM model used for a specific conversation.
     """
-    if request.model_id not in MODEL_CONFIGS:
+    model_id = canonical_model_id(request.model_id)
+    if model_id not in MODEL_CONFIGS:
         available = list(MODEL_CONFIGS.keys())
         raise HTTPException(
             status_code=422,
             detail=f"Unknown model: {request.model_id}. Available: {available}",
         )
 
-    config = MODEL_CONFIGS[request.model_id]
+    config = MODEL_CONFIGS[model_id]
 
     logger.info(
-        f"Model selected: {request.model_id} for conversation {request.conversation_id}"
+        f"Model selected: {model_id} for conversation {request.conversation_id}"
     )
 
     return {
         "status": "switched",
-        "model_id": request.model_id,
+        "model_id": model_id,
         "conversation_id": request.conversation_id,
         "provider": config.provider,
         "capabilities": {

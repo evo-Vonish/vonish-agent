@@ -385,7 +385,7 @@ export function TweaksPanel() {
 
   // Rendered as the BODY of the toolbar 微调 dropdown card (no side panel).
   return (
-    <div className="flex max-h-[65vh] w-80 flex-col overflow-hidden">
+    <div className="flex max-h-[65dvh] w-[calc(100vw-24px)] max-w-80 flex-col overflow-hidden sm:max-h-[65vh]">
       <div className="flex h-10 flex-shrink-0 items-center justify-between border-b border-border px-3.5">
         <span className="text-xs font-medium text-foreground">微调</span>
         {schema.length > 0 && (

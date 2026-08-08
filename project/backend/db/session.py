@@ -104,13 +104,13 @@ async def _run_lightweight_migrations(conn) -> None:
     """
     from sqlalchemy import inspect as sa_inspect, text
 
-    def _columns(sync_conn) -> set[str]:
+    def _columns(sync_conn, table: str) -> set[str]:
         try:
-            return {c["name"] for c in sa_inspect(sync_conn).get_columns("conversations")}
+            return {c["name"] for c in sa_inspect(sync_conn).get_columns(table)}
         except Exception:
             return set()
 
-    cols = await conn.run_sync(_columns)
+    cols = await conn.run_sync(_columns, "conversations")
     if cols and "mode" not in cols:
         logger.info("Migrating: adding conversations.mode column (default 'chat')")
         await conn.execute(
@@ -126,6 +126,20 @@ async def _run_lightweight_migrations(conn) -> None:
         )
     except Exception as exc:  # pragma: no cover - non-fatal
         logger.debug(f"mode index create skipped: {exc}")
+
+    # The first ZITADEL deployment stored only ``subject``. Preserve those
+    # sessions while adding the provider namespace needed by the generic OIDC
+    # boundary. A default keeps this additive migration SQLite/Postgres-safe.
+    session_cols = await conn.run_sync(_columns, "account_sessions")
+    if session_cols and "issuer" not in session_cols:
+        logger.info("Migrating: adding account_sessions.issuer column")
+        await conn.execute(
+            text("ALTER TABLE account_sessions ADD COLUMN issuer VARCHAR(512) DEFAULT ''")
+        )
+        await conn.execute(
+            text("UPDATE account_sessions SET issuer = :issuer WHERE issuer = '' OR issuer IS NULL"),
+            {"issuer": settings.account_oidc_issuer.rstrip("/")},
+        )
 
 
 async def close_db() -> None:

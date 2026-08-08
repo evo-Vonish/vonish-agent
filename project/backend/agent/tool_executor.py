@@ -38,6 +38,18 @@ _SENSITIVE_ENV = re.compile(
     re.IGNORECASE,
 )
 
+_SHELL_TOOLS = frozenset({"shell_command", "powershell", "cmd"})
+_INTERACTION_TOOLS = frozenset({"request_approval", "ask_user_question"})
+
+
+def _path_within(child: Path, parent: Path) -> bool:
+    """True if *child* is *parent* or a descendant (sep-aware, no prefix collision)."""
+    try:
+        child.resolve().relative_to(parent.resolve())
+        return True
+    except (ValueError, OSError):
+        return False
+
 
 def _scrubbed_subprocess_env() -> dict[str, str]:
     """os.environ minus every credential-shaped var, for shell subprocesses."""
@@ -59,6 +71,8 @@ class ToolCallRequest(BaseModel):
     workspace_id: str | None = None
     permission_mode: str = "full_access"
     directory_access_mode: str = "request_external"
+    # Set true only after an explicit human approval gate.
+    confirmed: bool = False
 
 
 class ToolCallResult(BaseModel):
@@ -202,6 +216,63 @@ class ToolExecutor:
                 arguments = dict(validation_result.normalized_arguments)
             else:
                 arguments = dict(request.arguments)
+
+            needs_confirmation = bool(tool_def and tool_def.requires_confirmation)
+            if settings.auth_required and request.tool_name in _SHELL_TOOLS:
+                needs_confirmation = True
+            confirmed = bool(
+                request.confirmed
+                or arguments.pop("_confirmed", False)
+                or request.arguments.get("_confirmed")
+            )
+            if needs_confirmation and not confirmed:
+                import uuid as _uuid
+                from datetime import datetime, timezone
+
+                interaction_id = f"approval_{_uuid.uuid4().hex[:8]}"
+                payload = {
+                    "id": interaction_id,
+                    "type": "request_approval",
+                    "title": f"Approve `{request.tool_name}`",
+                    "description": (
+                        f"Tool `{request.tool_name}` requires confirmation before "
+                        "it can run."
+                    ),
+                    "risk_level": "high" if request.tool_name in _SHELL_TOOLS else "medium",
+                    "plan": [
+                        {
+                            "id": "tool",
+                            "label": request.tool_name,
+                            "detail": str(request.arguments)[:500],
+                        }
+                    ],
+                    "options": [
+                        {"id": "approve", "label": "Approve"},
+                        {"id": "reject_revise", "label": "Reject & Revise"},
+                        {"id": "reject_exit", "label": "Reject & Exit"},
+                    ],
+                    "allow_custom_response": True,
+                    "timestamp": datetime.now(timezone.utc).isoformat(),
+                    "pending_tool": {
+                        "tool_name": request.tool_name,
+                        "arguments": request.arguments,
+                        "call_id": call_id,
+                    },
+                }
+                return ToolCallResult(
+                    tool_name=request.tool_name,
+                    call_id=call_id,
+                    success=True,
+                    result={
+                        "success": True,
+                        "interaction_required": True,
+                        "interaction": payload,
+                    },
+                    execution_time_ms=(time.monotonic() - start_time) * 1000,
+                    requires_confirmation=True,
+                    arguments=request.arguments,
+                    metadata={"arguments": request.arguments, "blocked_pending_approval": True},
+                )
 
             # Inject conversation_id if the tool expects it
             if request.conversation_id and "conversation_id" not in arguments:
@@ -802,7 +873,7 @@ class ToolExecutor:
         allow_escape = self._full_access(permission_mode, directory_access_mode)
         raw_cwd = Path(cwd) if cwd else workspace
         work_dir = raw_cwd.resolve() if allow_escape and raw_cwd.is_absolute() else (workspace / raw_cwd).resolve() if cwd else workspace
-        if not allow_escape and not str(work_dir).startswith(str(workspace)):
+        if not allow_escape and not _path_within(work_dir, workspace):
             return None, {
                 "success": False,
                 "command": command,
@@ -1144,12 +1215,16 @@ class ToolExecutor:
         if not str(path or "").strip():
             return {"success": False, "error": "path is required"}
         fp = raw_path.resolve() if allow_escape and raw_path.is_absolute() else (ws / raw_path).resolve()
-        if not allow_escape and not str(fp).startswith(str(ws)):
+        if not allow_escape and not _path_within(fp, ws):
             return {"success": False, "path": path, "error": "Path escape blocked"}
         if not fp.exists() or not fp.is_file():
             return {"success": False, "path": path, "error": "Artifact file does not exist"}
 
-        rel_path = str(fp.relative_to(ws)).replace("\\", "/") if str(fp).startswith(str(ws)) else str(fp)
+        rel_path = (
+            str(fp.relative_to(ws)).replace("\\", "/")
+            if _path_within(fp, ws)
+            else str(fp)
+        )
         mime_type, _ = mimetypes.guess_type(str(fp))
         stat = fp.stat()
         artifact = {
@@ -2940,7 +3015,7 @@ class ToolExecutor:
             allow_escape = self._full_access(permission_mode, directory_access_mode)
             raw_path = Path(path)
             fp = raw_path.resolve() if allow_escape and raw_path.is_absolute() else (workspace / raw_path).resolve()
-            if not allow_escape and not str(fp).startswith(str(workspace)):
+            if not allow_escape and not _path_within(fp, workspace):
                 return {"success": False, "path": path, "error": "Path escape blocked"}
             if not fp.is_file():
                 return {"success": False, "path": path, "error": "File not found"}
@@ -3009,7 +3084,7 @@ class ToolExecutor:
         allow_escape = self._full_access(permission_mode, directory_access_mode)
         raw_path = Path(path) if path else workspace
         target = raw_path.resolve() if allow_escape and raw_path.is_absolute() else (workspace / raw_path).resolve() if path else workspace
-        if not allow_escape and not str(target).startswith(str(workspace)):
+        if not allow_escape and not _path_within(target, workspace):
             return {"success": False, "error": "Path escape blocked"}
         if not target.is_dir():
             return {"success": False, "error": f"Not a directory: {path}"}
@@ -3172,7 +3247,7 @@ class ToolExecutor:
         for p in paths:
             raw_path = Path(p)
             target = raw_path.resolve() if allow_escape and raw_path.is_absolute() else (ws / raw_path).resolve()
-            if not allow_escape and not str(target).startswith(str(ws.resolve())):
+            if not allow_escape and not _path_within(target, ws):
                 failed.append(p)
                 continue
             try:

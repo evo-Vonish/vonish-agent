@@ -170,7 +170,7 @@ export function PagesSwitcher() {
         type="button"
         title="刷新画布"
         onClick={handleRefresh}
-        className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-md text-foreground-subtle transition-colors hover:bg-surface-hover hover:text-foreground"
+        className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-md text-foreground-subtle transition-colors hover:bg-surface-hover hover:text-foreground md:h-7 md:w-7"
       >
         <RotateCcw className={cn('h-3.5 w-3.5', spinning && 'animate-spin')} />
       </button>
@@ -179,12 +179,12 @@ export function PagesSwitcher() {
         type="button"
         onClick={() => setOpen((v) => !v)}
         className={cn(
-          'flex min-w-0 items-center gap-1.5 rounded-md px-2 py-1 text-left transition-colors hover:bg-surface-hover',
+          'flex h-10 min-w-0 items-center gap-1.5 rounded-md px-2 text-left transition-colors hover:bg-surface-hover md:h-auto md:py-1',
           open && 'bg-surface-hover',
         )}
       >
         <span className="flex min-w-0 flex-col leading-tight">
-          <span className="max-w-[168px] truncate text-sm font-medium text-foreground">
+          <span className="max-w-[128px] truncate text-sm font-medium text-foreground sm:max-w-[168px]">
             {active?.title ?? '设计裁决画布'}
           </span>
           <span className="text-[10px] text-foreground-subtle">{pages.length} 个页面</span>

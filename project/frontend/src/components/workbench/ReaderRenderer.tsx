@@ -240,7 +240,7 @@ export function ReaderRenderer({ tab }: { tab: WorkbenchTab }) {
 
             {externalLinks.length > 0 && (
               <div className="mt-8 border-t border-dashed border-border pt-3">
-                <div className="mb-2 font-mono text-[9px] tracking-[2px] text-foreground-subtle">
+                <div className="mb-2 font-mono text-[10px] tracking-[1.8px] text-foreground-subtle">
                   外部链接 · {externalLinks.length}
                 </div>
                 <div className="flex flex-col gap-1">

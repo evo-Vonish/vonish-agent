@@ -33,8 +33,8 @@ export function ContextToastHost() {
   const appendedCount = toast.appendedToolResults?.length ?? 0;
 
   return (
-    <div className="pointer-events-none fixed bottom-24 right-5 z-[80] w-[min(460px,calc(100vw-2rem))]">
-      <div className="pointer-events-auto overflow-hidden rounded-xl border border-primary/25 bg-surface/95 shadow-[0_18px_70px_rgba(0,0,0,0.48),inset_0_1px_0_rgba(255,255,255,0.06)] backdrop-blur-2xl">
+    <div className="pointer-events-none fixed bottom-[calc(106px+env(safe-area-inset-bottom))] left-3 right-3 z-[80] w-auto sm:bottom-24 sm:left-auto sm:right-5 sm:w-[min(460px,calc(100vw-2rem))]">
+      <div className="pointer-events-auto overflow-hidden rounded-xl border border-white/[0.12] bg-surface shadow-[0_14px_36px_rgba(0,0,0,0.42)]">
         <div className="flex items-start gap-3 px-4 py-3">
           <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-primary/25 bg-primary/10 text-primary">
             <DatabaseZap size={18} />
@@ -61,7 +61,7 @@ export function ContextToastHost() {
             </div>
             <div className="mt-2 h-1 overflow-hidden rounded-full bg-white/[0.08]">
               <div
-                className="h-full rounded-full bg-gradient-to-r from-[#4be6a0] via-primary to-primary transition-[width] duration-500 ease-out"
+                className="h-full rounded-full bg-primary transition-[width] duration-300 ease-out"
                 style={{ width: `${Math.max(4, ratio * 100)}%` }}
               />
             </div>
@@ -69,7 +69,7 @@ export function ContextToastHost() {
           <button
             type="button"
             onClick={toggleExpanded}
-            className="mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-foreground-subtle transition hover:bg-white/[0.08] hover:text-foreground"
+            className="mt-1 flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-foreground-subtle transition hover:bg-white/[0.08] hover:text-foreground sm:h-7 sm:w-7"
             aria-label={expanded ? '收起上下文状态' : '展开上下文状态'}
           >
             <ChevronDown size={16} className={`transition-transform ${expanded ? 'rotate-180' : ''}`} />
@@ -77,7 +77,7 @@ export function ContextToastHost() {
           <button
             type="button"
             onClick={dismiss}
-            className="mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-foreground-subtle transition hover:bg-white/[0.08] hover:text-foreground"
+            className="mt-1 flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-foreground-subtle transition hover:bg-white/[0.08] hover:text-foreground sm:h-7 sm:w-7"
             aria-label="关闭上下文状态"
           >
             <X size={15} />

@@ -29,7 +29,7 @@
 | FastAPI 入口 | `backend/main.py` | 应用启动、路由注册、生命周期事件 |
 | **API 路由** | `backend/app/api/` | 8 个路由模块（见下表） |
 | **Agent Loop** | `backend/app/agent/agent_loop.py` | 多轮 Agent 循环控制 |
-| **模型适配** | `backend/app/agent/model_adapter.py` | DeepSeek V4 Pro + Kimi K2.7 Code + GLM-5.2 适配层 |
+| **模型适配** | `backend/app/agent/model_adapter.py` | DeepSeek V4 Pro + Kimi K3（Max 思考）+ GLM-5.2 适配层 |
 | **工具注册** | `backend/app/agent/tool_registry.py` | 白名单工具注册与管理 |
 | **工具执行** | `backend/app/agent/tool_executor.py` | 工具调用执行引擎 |
 | **工具解析** | `backend/app/agent/tool_parser.py` | 工具调用 JSON 解析 |

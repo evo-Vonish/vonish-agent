@@ -7,16 +7,16 @@ import { useChatStore } from '@/stores/chatStore';
 import { listProjects } from '@/services/api';
 import type { ProjectSummary } from '@/types';
 
-const BG = '#101113';
-const BORDER = '1px solid rgba(235,230,220,0.14)';
+const BG = 'var(--v-panel)';
+const BORDER = '1px solid var(--v-border-strong)';
 const SHADOW = '0 22px 50px rgba(0,0,0,0.6)';
-const T1 = '#EAE5DA';
-const T2 = '#B9B3A6';
-const TM = '#6E6960';
-const HOVER = 'rgba(227,164,85,0.08)';
-const ACTIVE = 'rgba(227,164,85,0.08)';
-const DIV = 'rgba(235,230,220,0.1)';
-const BLUE = '#E3A455';
+const T1 = 'var(--v-text)';
+const T2 = 'var(--v-text-muted)';
+const TM = 'var(--v-text-faint)';
+const HOVER = 'var(--v-accent-08)';
+const ACTIVE = 'var(--v-accent-08)';
+const DIV = 'var(--v-border)';
+const BLUE = 'var(--v-accent)';
 
 // ═══════════════════════════════════════════
 //  Workspace Selector – only shown before conversation starts
@@ -71,7 +71,7 @@ export function SessionOptionsRow() {
         ref={btnRef}
         onClick={() => setOpen((v) => !v)}
         className={cn(
-          'flex items-center gap-1.5 rounded-lg border px-2.5 py-1 font-mono text-[11px] transition-colors',
+          'flex h-10 items-center gap-1.5 rounded-lg border px-2.5 font-mono text-[11px] transition-colors sm:h-[30px]',
           open ? 'border-primary/40 text-foreground' : 'border-border text-foreground-muted hover:border-primary/40 hover:text-foreground',
         )}
       >
@@ -82,7 +82,7 @@ export function SessionOptionsRow() {
 
       {open && (
         <div ref={panelRef}
-          className="absolute left-0 bottom-full mb-1.5 z-50 w-48 animate-in fade-in slide-in-from-bottom-1 duration-150"
+          className="fixed inset-x-3 bottom-[calc(104px+env(safe-area-inset-bottom))] z-50 max-h-[55dvh] animate-in overflow-y-auto fade-in slide-in-from-bottom-1 duration-150 sm:absolute sm:inset-x-auto sm:bottom-full sm:left-0 sm:mb-1.5 sm:w-48"
           style={{ background: BG, border: BORDER, borderRadius: 12, boxShadow: SHADOW, padding: 6 }}
           onClick={(e) => e.stopPropagation()}
         >
@@ -98,7 +98,7 @@ export function SessionOptionsRow() {
             return (
               <button key={project.id}
                 onClick={() => { setWorkspaceId(project.id); setOpen(false); }}
-                className="w-full flex items-center gap-2.5 px-3 h-[36px] rounded-[9px] text-[13px] cursor-pointer text-left transition-colors"
+                className="flex h-11 w-full cursor-pointer items-center gap-2.5 rounded-md px-3 text-left text-[13px] transition-colors sm:h-[36px]"
                 style={{ color: active ? T1 : T2, background: active ? ACTIVE : 'transparent' }}
                 onMouseEnter={(e) => { e.currentTarget.style.background = HOVER; e.currentTarget.style.color = T1; }}
                 onMouseLeave={(e) => { e.currentTarget.style.background = active ? ACTIVE : 'transparent'; e.currentTarget.style.color = active ? T1 : T2; }}
@@ -114,23 +114,23 @@ export function SessionOptionsRow() {
 
           <button
             onClick={() => { void addProject(); }}
-            className="w-full flex items-center gap-2.5 px-3 h-[36px] rounded-[9px] text-[13px] cursor-pointer transition-colors"
+            className="flex h-11 w-full cursor-pointer items-center gap-2.5 rounded-md px-3 text-[13px] transition-colors sm:h-[36px]"
             style={{ color: T2, background: 'transparent' }}
             onMouseEnter={(e) => { e.currentTarget.style.background = HOVER; e.currentTarget.style.color = T1; }}
             onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = T2; }}
           >
-            <Plus className="w-4 h-4 flex-shrink-0" style={{ color: '#9d9b98' }} />
+            <Plus className="h-4 w-4 flex-shrink-0 text-foreground-subtle" />
             <span className="flex-1">{t('session.workspace.addProject')}</span>
           </button>
 
           <button
             onClick={() => { setWorkspaceId(null); setOpen(false); }}
-            className="w-full flex items-center gap-2.5 px-3 h-[36px] rounded-[9px] text-[13px] cursor-pointer transition-colors"
+            className="flex h-11 w-full cursor-pointer items-center gap-2.5 rounded-md px-3 text-[13px] transition-colors sm:h-[36px]"
             style={{ color: workspaceId === null ? T1 : T2, background: workspaceId === null ? ACTIVE : 'transparent' }}
             onMouseEnter={(e) => { e.currentTarget.style.background = HOVER; e.currentTarget.style.color = T1; }}
             onMouseLeave={(e) => { e.currentTarget.style.background = workspaceId === null ? ACTIVE : 'transparent'; e.currentTarget.style.color = workspaceId === null ? T1 : T2; }}
           >
-            <FolderX className="w-4 h-4 flex-shrink-0" style={{ color: '#9d9b98' }} />
+            <FolderX className="h-4 w-4 flex-shrink-0 text-foreground-subtle" />
             <span className="flex-1">{t('session.workspace.noProject')}</span>
             {workspaceId === null && <Check className="w-3.5 h-3.5 flex-shrink-0" style={{ color: BLUE }} />}
           </button>

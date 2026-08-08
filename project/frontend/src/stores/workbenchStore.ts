@@ -89,13 +89,29 @@ const WORKSPACE_TAB: WorkbenchTab = { id: 'workspace', type: 'workspace', title:
 
 function clampWidth(width: number): number {
   const vw = typeof window !== 'undefined' ? window.innerWidth : 1440;
-  const max = Math.min(1100, Math.round(vw * 0.75));
-  return Math.max(360, Math.min(max, Math.round(width)));
+  const ui = useUIStore.getState();
+  const sidebarFootprint = ui.sidebarOpen ? ui.sidebarWidth + 12 : 40;
+  const conversationFloor = Math.min(680, Math.max(440, Math.round(vw * 0.34)));
+  const max = Math.max(
+    360,
+    Math.min(
+      1100,
+      Math.round(vw * 0.54),
+      vw - sidebarFootprint - conversationFloor - 18,
+    ),
+  );
+  const min = Math.min(420, max);
+  return Math.max(min, Math.min(max, Math.round(width)));
+}
+
+function defaultPanelWidth(): number {
+  const vw = typeof window !== 'undefined' ? window.innerWidth : 1440;
+  return clampWidth(Math.round(vw * 0.42));
 }
 
 function editorWidthFloor(current: number): number {
   const vw = typeof window !== 'undefined' ? window.innerWidth : 1440;
-  return clampWidth(Math.max(current, Math.min(760, Math.round(vw * 0.5))));
+  return clampWidth(Math.max(current, Math.round(vw * 0.42)));
 }
 
 function browserTitle(payload: BrowserWorkbenchPayload): string {
@@ -161,7 +177,7 @@ interface WorkbenchState {
 export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
   tabs: [],
   activeTabId: null,
-  panelWidth: 460,
+  panelWidth: defaultPanelWidth(),
   reveal: null,
   fileActivities: {},
   artifactRefresh: {},
@@ -183,10 +199,16 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
   openSpecialTab: (type) => {
     useUIStore.getState().setRightPanelOpen(true);
     set((state) => {
-      if (state.tabs.some((tab) => tab.id === type)) return { activeTabId: type };
+      if (state.tabs.some((tab) => tab.id === type)) {
+        return { activeTabId: type, panelWidth: editorWidthFloor(state.panelWidth) };
+      }
       const tab: WorkbenchTab =
         type === 'workspace' ? WORKSPACE_TAB : { id: type, type, title: 'Settings' };
-      return { tabs: [...state.tabs, tab], activeTabId: type };
+      return {
+        tabs: [...state.tabs, tab],
+        activeTabId: type,
+        panelWidth: editorWidthFloor(state.panelWidth),
+      };
     });
   },
 

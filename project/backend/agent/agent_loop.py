@@ -113,6 +113,12 @@ class AgentLoop:
         self._active_loops: dict[str, asyncio.Event] = {}
         self._pause_events: dict[str, asyncio.Event] = {}
         self._interactions: dict[str, dict[str, Any]] = {}
+        # When one round emits several interaction tools (e.g. two ask_user_question
+        # in the same batch), the first pauses immediately and the rest queue here;
+        # each is asked one-by-one as the previous is answered. Without this, only
+        # the first paused and the others were silently dropped even though their
+        # tool_calls had already been answered with placeholder tool responses.
+        self._interaction_queue: dict[str, list[dict[str, Any]]] = {}
         self._failure_budgets: dict[str, dict[str, Any]] = {}
         # Per-run duplicate-call tracker (FIX: futility detection) + recent-call log
         # for the max-rounds breaker message. Cleared at the start of every run.
@@ -152,7 +158,26 @@ class AgentLoop:
         if conversation_id in self._active_loops:
             self._active_loops[conversation_id].set()
         self._interactions.pop(conversation_id, None)
+        # Drop any queued interactions too, so a cancel clears the whole batch.
+        self._interaction_queue.pop(conversation_id, None)
         logger.info(f"Agent interaction cancelled: {conversation_id}")
+
+    def _advance_interaction_queue(self, conversation_id: str) -> bool:
+        """After an interaction is answered, pause on the next queued one (if any).
+
+        Returns True if another interaction is now pending. `resume_from_interaction`
+        already popped the pause event, so when the queue is empty is_waiting() is
+        False and the pause loop exits to continue the model round.
+        """
+        queue = self._interaction_queue.get(conversation_id)
+        if not queue:
+            self._interaction_queue.pop(conversation_id, None)
+            return False
+        nxt = queue.pop(0)
+        if not queue:
+            self._interaction_queue.pop(conversation_id, None)
+        self.set_waiting(conversation_id, nxt)
+        return True
 
     async def run(
         self,
@@ -349,8 +374,12 @@ class AgentLoop:
                     yield sse_event("aborted", {"reason": "user_request"})
                     return
 
-                # ── Check for human interaction pause ─────────────────
-                if self.is_waiting(conversation_id):
+                # ── Check for human interaction pause(s) ──────────────
+                # A single round may emit several interaction tools; they are
+                # asked one-by-one (the first is current, the rest are queued).
+                # Answering one advances the queue, so this stays a pause loop
+                # until every interaction in the batch has a response.
+                while self.is_waiting(conversation_id):
                     # Yield interaction card to frontend
                     interaction = self.get_interaction(conversation_id) or {}
                     yield sse_event("interaction_required", {
@@ -388,6 +417,9 @@ class AgentLoop:
                         content=f"[User Response — {interaction.get('type', 'interaction')}]: {resp_text}",
                     )
                     context.messages.append(user_resp_msg)
+                    # Pause on the next queued interaction, if any; otherwise the
+                    # pause event is already cleared and this loop exits.
+                    self._advance_interaction_queue(conversation_id)
 
                 logger.debug(
                     f"Agent loop round {round_num + 1}/{self.config.max_rounds}",
@@ -831,27 +863,36 @@ class AgentLoop:
                                     },
                                 )
 
-                    # 4. Check for interaction-required tools (ask_user_question, request_approval)
-                    for result in tool_results:
-                        if isinstance(result.result, dict) and result.result.get("interaction_required"):
-                            interaction = result.result.get("interaction", {})
-                            self.set_waiting(conversation_id, interaction)
-                            if segment_id is not None:
-                                yield sse_event(
-                                    "segment_end",
-                                    {
-                                        "segmentId": segment_id,
-                                        "status": "waiting_user",
-                                        "durationMs": _duration_ms(segment_started_at),
-                                        **segment_stats,
-                                        "endedAt": _now_iso(),
-                                        "collapsible": True,
-                                        "defaultCollapsed": False,
-                                    },
-                                )
-                                segment_id = None
-                                segment_stats = {}
-                            break
+                    # 4. Check for interaction-required tools (ask_user_question,
+                    # request_approval). Several may appear in one batch — the first
+                    # pauses now, the rest queue and are asked one-by-one as each is
+                    # answered. Every interaction tool_call already got a placeholder
+                    # tool response above, so the tool_calls↔tool_results pairing
+                    # stays intact; the real answers arrive as injected user messages.
+                    pending_interactions = [
+                        result.result.get("interaction", {})
+                        for result in tool_results
+                        if isinstance(result.result, dict) and result.result.get("interaction_required")
+                    ]
+                    if pending_interactions:
+                        self.set_waiting(conversation_id, pending_interactions[0])
+                        if len(pending_interactions) > 1:
+                            self._interaction_queue[conversation_id] = pending_interactions[1:]
+                        if segment_id is not None:
+                            yield sse_event(
+                                "segment_end",
+                                {
+                                    "segmentId": segment_id,
+                                    "status": "waiting_user",
+                                    "durationMs": _duration_ms(segment_started_at),
+                                    **segment_stats,
+                                    "endedAt": _now_iso(),
+                                    "collapsible": True,
+                                    "defaultCollapsed": False,
+                                },
+                            )
+                            segment_id = None
+                            segment_stats = {}
 
                     if segment_id is not None:
                         yield sse_event(
@@ -943,6 +984,8 @@ class AgentLoop:
         finally:
             await adapter.close()
             self._active_loops.pop(conversation_id, None)
+            # Don't leak a half-drained interaction queue into the next run.
+            self._interaction_queue.pop(conversation_id, None)
 
     async def stop(self, conversation_id: str) -> None:
         """Stop a running agent loop.
@@ -1531,7 +1574,36 @@ class AgentLoop:
                 )
             )
 
-        executed = await executor.execute_batch(requests) if requests else []
+        # If the model batches request_approval/ask_user_question with side-effect
+        # tools, only run the interaction tools this round — otherwise siblings
+        # complete before the user ever sees the approval card.
+        interaction_names = {"request_approval", "ask_user_question"}
+        interaction_reqs = [r for r in requests if r.tool_name in interaction_names]
+        other_reqs = [r for r in requests if r.tool_name not in interaction_names]
+        if interaction_reqs and other_reqs:
+            executed_interaction = await executor.execute_batch(interaction_reqs)
+            deferred = [
+                ToolCallResult(
+                    tool_name=r.tool_name,
+                    call_id=r.call_id,
+                    success=True,
+                    result={
+                        "success": False,
+                        "deferred": True,
+                        "error": (
+                            "Deferred until the pending user interaction completes. "
+                            "Re-issue this tool after approval if still needed."
+                        ),
+                    },
+                    execution_time_ms=0.0,
+                    arguments=r.arguments,
+                    metadata={"deferred_for_interaction": True},
+                )
+                for r in other_reqs
+            ]
+            executed = list(executed_interaction) + deferred
+        else:
+            executed = await executor.execute_batch(requests) if requests else []
         executed_by_id = {result.call_id: result for result in executed}
         results = [
             skipped.get(cid) or executed_by_id[cid]

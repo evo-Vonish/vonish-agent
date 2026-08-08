@@ -32,15 +32,18 @@ function cssVar(name: string, fallback: string): string {
  * forward them. We do the same here: derive scheme + host from
  * `window.location`, so a relative `/api/terminal/ws/...` upgrades over ws in
  * dev and wss behind TLS in prod without any extra base configuration.
+ * Same-origin HttpOnly session cookies are included in the WebSocket handshake.
  */
 function buildTerminalWsUrl(conversationId: string, workspaceId?: string | null): string {
   const scheme = window.location.protocol === 'https:' ? 'wss' : 'ws';
   const host = window.location.host;
   const base = `${scheme}://${host}/api/terminal/ws/${encodeURIComponent(conversationId)}`;
+  const params = new URLSearchParams();
   if (workspaceId) {
-    return `${base}?workspace_id=${encodeURIComponent(workspaceId)}`;
+    params.set('workspace_id', workspaceId);
   }
-  return base;
+  const query = params.toString();
+  return query ? `${base}?${query}` : base;
 }
 
 const STATUS_LABEL: Record<ConnectionState, string> = {

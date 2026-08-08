@@ -139,6 +139,10 @@ class DocxValidator(BaseValidator):
         DocxIssueType.EMPTY_SECTION,
         DocxIssueType.EMPTY_HEADING_TEXT,
         DocxIssueType.TABLE_EMPTY,
+        # A deliverable without designed bookends is not presentation-ready.
+        DocxIssueType.MISSING_COVER_BOOKEND,
+        DocxIssueType.MISSING_CLOSING_BOOKEND,
+        DocxIssueType.BOOKEND_TOO_PLAIN,
     }
 
     def __init__(self) -> None:
@@ -459,7 +463,7 @@ class DocxValidator(BaseValidator):
         last = sections[-1]
         if not self._section_has_role(first, ElementRole.TITLE):
             out.append(self._issue(
-                type=DocxIssueType.MISSING_COVER_BOOKEND, severity=Severity.WARNING,
+                type=DocxIssueType.MISSING_COVER_BOOKEND, severity=Severity.ERROR,
                 slide_id=first.section_id,
                 message="Non-letter document does not start with a cover-style title section",
                 current_value={"section": first.section_id},
@@ -468,7 +472,7 @@ class DocxValidator(BaseValidator):
                                             parameters={"position": "start"})))
         elif self._bookend_is_plain(first, is_cover=True):
             out.append(self._issue(
-                type=DocxIssueType.BOOKEND_TOO_PLAIN, severity=Severity.WARNING,
+                type=DocxIssueType.BOOKEND_TOO_PLAIN, severity=Severity.ERROR,
                 slide_id=first.section_id,
                 message="Cover bookend is mostly plain title/meta text; add a subtitle, hero image, chart, or diagram for a polished document",
                 current_value={"section": first.section_id, "bookend": "cover"},
@@ -479,7 +483,7 @@ class DocxValidator(BaseValidator):
         closing_text = " ".join(self._section_texts(last)).lower()
         if len(sections) > 1 and not any(term in closing_text for term in _CLOSING_TERMS):
             out.append(self._issue(
-                type=DocxIssueType.MISSING_CLOSING_BOOKEND, severity=Severity.WARNING,
+                type=DocxIssueType.MISSING_CLOSING_BOOKEND, severity=Severity.ERROR,
                 slide_id=last.section_id,
                 message="Non-letter document does not end with a clear closing/conclusion/recommendation section",
                 current_value={"section": last.section_id, "text_sample": closing_text[:160]},
@@ -488,7 +492,7 @@ class DocxValidator(BaseValidator):
                                             parameters={"position": "end"})))
         elif len(sections) > 1 and self._bookend_is_plain(last, is_cover=False):
             out.append(self._issue(
-                type=DocxIssueType.BOOKEND_TOO_PLAIN, severity=Severity.WARNING,
+                type=DocxIssueType.BOOKEND_TOO_PLAIN, severity=Severity.ERROR,
                 slide_id=last.section_id,
                 message="Closing bookend is too sparse; add synthesis, next steps, or a final supporting visual",
                 current_value={"section": last.section_id, "bookend": "closing"},

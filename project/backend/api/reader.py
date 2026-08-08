@@ -65,6 +65,13 @@ async def read_url(req: ReaderRequest, _: User = Depends(get_current_user)) -> d
     if not (url.startswith("http://") or url.startswith("https://")):
         url = "https://" + url
 
+    from core.url_safety import UnsafeUrlError, assert_safe_public_http_url
+
+    try:
+        url = assert_safe_public_http_url(url)
+    except UnsafeUrlError as exc:
+        return {"success": False, "url": url, "error": str(exc)}
+
     from tools import scrapling_client, web_reader
 
     if not scrapling_client.is_available():

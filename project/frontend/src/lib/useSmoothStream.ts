@@ -64,7 +64,17 @@ export function useSmoothStream(text: string, active: boolean, opts: SmoothStrea
       if (lenRef.current > target) lenRef.current = target; // text was replaced/shrank
       const remaining = target - lenRef.current;
 
-      const targetVel = remaining <= 0.5 ? 0 : Math.min(maxV, Math.max(minV, remaining / tau));
+      // Stop scheduling frames once the visible text has caught up. A new text
+      // value restarts this effect, so idle streams no longer keep a permanent
+      // requestAnimationFrame loop alive.
+      if (remaining <= 0.5) {
+        lenRef.current = target;
+        velRef.current = 0;
+        setShownLen(target);
+        return;
+      }
+
+      const targetVel = Math.min(maxV, Math.max(minV, remaining / tau));
       velRef.current += (targetVel - velRef.current) * (1 - Math.exp(-dt / smooth));
       if (remaining > 0) lenRef.current = Math.min(target, lenRef.current + velRef.current * dt);
 
@@ -74,7 +84,7 @@ export function useSmoothStream(text: string, active: boolean, opts: SmoothStrea
     };
     raf = requestAnimationFrame(step);
     return () => cancelAnimationFrame(raf);
-  }, [active, tau, smooth, maxV, minV]);
+  }, [active, text, tau, smooth, maxV, minV]);
 
   const full = textRef.current;
   const done = !active || shownLen >= full.length;

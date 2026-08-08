@@ -79,7 +79,7 @@ def test_tool_call_assistant_messages_always_get_reasoning_content() -> None:
 
     for adapter in (
         DeepSeekAdapter("deepseek-v4-pro", api_key="x", api_base="http://example.test"),
-        KimiAdapter("kimi-k2-7", api_key="x", api_base="http://example.test"),
+        KimiAdapter("kimi-k3", api_key="x", api_base="http://example.test"),
     ):
         body = adapter._build_request_body(messages, "system", [], True, False)
         assistant_message = body["messages"][1]
@@ -88,6 +88,21 @@ def test_tool_call_assistant_messages_always_get_reasoning_content() -> None:
         # it must ALWAYS be present and non-empty (falls back to the stub).
         assert assistant_message["reasoning_content"] == ASSISTANT_TOOL_REASONING_STUB
         assert assistant_message["reasoning_content"].strip()
+
+
+def test_kimi_k3_uses_max_reasoning_and_canonical_wire_model() -> None:
+    adapter = KimiAdapter("kimi-k3", api_key="x", api_base="http://example.test")
+    body = adapter._build_request_body(
+        [MessageBlock(role="user", content="hello")],
+        "system",
+        [],
+        True,
+        False,
+    )
+
+    assert body["model"] == "kimi-k3"
+    assert body["reasoning_effort"] == "max"
+    assert "thinking" not in body
 
 
 def test_message_sanitizer_repairs_empty_assistant_messages() -> None:

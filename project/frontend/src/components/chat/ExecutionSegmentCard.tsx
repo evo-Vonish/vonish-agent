@@ -61,7 +61,7 @@ function stepKind(step: ExecutionStep): StepKind {
 }
 
 function StepIcon({ step }: { step: ExecutionStep }) {
-  const cls = 'h-4 w-4';
+  const cls = 'h-3.5 w-3.5';
   if (step.status === 'running' || step.status === 'retrying') return <Loader2 className={cn(cls, 'animate-spin')} />;
   if (step.status === 'failed') return <AlertTriangle className={cls} />;
   switch (stepKind(step)) {
@@ -146,8 +146,8 @@ function CodePanel({ children, tone = 'neutral' }: { children: React.ReactNode; 
   return (
     <div
       className={cn(
-        'codex-panel-reveal relative overflow-hidden rounded-[10px] border border-dashed border-border bg-black/20 text-[13px]',
-        tone === 'error' && 'border-error/25 bg-error/[0.05]',
+        'codex-panel-reveal relative overflow-hidden rounded-md border border-white/[0.08] bg-[#1C1D20] text-[12.5px]',
+        tone === 'error' && 'border-error/25 bg-error/[0.04]',
       )}
     >
       {children}
@@ -156,13 +156,13 @@ function CodePanel({ children, tone = 'neutral' }: { children: React.ReactNode; 
 }
 
 const segDotToneClass: Record<StepKind, string> = {
-  thinking: 'bg-white/[0.06] border-border text-foreground-subtle',
-  command: 'bg-[#AFC8E8]/10 border-[#AFC8E8]/30 text-[#AFC8E8]',
-  file: 'bg-primary/10 border-primary/30 text-primary',
-  web: 'bg-success/10 border-success/30 text-success',
-  research: 'bg-success/10 border-success/30 text-success',
-  tool: 'bg-white/[0.06] border-border text-foreground-muted',
-  error: 'bg-error/10 border-error/35 text-error',
+  thinking: 'text-foreground-subtle',
+  command: 'text-[#AFC8E8]',
+  file: 'text-primary',
+  web: 'text-success',
+  research: 'text-success',
+  tool: 'text-foreground-muted',
+  error: 'text-error',
 };
 
 function TimelineShell({
@@ -179,21 +179,18 @@ function TimelineShell({
   kind?: StepKind;
 }) {
   return (
-    <div className="relative flex gap-3">
-      {!last && (
-        <span className="absolute bottom-[-13px] left-[15px] top-[38px] w-px bg-white/10" />
-      )}
+    <div className="flex min-w-0 items-start gap-2">
       <span
         className={cn(
-          'z-[1] flex h-[31px] w-[31px] shrink-0 items-center justify-center rounded-[9px] border',
+          'mt-1 flex h-4 w-4 shrink-0 items-center justify-center',
           kind ? segDotToneClass[kind] : segDotToneClass.tool,
           tone === 'error' && segDotToneClass.error,
-          tone === 'running' && 'border-primary/40 bg-primary/10 text-primary',
+          tone === 'running' && 'text-primary',
         )}
       >
         {icon}
       </span>
-      <div className="min-w-0 flex-1 pt-0.5">{children}</div>
+      <div className="min-w-0 flex-1">{children}</div>
     </div>
   );
 }
@@ -214,10 +211,10 @@ function StepDetails({ step }: { step: ExecutionStep }) {
 
   return (
     <CodePanel tone={step.status === 'failed' ? 'error' : 'neutral'}>
-      <div className="border-b border-dashed border-border px-3 py-2 font-mono-code text-[11px] uppercase tracking-[0.1em] text-foreground-subtle">
+      <div className="border-b border-white/[0.07] px-3 py-2 text-[11.5px] font-medium text-foreground-subtle">
         {label}
       </div>
-      <div className="max-h-[360px] overflow-auto px-3 py-3 font-mono text-sm leading-6 text-foreground">
+      <div className="max-h-[420px] overflow-auto px-3 py-2.5 font-mono text-[12.5px] leading-5 text-foreground">
         {showCommand ? (
           <div className="whitespace-pre-wrap">
             <span className="text-primary">&#10095; </span>
@@ -382,12 +379,12 @@ function StepBlock({ step, last = false }: { step: ExecutionStep; last?: boolean
 
   return (
     <TimelineShell icon={<StepIcon step={step} />} last={last} tone={tone} kind={kind}>
-      <div className="space-y-1.5 pb-3">
+      <div className="space-y-1 pb-1.5">
         <div className="group flex max-w-full items-center gap-2">
           <button
             type="button"
             className={cn(
-              'flex min-w-0 items-center gap-2 text-left text-[12.5px] font-medium transition-colors duration-200',
+              'flex min-h-7 min-w-0 items-center gap-2 text-left text-[13px] font-medium transition-colors duration-150',
               step.status === 'failed' ? 'text-error' : 'text-foreground hover:text-foreground',
             )}
             onClick={() => hasDetails && disclosure.toggle()}
@@ -402,8 +399,8 @@ function StepBlock({ step, last = false }: { step: ExecutionStep; last?: boolean
               {subject ? <span className="ml-1 text-foreground-subtle">{subject}</span> : null}
             </span>
             {hasDetails && (
-              <span className="rounded-md p-0.5 text-foreground-subtle transition-colors group-hover:bg-white/5 group-hover:text-foreground">
-                {open ? <ChevronDown className="h-4 w-4 shrink-0" /> : <ChevronRight className="h-4 w-4 shrink-0" />}
+              <span className="rounded p-0.5 text-foreground-subtle transition-colors group-hover:text-foreground">
+                {open ? <ChevronDown className="h-3.5 w-3.5 shrink-0" /> : <ChevronRight className="h-3.5 w-3.5 shrink-0" />}
               </span>
             )}
           </button>
@@ -501,11 +498,11 @@ function ResearchFailureAggregate({ steps, last = false }: { steps: ExecutionSte
   const retryable = steps.filter((step) => /retry|timeout|http|extract|text/i.test(failureMessage(step))).length;
 
   return (
-    <TimelineShell icon={<AlertTriangle className="h-4 w-4" />} last={last} tone="neutral" kind="error">
-      <div className="space-y-1.5 pb-3">
+    <TimelineShell icon={<AlertTriangle className="h-3.5 w-3.5" />} last={last} tone="neutral" kind="error">
+      <div className="space-y-1 pb-1.5">
         <button
           type="button"
-          className="group flex max-w-full items-center gap-2 text-left text-[12.5px] font-medium text-primary transition-colors duration-200 hover:text-primary-hover"
+          className="group flex min-h-7 max-w-full items-center gap-2 text-left text-[13px] font-medium text-primary transition-colors duration-150 hover:text-primary-hover"
           onClick={() => disclosure.toggle()}
         >
           <span className="execution-title min-w-0 truncate" data-motion={disclosure.titleMotion} data-tone="neutral" data-kind="research">
@@ -514,12 +511,12 @@ function ResearchFailureAggregate({ steps, last = false }: { steps: ExecutionSte
               失败 {steps.length} · 可重试 {retryable}
             </span>
           </span>
-          <span className="rounded-md p-0.5 text-foreground-subtle transition-colors group-hover:bg-white/5 group-hover:text-foreground">
-            {disclosure.expanded ? <ChevronDown className="h-4 w-4 shrink-0" /> : <ChevronRight className="h-4 w-4 shrink-0" />}
+          <span className="rounded p-0.5 text-foreground-subtle transition-colors group-hover:text-foreground">
+            {disclosure.expanded ? <ChevronDown className="h-3.5 w-3.5 shrink-0" /> : <ChevronRight className="h-3.5 w-3.5 shrink-0" />}
           </span>
         </button>
         <ExecutionCollapse open={disclosure.expanded}>
-          <div className="codex-panel-reveal mt-1.5 rounded-[9px] border border-dashed border-error/30 bg-error/[0.05] px-3 py-2.5">
+          <div className="codex-panel-reveal mt-1.5 rounded-md border border-error/25 bg-error/[0.04] px-3 py-2.5">
             <div className="mb-2 flex items-center gap-2 text-[11px] text-error/90">
               <AlertTriangle className="h-3.5 w-3.5" />
               研究失败聚合 · {steps.length} 个来源不可达
@@ -582,7 +579,7 @@ export function ExecutionSegmentDetails({ segment }: { segment: ExecutionSegment
   if (!hasExecutionSegmentDetails(segment)) return null;
 
   return (
-    <div className="space-y-2.5">
+    <div className="space-y-1.5">
       {segment.goal && (
         <TimelineShell icon={<span className="h-1.5 w-1.5 rounded-full bg-current" />} last={segment.steps.length === 0 && !segment.errors?.length} kind="tool">
           <div className="text-[13px] leading-6 text-foreground">
@@ -593,12 +590,12 @@ export function ExecutionSegmentDetails({ segment }: { segment: ExecutionSegment
       {segment.errors?.map((error, index) => (
         <TimelineShell
           key={error.id}
-          icon={<AlertTriangle className="h-4 w-4" />}
+          icon={<AlertTriangle className="h-3.5 w-3.5" />}
           tone="error"
           kind="error"
           last={segment.steps.length === 0 && index === (segment.errors?.length ?? 0) - 1}
         >
-          <div className="codex-panel-reveal rounded-[10px] bg-error/10 px-3 py-2 text-sm text-error">
+          <div className="codex-panel-reveal rounded-md border border-error/20 bg-error/[0.06] px-3 py-2 text-[13px] leading-5 text-error">
             <div className="font-medium">{error.title}</div>
             <div className="mt-1 text-error/90">{error.message}</div>
           </div>
@@ -637,15 +634,15 @@ export function ExecutionSegmentCard({ segment }: ExecutionSegmentCardProps) {
   const hasDetails = hasExecutionSegmentDetails(segment);
 
   return (
-    <div className="space-y-2.5">
+    <div className="space-y-1.5">
       <TimelineShell
         icon={
           segment.status === 'running' ? (
-            <Loader2 className="h-4 w-4 animate-spin" />
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
           ) : segment.status === 'failed' ? (
-            <AlertTriangle className="h-4 w-4" />
+            <AlertTriangle className="h-3.5 w-3.5" />
           ) : (
-            <Pencil className="h-4 w-4" />
+            <Pencil className="h-3.5 w-3.5" />
           )
         }
         last={!open || (segment.steps.length === 0 && !segment.goal && !segment.errors?.length)}
@@ -653,7 +650,7 @@ export function ExecutionSegmentCard({ segment }: ExecutionSegmentCardProps) {
       >
         <button
           type="button"
-          className="group flex max-w-full items-center gap-2 text-left text-[12.5px] font-semibold text-foreground transition-colors duration-200 hover:text-foreground"
+          className="group flex min-h-7 max-w-full items-center gap-2 text-left text-[13px] font-medium text-foreground transition-colors duration-150 hover:text-foreground"
           onClick={() => hasDetails && disclosure.toggle()}
         >
           <span
@@ -666,27 +663,29 @@ export function ExecutionSegmentCard({ segment }: ExecutionSegmentCardProps) {
             {stats.length ? <span className="ml-2 font-normal text-foreground-subtle">{stats.join(' · ')}</span> : null}
           </span>
           {hasDetails && (
-            <span className="rounded-md p-0.5 text-foreground-subtle transition-colors group-hover:bg-white/5 group-hover:text-foreground">
-              {open ? <ChevronDown className="h-4 w-4 shrink-0" /> : <ChevronRight className="h-4 w-4 shrink-0" />}
+            <span className="rounded p-0.5 text-foreground-subtle transition-colors group-hover:text-foreground">
+              {open ? <ChevronDown className="h-3.5 w-3.5 shrink-0" /> : <ChevronRight className="h-3.5 w-3.5 shrink-0" />}
             </span>
           )}
         </button>
       </TimelineShell>
 
       <ExecutionCollapse open={hasDetails && open}>
-        <ExecutionSegmentDetails segment={segment} />
-        {segment.status !== 'running' && segment.steps.length > 1 && (
-          <div className="pl-[43px]">
-            <button
-              type="button"
-              className="flex items-center gap-2 rounded-md px-1 py-0.5 text-[13px] text-foreground-subtle transition-colors duration-200 hover:bg-white/5 hover:text-foreground"
-              onClick={() => disclosure.setExpanded(false)}
-            >
-              <ChevronDown className="h-4 w-4" />
-              收起本次处理
-            </button>
-          </div>
-        )}
+        <div className="mt-1.5 rounded-md border border-white/[0.08] bg-[#1C1D20] px-3 py-2.5">
+          <ExecutionSegmentDetails segment={segment} />
+          {segment.status !== 'running' && segment.steps.length > 1 && (
+            <div className="mt-1.5 border-t border-white/[0.07] pt-1.5">
+              <button
+                type="button"
+                className="flex min-h-7 items-center gap-2 rounded-md px-1 text-[12.5px] text-foreground-subtle transition-colors duration-150 hover:text-foreground"
+                onClick={() => disclosure.setExpanded(false)}
+              >
+                <ChevronDown className="h-3.5 w-3.5" />
+                收起本次处理
+              </button>
+            </div>
+          )}
+        </div>
       </ExecutionCollapse>
     </div>
   );

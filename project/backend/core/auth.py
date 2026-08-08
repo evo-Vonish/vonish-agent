@@ -1,32 +1,43 @@
-"""Authentication helpers.
+"""Authentication boundary for local development and external OIDC.
 
-Local development keeps the historical mock user unless AUTH_REQUIRED=true.
-Cloud mode can use a small environment-backed account registry and JWT bearer
-tokens without forcing a database migration on existing local installs.
+There is intentionally no local account registry. With ``AUTH_REQUIRED=false``
+the app uses a fixed development principal. With authentication enabled, all
+credentials and account lifecycle are delegated to the configured provider.
 """
 
 from __future__ import annotations
 
-import json
+import hmac
 import uuid
-from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from typing import Any
 
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from jose import JWTError, jwt
 from pydantic import BaseModel, Field
-
 from core.config import settings
-from core.security import hash_password, verify_password
+from db.models import AccountSession, User as UserModel
+from db.session import get_session_maker
+from services.account_session_service import (
+    CSRF_COOKIE,
+    SESSION_COOKIE,
+    decrypt_tokens,
+    encrypt_tokens,
+    secret_hash,
+)
+from services.identity_provider import (
+    ExternalIdentity,
+    IdentityRejected,
+    IdentityUnavailable,
+    get_identity_provider,
+)
 
 DEV_USER_ID = "mock-user-001"
 DEV_USER_UUID = uuid.UUID("00000000-0000-0000-0000-000000000001")
 
 
 class User(BaseModel):
-    """Authenticated user visible to API handlers."""
+    """Authenticated principal exposed to API handlers."""
 
     id: str = DEV_USER_ID
     username: str = "developer"
@@ -36,172 +47,227 @@ class User(BaseModel):
     is_authenticated: bool = True
 
 
-@dataclass(frozen=True)
-class ConfiguredUser:
-    id: str
-    username: str
-    email: str = ""
-    password: str = ""
-    password_hash: str = ""
-    salt: str = ""
-
-
 security = HTTPBearer(auto_error=False)
-
-
-def _stable_user_uuid(username: str, explicit_id: str | None = None) -> str:
-    """Return a stable UUID string for a configured user."""
-    if explicit_id:
-        try:
-            return str(uuid.UUID(str(explicit_id)))
-        except ValueError:
-            pass
-    return str(uuid.uuid5(uuid.NAMESPACE_URL, f"vonish-agent-user:{username}"))
-
-
-def _configured_users() -> dict[str, ConfiguredUser]:
-    """Load small-cloud users from env.
-
-    AUTH_USERS_JSON accepts:
-      [{"username":"alice","password":"...","email":"a@example.com"}]
-
-    For production, prefer password_hash + salt. Plain password support is only
-    for small private deployments where the env file itself is protected.
-    """
-    users: dict[str, ConfiguredUser] = {}
-    raw = (settings.auth_users_json or "").strip()
-    if raw:
-        try:
-            parsed = json.loads(raw)
-            if isinstance(parsed, list):
-                for item in parsed:
-                    if not isinstance(item, dict):
-                        continue
-                    username = str(item.get("username") or "").strip()
-                    if not username:
-                        continue
-                    user = ConfiguredUser(
-                        id=_stable_user_uuid(username, item.get("id")),
-                        username=username,
-                        email=str(item.get("email") or ""),
-                        password=str(item.get("password") or ""),
-                        password_hash=str(item.get("password_hash") or ""),
-                        salt=str(item.get("salt") or ""),
-                    )
-                    users[user.username.lower()] = user
-        except Exception:
-            # Do not fail local startup due to malformed optional auth config.
-            pass
-
-    admin_name = (settings.auth_admin_username or "").strip()
-    if admin_name and settings.auth_admin_password:
-        admin = ConfiguredUser(
-            id=_stable_user_uuid(admin_name),
-            username=admin_name,
-            email=settings.auth_admin_email or "",
-            password=settings.auth_admin_password,
-        )
-        users[admin.username.lower()] = admin
-    return users
-
-
-def find_configured_user(username: str) -> ConfiguredUser | None:
-    return _configured_users().get(username.strip().lower())
-
-
-def verify_configured_password(user: ConfiguredUser, password: str) -> bool:
-    if user.password_hash and user.salt:
-        return verify_password(password, user.password_hash, user.salt)
-    if user.password:
-        return password == user.password
-    return False
-
-
-def create_access_token(
-    user_id: str,
-    expires_delta: timedelta | None = None,
-    secret_key: str | None = None,
-    extra: dict[str, Any] | None = None,
-) -> str:
-    expires = datetime.now(timezone.utc) + (
-        expires_delta or timedelta(minutes=settings.access_token_expire_minutes)
-    )
-    payload: dict[str, Any] = {
-        "sub": user_id,
-        "iat": datetime.now(timezone.utc),
-        "exp": expires,
-    }
-    if extra:
-        payload.update(extra)
-    return jwt.encode(
-        payload,
-        secret_key or settings.secret_key,
-        algorithm=settings.auth_token_algorithm,
-    )
 
 
 def _dev_user() -> User:
     return User(id=DEV_USER_ID, username="developer", email="dev@example.com")
 
 
-async def get_current_user(
-    credentials: HTTPAuthorizationCredentials | None = Depends(security),
-) -> User:
-    """Return the current user.
+def _account_user_uuid(subject: str) -> str:
+    """Preserve the UUID mapping already used by the live ZITADEL deployment."""
+    return str(uuid.uuid5(uuid.NAMESPACE_URL, f"vonish-account-subject:{subject}"))
 
-    AUTH_REQUIRED=false preserves local development behavior.
-    AUTH_REQUIRED=true requires a valid Bearer token issued by /api/auth/login.
-    """
-    if not settings.auth_required:
-        return _dev_user()
 
-    if not credentials:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Missing authentication token",
-        )
-
-    try:
-        payload = jwt.decode(
-            credentials.credentials,
-            settings.secret_key,
-            algorithms=[settings.auth_token_algorithm],
-        )
-    except JWTError:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid authentication token",
-        )
-
-    user_id = str(payload.get("sub") or "").strip()
-    username = str(payload.get("username") or "").strip()
-    email = str(payload.get("email") or "").strip()
-    if not user_id:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid authentication token",
-        )
-
+def _user_from_identity(identity: ExternalIdentity) -> User:
     return User(
-        id=user_id,
-        username=username or user_id,
-        email=email,
+        id=_account_user_uuid(identity.subject),
+        username=identity.username or identity.subject,
+        email=identity.email,
         is_authenticated=True,
     )
 
 
-async def optional_user(request: Request) -> User | None:
-    auth_header = request.headers.get("authorization", "")
-    if auth_header.startswith("Bearer "):
-        credentials = HTTPAuthorizationCredentials(
-            scheme="Bearer",
-            credentials=auth_header.removeprefix("Bearer ").strip(),
+async def _provision_user(user: User) -> None:
+    """JIT-provision the app profile; the provider remains account authority."""
+    try:
+        uid = uuid.UUID(user.id)
+    except (ValueError, AttributeError):
+        return
+    maker = get_session_maker()
+    async with maker() as db:
+        existing = await db.get(UserModel, uid)
+        if existing is None:
+            db.add(
+                UserModel(
+                    id=uid,
+                    username=(user.username or user.id)[:100],
+                    email=(user.email or "").strip() or None,
+                )
+            )
+        else:
+            existing.username = (user.username or user.id)[:100]
+            if user.email:
+                existing.email = user.email
+        try:
+            await db.commit()
+        except Exception:
+            # A profile refresh (for example an email uniqueness collision) must
+            # never turn a valid provider session into an authentication outage.
+            await db.rollback()
+
+
+def _identity_error(exc: Exception) -> HTTPException:
+    if isinstance(exc, IdentityUnavailable):
+        return HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={"code": "account_unreachable", "message": "account authority is unavailable"},
         )
-        return await get_current_user(credentials)
+    return HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail={"code": "invalid_token", "message": "Invalid authentication token"},
+    )
+
+
+async def authenticate_access_token(token: str) -> User:
+    provider = get_identity_provider()
+    if not provider.configured:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={"code": "account_mode_off", "message": "external identity is not configured"},
+        )
+    try:
+        identity = await provider.authenticate_access_token(token)
+    except (IdentityRejected, IdentityUnavailable) as exc:
+        raise _identity_error(exc) from exc
+    user = _user_from_identity(identity)
+    await _provision_user(user)
+    return user
+
+
+async def _authenticate_session(
+    session_secret: str,
+    *,
+    require_csrf: bool = False,
+    csrf_cookie: str = "",
+    csrf_header: str = "",
+) -> tuple[User, str, str, str]:
+    key = secret_hash(session_secret)
+    maker = get_session_maker()
+    provider = get_identity_provider()
+    async with maker() as db:
+        row = await db.get(AccountSession, key)
+        now = datetime.now(timezone.utc)
+        if row is None or row.expires_at <= now:
+            if row is not None:
+                await db.delete(row)
+                await db.commit()
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail={"code": "session_expired", "message": "Account session has expired"},
+            )
+        if row.issuer.rstrip("/") != provider.issuer:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail={"code": "session_invalid", "message": "Account session issuer changed"},
+            )
+        if require_csrf and (
+            not csrf_cookie
+            or not csrf_header
+            or not hmac.compare_digest(csrf_cookie, csrf_header)
+            or not hmac.compare_digest(secret_hash(csrf_cookie), row.csrf_hash)
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail={"code": "csrf_failed", "message": "CSRF validation failed"},
+            )
+        try:
+            tokens = decrypt_tokens(row.encrypted_tokens)
+        except ValueError as exc:
+            await db.delete(row)
+            await db.commit()
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail={"code": "session_invalid", "message": "Account session is invalid"},
+            ) from exc
+
+        access_token = str(tokens.get("access_token") or "")
+        try:
+            identity = await provider.authenticate_access_token(access_token)
+        except IdentityRejected:
+            refresh_token = str(tokens.get("refresh_token") or "")
+            if not refresh_token:
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail={"code": "session_expired", "message": "Account session has expired"},
+                )
+            try:
+                refreshed = await provider.refresh(refresh_token)
+                refreshed.setdefault("refresh_token", refresh_token)
+                if tokens.get("id_token"):
+                    refreshed.setdefault("id_token", tokens["id_token"])
+                tokens = refreshed
+                access_token = str(tokens["access_token"])
+                identity = await provider.authenticate_access_token(access_token)
+            except (IdentityRejected, IdentityUnavailable) as exc:
+                raise _identity_error(exc) from exc
+            row.encrypted_tokens = encrypt_tokens(tokens)
+        except IdentityUnavailable as exc:
+            raise _identity_error(exc) from exc
+
+        if identity.subject != row.subject:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail={"code": "identity_mismatch", "message": "Account session identity changed"},
+            )
+        user = _user_from_identity(identity)
+        row.username = user.username
+        row.email = user.email
+        row.last_seen_at = now
+        await db.commit()
+
+    await _provision_user(user)
+    return user, access_token, str(tokens.get("id_token") or ""), key
+
+
+async def authenticate_connection(
+    *, access_token: str = "", session_secret: str = ""
+) -> User:
+    """Authenticate a bearer token or same-origin cookie connection (e.g. WS)."""
+    if not settings.auth_required:
+        return _dev_user()
+    if access_token:
+        return await authenticate_access_token(access_token)
+    if session_secret:
+        user, _, _, _ = await _authenticate_session(session_secret)
+        return user
+    raise HTTPException(status_code=401, detail={"code": "missing_session"})
+
+
+async def get_current_user(
+    request: Request,
+    credentials: HTTPAuthorizationCredentials | None = Depends(security),
+) -> User:
+    """Resolve either an OIDC bearer or an opaque HttpOnly browser session."""
+    if not settings.auth_required:
+        return _dev_user()
+    provider = get_identity_provider()
+    if not provider.configured:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={"code": "account_mode_off", "message": "external identity is not configured"},
+        )
+    if credentials:
+        user = await authenticate_access_token(credentials.credentials)
+        request.state.access_token = credentials.credentials
+        return user
+
+    session_secret = request.cookies.get(SESSION_COOKIE, "")
+    if not session_secret:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail={"code": "missing_session", "message": "Missing account session"},
+        )
+    unsafe = request.method.upper() not in {"GET", "HEAD", "OPTIONS"}
+    user, access_token, id_token, session_hash = await _authenticate_session(
+        session_secret,
+        require_csrf=unsafe,
+        csrf_cookie=request.cookies.get(CSRF_COOKIE, ""),
+        csrf_header=request.headers.get("x-csrf-token", ""),
+    )
+    request.state.access_token = access_token
+    request.state.id_token = id_token
+    request.state.account_session_hash = session_hash
+    return user
+
+
+async def optional_user(request: Request) -> User | None:
+    header = request.headers.get("authorization", "")
+    try:
+        if header.lower().startswith("bearer "):
+            return await authenticate_access_token(header.split(" ", 1)[1].strip())
+        if request.cookies.get(SESSION_COOKIE):
+            return await get_current_user(request, None)
+    except HTTPException:
+        return None
     return None if settings.auth_required else _dev_user()
-
-
-def hash_config_password(password: str) -> dict[str, str]:
-    """Utility for admins creating AUTH_USERS_JSON entries."""
-    hashed, salt = hash_password(password)
-    return {"password_hash": hashed, "salt": salt}

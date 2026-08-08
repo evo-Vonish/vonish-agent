@@ -13,10 +13,16 @@
  */
 import { MessageStream } from '@/components/chat';
 import { Composer } from '@/components/composer';
+import { cn } from '@/lib/utils';
+import { useUIStore } from '@/stores/uiStore';
 
 export function DesignChatPanel() {
+  const isMobile = useUIStore((s) => s.isMobile);
   return (
-    <div className="flex h-full min-h-0 w-[340px] flex-shrink-0 flex-col overflow-hidden border-r border-border bg-surface">
+    <div className={cn(
+      'flex h-full min-h-0 w-full flex-shrink-0 flex-col overflow-hidden bg-surface',
+      !isMobile && 'w-[340px] border-r border-border',
+    )}>
       <MessageStream className="min-h-0 flex-1" />
       <Composer />
     </div>

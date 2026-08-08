@@ -8,7 +8,6 @@ import { polishText } from '@/services/api';
 import { ComposerContextBar } from './ComposerContextBar';
 import { ModeDrawer, ModeChips } from './ModeDrawer';
 import { useModeStore } from '@/stores/modeStore';
-import { ConfigPanel } from './ConfigPanel';
 import { InteractionBar } from './InteractionBar';
 import { ReferenceBar } from './ReferenceBar';
 import { SessionOptionsRow } from './SessionOptionsRow';
@@ -103,6 +102,7 @@ export function Composer({ className, fileTab }: ComposerProps) {
   const setFileActivity = useWorkbenchStore((state) => state.setFileActivity);
   const modeCount = useModeStore((state) => state.pendingModes.length);
   const activeMode = useUIStore((state) => state.activeMode);
+  const isMobile = useUIStore((state) => state.isMobile);
   // The design surface strips session-scaffolding affordances (workspace
   // selector, capability cards) — the design chat column drives the canvas,
   // not a general-purpose session.
@@ -214,6 +214,9 @@ export function Composer({ className, fileTab }: ComposerProps) {
   const handleKeyDown = useCallback(
     (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
       if (event.key !== 'Enter') return;
+      // A phone keyboard's Enter key should insert a newline. Sending remains an
+      // explicit tap on the arrow button, which avoids accidental submissions.
+      if (isMobile) return;
       if (event.shiftKey || event.ctrlKey || event.metaKey) {
         event.preventDefault();
         const textarea = event.currentTarget;
@@ -230,7 +233,7 @@ export function Composer({ className, fileTab }: ComposerProps) {
       event.preventDefault();
       handleSend();
     },
-    [handleSend, text],
+    [handleSend, isMobile, text],
   );
 
   const adjustHeight = useCallback(() => {
@@ -271,9 +274,13 @@ export function Composer({ className, fileTab }: ComposerProps) {
 
   return (
     <div
-      className={cn('relative z-20 flex-shrink-0 border-t border-border bg-background/86 px-4 py-3 shadow-[0_-18px_48px_rgba(0,0,0,0.28)] backdrop-blur-xl', className)}
+      className={cn(
+        'va-mobile-safe-composer relative z-20 flex-shrink-0 bg-background px-3 pb-2 pt-2 sm:px-4 sm:pb-4 sm:pt-2',
+        isMobile && 'va-mobile-runtime',
+        className,
+      )}
     >
-      <div className="mx-auto max-w-[700px]">
+      <div className="va-conversation-column mx-auto">
         {/* Workspace selector — only before conversation starts (center only,
             not on the design surface) */}
         {isCenter && !isDesign && (
@@ -358,11 +365,10 @@ export function Composer({ className, fileTab }: ComposerProps) {
             {/* ── Composer card ── */}
             <div
               className={cn(
-                'relative rounded-[13px] border shadow-[0_18px_44px_rgba(0,0,0,0.45)] transition-all duration-200',
+                'relative rounded-2xl border bg-surface-elevated shadow-[0_4px_16px_rgba(0,0,0,0.18)] transition-colors duration-150',
                 contextLimitReached ? 'border-error/35' : 'border-border focus-within:border-primary/50',
                 isCenter && (scopedAttachments.length > 0 || referenceCount > 0 || modeCount > 0) && 'rounded-t-none',
               )}
-              style={{ background: 'rgba(16,17,19,0.96)' }}
             >
               {isCenter && !isDesign && <ModeDrawer />}
 
@@ -380,14 +386,14 @@ export function Composer({ className, fileTab }: ComposerProps) {
                       </div>
                     </div>
                   </div>
-                  <div className="flex items-center gap-2.5 px-4 pb-4">
-                    <button type="button" className="h-[38px] rounded-[9px] bg-primary px-4 text-[12.5px] font-semibold text-background hover:bg-primary-hover">
+                  <div className="flex flex-wrap items-center gap-2.5 px-3 pb-3 sm:px-4 sm:pb-4">
+                    <button type="button" className="h-[38px] rounded-md bg-primary px-4 text-[12.5px] font-semibold text-background hover:bg-primary-hover">
                       + 新建对话
                     </button>
-                    <button type="button" className="h-[38px] rounded-[9px] border border-border px-4 text-[12.5px] text-foreground-muted hover:border-border-hover hover:text-foreground">
+                    <button type="button" className="h-[38px] rounded-md border border-border px-4 text-[12.5px] text-foreground-muted hover:border-border-hover hover:text-foreground">
                       导出对话记录
                     </button>
-                    <div className="flex-1" />
+                    <div className="hidden flex-1 sm:block" />
                     <div className="relative h-[26px] w-[26px] flex-shrink-0">
                       <svg width="26" height="26" viewBox="0 0 26 26" className="-rotate-90">
                         <circle cx="13" cy="13" r="10.5" fill="none" stroke="rgba(255,107,125,0.2)" strokeWidth="3" />
@@ -422,16 +428,18 @@ export function Composer({ className, fileTab }: ComposerProps) {
                     placeholder={
                       isStreaming
                         ? t('chat.streaming.placeholder')
-                        : `${modePlaceholders[activeMode]} (${t('chat.ctrlEnter')})`
+                        : isMobile
+                          ? modePlaceholders[activeMode]
+                          : `${modePlaceholders[activeMode]} (${t('chat.ctrlEnter')})`
                     }
                     rows={1}
                     disabled={isStreaming || polishing}
-                    className="block w-full resize-none overflow-y-auto bg-transparent px-4 pb-1.5 pt-3.5 text-[13.5px] leading-relaxed text-foreground outline-none transition-[height] duration-200 ease-out placeholder:text-foreground-subtle disabled:opacity-50"
+                    className="block w-full resize-none overflow-y-auto bg-transparent px-3 pb-1.5 pt-3 text-[16px] leading-relaxed text-foreground outline-none transition-[height] duration-200 ease-out placeholder:text-foreground-subtle disabled:opacity-50 sm:px-4 sm:pt-3.5 sm:text-[15px]"
                     style={{ height: 'auto' }}
                   />
 
                   {/* ── Composer row: + / mode-switch / model / ring / actions / send ── */}
-                  <div className="flex flex-wrap items-center gap-2 px-3 pb-3 pt-1">
+                  <div className="flex flex-nowrap items-center gap-1.5 px-2.5 pb-2.5 pt-1 sm:gap-2 sm:px-3 sm:pb-3">
                     {isCenter && (
                       <>
                         <input
@@ -446,23 +454,21 @@ export function Composer({ className, fileTab }: ComposerProps) {
                           type="button"
                           onClick={() => fileInputRef.current?.click()}
                           disabled={isStreaming}
-                          className="flex h-[30px] w-[30px] flex-shrink-0 items-center justify-center rounded-lg border border-border text-foreground-muted transition-colors hover:border-primary/40 hover:text-primary disabled:cursor-not-allowed disabled:opacity-50"
+                          className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full text-foreground-muted transition-colors hover:bg-white/[0.06] hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50 sm:h-8 sm:w-8"
                           title={t('chat.new')}
                         >
                           <Plus className="h-4 w-4" />
                         </button>
-
-                        <ConfigPanel />
 
                         {!isDesign && (
                           <button
                             type="button"
                             onClick={() => useModeStore.getState().toggleDrawer()}
                             className={cn(
-                              'relative flex h-[30px] w-[30px] flex-shrink-0 items-center justify-center rounded-lg border transition-colors',
+                              'relative flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full transition-colors sm:h-8 sm:w-8',
                               modeCount > 0
-                                ? 'border-primary/40 text-primary'
-                                : 'border-border text-foreground-muted hover:border-primary/40 hover:text-primary',
+                                ? 'bg-primary/[0.10] text-primary'
+                                : 'text-foreground-muted hover:bg-white/[0.06] hover:text-foreground',
                             )}
                             title="添加能力卡片"
                           >
@@ -478,8 +484,8 @@ export function Composer({ className, fileTab }: ComposerProps) {
                         <ModelSelectorPill />
 
                         {/* context ring gauge */}
-                        {contextUsage && contextUsage.maxTokens > 0 && (
-                          <div className="relative h-[30px] w-[30px] flex-shrink-0" title={`上下文占用 ${ringPct}%`}>
+                        {!isMobile && contextUsage && contextUsage.maxTokens > 0 && (
+                          <div className="relative hidden h-[30px] w-[30px] flex-shrink-0 sm:block" title={`上下文占用 ${ringPct}%`}>
                             <svg width="30" height="30" viewBox="0 0 30 30" className="-rotate-90">
                               <circle cx="15" cy="15" r={ringRadius} fill="none" stroke="rgba(235,230,220,0.1)" strokeWidth="3" />
                               <circle
@@ -497,11 +503,11 @@ export function Composer({ className, fileTab }: ComposerProps) {
 
                     <div className="flex-1" />
 
-                    {showExpandToggle && (
+                    {showExpandToggle && !isMobile && (
                       <button
                         type="button"
                         onClick={() => setExpanded((value) => !value)}
-                        className="rounded-md p-1 text-foreground-muted transition-colors hover:bg-primary/10 hover:text-primary"
+                        className="hidden rounded-md p-1 text-foreground-muted transition-colors hover:bg-primary/10 hover:text-primary sm:block"
                         title={expanded ? t('chat.collapse') : t('chat.expand')}
                       >
                         {expanded ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
@@ -510,7 +516,7 @@ export function Composer({ className, fileTab }: ComposerProps) {
 
                     {/* Polish */}
                     {polishing ? (
-                      <button className="flex h-[30px] items-center gap-1.5 rounded-lg border border-primary/35 px-3 text-[11.5px] text-primary" disabled title={t('chat.polish')}>
+                      <button className="hidden h-[30px] items-center gap-1.5 rounded-lg border border-primary/35 px-3 text-[11.5px] text-primary sm:flex" disabled title={t('chat.polish')}>
                         <Sparkles className="h-3.5 w-3.5 animate-spin" />
                         润色中…
                       </button>
@@ -518,7 +524,7 @@ export function Composer({ className, fileTab }: ComposerProps) {
                       <button
                         type="button"
                         onClick={handleRevert}
-                        className="flex h-[30px] items-center gap-1.5 rounded-lg border border-border px-3 text-[11.5px] text-foreground-muted transition-colors hover:border-primary/40 hover:text-primary"
+                        className="hidden h-[30px] items-center gap-1.5 rounded-lg border border-border px-3 text-[11.5px] text-foreground-muted transition-colors hover:border-primary/40 hover:text-primary sm:flex"
                         title={t('chat.revert')}
                         aria-label={t('chat.revert')}
                       >
@@ -530,7 +536,7 @@ export function Composer({ className, fileTab }: ComposerProps) {
                         onClick={handlePolish}
                         disabled={!text.trim() || isStreaming}
                         className={cn(
-                          'rounded-md p-1.5 transition-colors',
+                          'hidden h-10 w-10 place-items-center rounded-md transition-colors min-[360px]:grid sm:h-auto sm:w-auto sm:p-1.5',
                           text.trim() && !isStreaming
                             ? 'text-foreground-muted hover:bg-primary/10 hover:text-primary'
                             : 'cursor-not-allowed text-foreground-subtle',
@@ -543,7 +549,7 @@ export function Composer({ className, fileTab }: ComposerProps) {
                     )}
 
                     {/* Voice */}
-                    <button className="rounded-md p-1.5 text-foreground-muted transition-colors hover:bg-primary/10 hover:text-primary">
+                    <button className={cn('hidden h-8 w-8 place-items-center rounded-full text-foreground-muted transition-colors hover:bg-white/[0.06] hover:text-foreground', !isMobile && 'sm:grid')}>
                       <Mic className="h-4 w-4" />
                     </button>
 
@@ -552,7 +558,7 @@ export function Composer({ className, fileTab }: ComposerProps) {
                       <button
                         type="button"
                         onClick={handleStop}
-                        className="flex h-[38px] w-[38px] flex-shrink-0 items-center justify-center rounded-[10px] border border-error/40 bg-error/[0.08] text-error transition-colors hover:bg-error/[0.16]"
+                        className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full border border-error/40 bg-error/[0.08] text-error transition-colors hover:bg-error/[0.16] sm:h-9 sm:w-9"
                         title={t('chat.stop')}
                       >
                         <Square className="h-3.5 w-3.5" fill="currentColor" />
@@ -563,7 +569,7 @@ export function Composer({ className, fileTab }: ComposerProps) {
                         onClick={handleSend}
                         disabled={!canSend}
                         className={cn(
-                          'flex h-[38px] w-[38px] flex-shrink-0 items-center justify-center rounded-[10px] font-bold transition-all duration-200',
+                          'flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full font-bold transition-colors duration-150 sm:h-9 sm:w-9',
                           canSend
                             ? 'bg-primary text-[#241708] hover:bg-primary-hover active:scale-95'
                             : 'cursor-not-allowed bg-foreground/10 text-foreground-subtle',
@@ -577,10 +583,6 @@ export function Composer({ className, fileTab }: ComposerProps) {
               )}
             </div>
 
-            <div className="mt-2 flex items-center justify-between font-mono text-[9.5px] text-foreground-subtle">
-              <span>Enter 发送 · Shift+Enter 换行</span>
-              <span>AI 生成的内容可能不准确，请验证重要信息</span>
-            </div>
           </>
         )}
       </div>
@@ -602,16 +604,16 @@ function ModelSelectorPill() {
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="flex h-[30px] items-center gap-1.5 rounded-lg border border-border px-3 font-mono text-[11px] text-foreground-muted transition-colors hover:border-primary/40 hover:text-foreground"
+        className="flex h-10 max-w-[120px] items-center gap-1 rounded-full bg-white/[0.055] px-3 text-[12.5px] font-medium text-foreground-muted transition-colors hover:bg-white/[0.08] hover:text-foreground sm:h-8 sm:max-w-none sm:gap-1.5"
       >
-        <span className="max-w-[100px] truncate">{selected?.name ?? '选择模型'}</span>
+        <span className="max-w-[76px] truncate sm:max-w-[100px]">{selected?.name ?? '选择模型'}</span>
         <span className="text-[9px] text-foreground-subtle">▾</span>
       </button>
 
       {open && (
         <>
           <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
-          <div className="absolute bottom-full left-0 z-50 mb-2 w-[280px] overflow-hidden rounded-[11px] border border-border bg-surface p-1.5 shadow-[0_22px_50px_rgba(0,0,0,0.6)]">
+          <div className="fixed inset-x-3 bottom-[calc(104px+env(safe-area-inset-bottom))] z-50 max-h-[52dvh] w-auto overflow-y-auto rounded-xl border border-border bg-surface p-1.5 shadow-[0_22px_50px_rgba(0,0,0,0.6)] sm:absolute sm:inset-x-auto sm:bottom-full sm:left-0 sm:mb-2 sm:max-h-none sm:w-[280px]">
             {models.map((model) => {
               const active = model.id === selectedModelId;
               return (
