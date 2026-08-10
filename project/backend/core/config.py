@@ -99,11 +99,118 @@ class Settings(BaseSettings):
         default="/mnt/agents/output/project/workspace_cache",
         alias="WORKSPACE_LOCAL_CACHE",
     )
+    # Startup GC is opt-in and recoverable: UUID-like directories missing from
+    # the conversation DB are moved under WORKSPACE_ROOT/.orphaned, never deleted.
+    workspace_orphan_quarantine_enabled: bool = Field(
+        default=False,
+        alias="WORKSPACE_ORPHAN_QUARANTINE_ENABLED",
+    )
 
     # Optional: Redis
     redis_url: str = Field(
         default="redis://localhost:6379/0",
         alias="REDIS_URL",
+    )
+
+    # Optional TencentDB Agent Memory v3 sidecar. "shadow" performs remote
+    # recall for evaluation but never injects it; "active" allows bounded,
+    # untrusted remote recall into ContextBuilder. Disabled is the safe default.
+    tencentdb_memory_mode: str = Field(
+        default="disabled",
+        alias="TENCENTDB_MEMORY_MODE",
+    )
+    tencentdb_memory_endpoint: str = Field(
+        default="http://127.0.0.1:8420",
+        alias="TENCENTDB_MEMORY_ENDPOINT",
+    )
+    tencentdb_memory_knowledge_endpoint: str = Field(
+        default="http://127.0.0.1:8424",
+        alias="TENCENTDB_MEMORY_KNOWLEDGE_ENDPOINT",
+    )
+    tencentdb_memory_api_key: str = Field(default="", alias="TENCENTDB_MEMORY_API_KEY")
+    # Upstream Metadata/ACL endpoints require x-tdai-user-key in addition to
+    # the gateway Bearer token. Keep this server-side; never expose it to Agent
+    # subprocesses or response payloads.
+    tencentdb_memory_control_user_key: str = Field(
+        default="",
+        alias="TENCENTDB_MEMORY_CONTROL_USER_KEY",
+    )
+    tencentdb_memory_auto_provision_users: bool = Field(
+        default=False,
+        alias="TENCENTDB_MEMORY_AUTO_PROVISION_USERS",
+    )
+    tencentdb_memory_service_id: str = Field(
+        default="",
+        alias="TENCENTDB_MEMORY_SERVICE_ID",
+    )
+    tencentdb_memory_team_id: str = Field(default="", alias="TENCENTDB_MEMORY_TEAM_ID")
+    tencentdb_memory_agent_id: str = Field(default="", alias="TENCENTDB_MEMORY_AGENT_ID")
+    tencentdb_memory_timeout: float = Field(
+        default=2.5,
+        gt=0,
+        le=30,
+        alias="TENCENTDB_MEMORY_TIMEOUT",
+    )
+    tencentdb_memory_recall_top_k: int = Field(
+        default=8,
+        ge=1,
+        le=100,
+        alias="TENCENTDB_MEMORY_RECALL_TOP_K",
+    )
+    tencentdb_memory_max_recall_chars: int = Field(
+        default=12000,
+        ge=1000,
+        le=100000,
+        alias="TENCENTDB_MEMORY_MAX_RECALL_CHARS",
+    )
+    tencentdb_memory_include_core: bool = Field(
+        default=True,
+        alias="TENCENTDB_MEMORY_INCLUDE_CORE",
+    )
+    # Remote writes are a separate opt-in because upstream v2.0.0 does not
+    # cascade L0 deletion through L1/L2/L3 derived artifacts.
+    tencentdb_memory_capture_enabled: bool = Field(
+        default=False,
+        alias="TENCENTDB_MEMORY_CAPTURE_ENABLED",
+    )
+    tencentdb_memory_skill_enabled: bool = Field(
+        default=False,
+        alias="TENCENTDB_MEMORY_SKILL_ENABLED",
+    )
+    tencentdb_memory_knowledge_enabled: bool = Field(
+        default=False,
+        alias="TENCENTDB_MEMORY_KNOWLEDGE_ENABLED",
+    )
+    # Writes use a transactional projection queue. It gives durable retries and
+    # keeps the third-party service off the chat response path.
+    tencentdb_memory_outbox_enabled: bool = Field(
+        default=True,
+        alias="TENCENTDB_MEMORY_OUTBOX_ENABLED",
+    )
+    tencentdb_memory_outbox_poll_seconds: float = Field(
+        default=1.0,
+        ge=0.1,
+        le=60,
+        alias="TENCENTDB_MEMORY_OUTBOX_POLL_SECONDS",
+    )
+    tencentdb_memory_outbox_batch_size: int = Field(
+        default=20,
+        ge=1,
+        le=200,
+        alias="TENCENTDB_MEMORY_OUTBOX_BATCH_SIZE",
+    )
+    tencentdb_memory_outbox_max_attempts: int = Field(
+        default=8,
+        ge=1,
+        le=50,
+        alias="TENCENTDB_MEMORY_OUTBOX_MAX_ATTEMPTS",
+    )
+    # Internal sidecars normally use plain HTTP on a private Docker network.
+    # Cloud callers must opt in, and the validator only accepts loopback or a
+    # single-label container DNS name in that mode.
+    tencentdb_memory_allow_insecure_private: bool = Field(
+        default=False,
+        alias="TENCENTDB_MEMORY_ALLOW_INSECURE_PRIVATE",
     )
 
     # Optional: Sentry
@@ -132,6 +239,66 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def _enforce_cloud_isolation_invariants(self) -> "Settings":
         default_secret = "dev-secret-key-change-in-production"
+        memory_mode = self.tencentdb_memory_mode.strip().lower()
+        if memory_mode not in {"disabled", "shadow", "active"}:
+            raise ValueError(
+                "TENCENTDB_MEMORY_MODE must be one of: disabled, shadow, active"
+            )
+        self.tencentdb_memory_mode = memory_mode
+        if memory_mode != "disabled":
+            required_memory_fields = {
+                "TENCENTDB_MEMORY_API_KEY": self.tencentdb_memory_api_key,
+                "TENCENTDB_MEMORY_SERVICE_ID": self.tencentdb_memory_service_id,
+                "TENCENTDB_MEMORY_TEAM_ID": self.tencentdb_memory_team_id,
+                "TENCENTDB_MEMORY_AGENT_ID": self.tencentdb_memory_agent_id,
+            }
+            missing = [
+                name
+                for name, value in required_memory_fields.items()
+                if not value.strip()
+            ]
+            if missing:
+                raise ValueError(
+                    "TencentDB memory mode requires non-empty " + ", ".join(missing)
+                )
+            if (
+                self.tencentdb_memory_knowledge_enabled
+                or self.tencentdb_memory_auto_provision_users
+            ) and not self.tencentdb_memory_control_user_key.strip():
+                raise ValueError(
+                    "TencentDB Knowledge/auto-provision requires non-empty "
+                    "TENCENTDB_MEMORY_CONTROL_USER_KEY"
+                )
+            from urllib.parse import urlparse
+
+            endpoints = {
+                "TENCENTDB_MEMORY_ENDPOINT": self.tencentdb_memory_endpoint,
+            }
+            if self.tencentdb_memory_knowledge_enabled:
+                endpoints["TENCENTDB_MEMORY_KNOWLEDGE_ENDPOINT"] = (
+                    self.tencentdb_memory_knowledge_endpoint
+                )
+            for name, value in endpoints.items():
+                parsed_memory_url = urlparse(value)
+                if (
+                    parsed_memory_url.scheme not in {"http", "https"}
+                    or not parsed_memory_url.hostname
+                ):
+                    raise ValueError(f"{name} must be an absolute HTTP(S) URL")
+                if self.is_cloud and parsed_memory_url.scheme != "https":
+                    hostname = parsed_memory_url.hostname.lower()
+                    private_name = (
+                        hostname in {"127.0.0.1", "localhost", "::1"}
+                        or "." not in hostname
+                    )
+                    if not (
+                        self.tencentdb_memory_allow_insecure_private and private_name
+                    ):
+                        raise ValueError(
+                            f"IS_CLOUD=true requires HTTPS {name}, unless "
+                            "TENCENTDB_MEMORY_ALLOW_INSECURE_PRIVATE=true and the "
+                            "endpoint is loopback/private container DNS"
+                        )
         if self.is_cloud:
             if not self.auth_required:
                 raise ValueError(

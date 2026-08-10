@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import time
 from typing import Any, AsyncGenerator
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, field_validator
@@ -38,12 +39,12 @@ async def _require_chat_conversation(
     db: AsyncSession,
     user: User,
     conversation_id: str,
-) -> None:
+) -> Any | None:
     if conversation_id == "test":
         if not _allow_dev_test_conversation():
             raise HTTPException(status_code=404, detail="Conversation not found")
-        return
-    await get_owned_conversation(db, user, conversation_id)
+        return None
+    return await get_owned_conversation(db, user, conversation_id)
 
 # Fire-and-forget background tasks (e.g. best-effort git checkpoints). Keep strong refs
 # so they are not garbage-collected mid-flight.
@@ -490,7 +491,7 @@ async def chat_stream(
 
     agent_loop = get_agent_loop()
     provider = MODEL_CONFIGS.get(request.model).provider if request.model in MODEL_CONFIGS else ""
-    await _require_chat_conversation(db, user, conversation_id)
+    conversation = await _require_chat_conversation(db, user, conversation_id)
     if request.workspace_id:
         await require_workspace_access(db, user, request.workspace_id)
     existing_run = _running_chat_run(conversation_id)
@@ -570,6 +571,22 @@ async def chat_stream(
         user_content.append({"type": "modes", "modes": active_modes})
 
     selected_workspace_id = request.workspace_id or conversation_id
+    workspace_path_override: str | None = None
+    if conversation is not None:
+        metadata = dict(conversation.metadata_ or {})
+        conversation_workspace_ids = {
+            conversation_id,
+            str(metadata.get("workspace_id") or ""),
+            str(metadata.get("project_id") or ""),
+        }
+        # Resolve only the binding persisted on this owned conversation.  A
+        # transient client workspace id can never supply a host filesystem path.
+        if selected_workspace_id in conversation_workspace_ids:
+            from services.workspace_binding import resolve_conversation_workspace_path
+
+            bound_workspace = resolve_conversation_workspace_path(conversation)
+            if bound_workspace is not None:
+                workspace_path_override = str(bound_workspace)
     user_turn_id: str | None = None
     if not request.internal_continue:
         user_msg = MessageModel(
@@ -1132,6 +1149,29 @@ async def chat_stream(
                 model=request.model,
             )
             persist_db.add(assistant_msg)
+            await persist_db.flush()
+            # The assistant message and durable projection jobs commit
+            # atomically. Network I/O remains outside the response path.
+            if turn_final_status == "completed" and full_content:
+                try:
+                    from core.authz import user_uuid
+                    from services.memory_projection import enqueue_completed_turn
+
+                    await enqueue_completed_turn(
+                        persist_db,
+                        user_id=user_uuid(user),
+                        conversation_id=conv_uuid,
+                        assistant_message_id=assistant_msg.id,
+                        user_text="" if request.internal_continue else request.message,
+                        assistant_text=full_content,
+                    )
+                except Exception as exc:  # noqa: BLE001
+                    # The local journal remains authoritative if an optional
+                    # projection schema is temporarily unavailable.
+                    logger.warning(
+                        "TencentDB memory projection was not enqueued: %s",
+                        type(exc).__name__,
+                    )
             await persist_db.commit()
 
     async def _record_turn_end_async() -> None:
@@ -1162,6 +1202,7 @@ async def chat_stream(
                 context_profile=request.context_profile,
                 resources=resource_refs,
                 workspace_id=request.workspace_id,
+                workspace_path=workspace_path_override,
                 permission_mode=request.permission_mode,
                 directory_access_mode=request.directory_access_mode,
                 chat_mode=_normalize_chat_mode(request.chat_mode),
@@ -1289,10 +1330,26 @@ async def chat_stop(
     agent_loop = get_agent_loop()
     await get_owned_conversation(db, user, conversation_id)
 
-    if not agent_loop.is_running(conversation_id):
-        return {"status": "not_running", "conversation_id": conversation_id}
+    was_running = agent_loop.is_running(conversation_id)
+    if was_running:
+        await agent_loop.stop(conversation_id)
 
-    await agent_loop.stop(conversation_id)
+    archive_enqueued = False
+    try:
+        from core.authz import user_uuid
+        from services.memory_projection import enqueue_skill_archive
+
+        archive_enqueued = (
+            await enqueue_skill_archive(
+            db,
+            user_id=user_uuid(user),
+            conversation_id=UUID(conversation_id),
+            reason=request.reason or "conversation stopped",
+            )
+            is not None
+        )
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Skill archive was not enqueued: %s", type(exc).__name__)
 
     logger.info(
         f"Chat stopped: {conversation_id}",
@@ -1300,9 +1357,10 @@ async def chat_stop(
     )
 
     return {
-        "status": "stopped",
+        "status": "stopped" if was_running else "not_running",
         "conversation_id": conversation_id,
         "reason": request.reason,
+        "skill_archive_enqueued": archive_enqueued,
     }
 
 

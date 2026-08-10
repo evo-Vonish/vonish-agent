@@ -162,6 +162,88 @@ class AgentLoop:
         self._interaction_queue.pop(conversation_id, None)
         logger.info(f"Agent interaction cancelled: {conversation_id}")
 
+    async def _execute_approved_pending_tool(
+        self,
+        *,
+        conversation_id: str,
+        interaction: dict[str, Any],
+        response: dict[str, Any],
+        workspace_id: str | None,
+        workspace_path: str | None = None,
+        permission_mode: str,
+        directory_access_mode: str,
+    ) -> ToolCallResult:
+        """Resolve one executor-generated approval gate exactly once.
+
+        The executor stores the original call in ``pending_tool``.  Approval must
+        replay that exact call with the confirmation bit set; handing the word
+        "approve" back to the model merely makes it issue the same gated call
+        again and never performs the side effect.
+        """
+        pending = interaction.get("pending_tool")
+        if not isinstance(pending, dict):
+            return ToolCallResult(
+                tool_name="unknown",
+                call_id="",
+                success=False,
+                result={"success": False, "error": "Approval payload has no pending tool."},
+                execution_time_ms=0.0,
+                error_message="Approval payload has no pending tool.",
+                metadata={"approval_invalid": True},
+            )
+
+        tool_name = str(pending.get("tool_name") or "")
+        call_id = str(pending.get("call_id") or "")
+        arguments = pending.get("arguments")
+        if not isinstance(arguments, dict):
+            arguments = {}
+
+        choice = str(response.get("choice") or "")
+        if choice != "approve":
+            message = str(response.get("message") or "").strip()
+            reason = "Tool execution was not approved by the user."
+            return ToolCallResult(
+                tool_name=tool_name,
+                call_id=call_id,
+                success=False,
+                result={
+                    "success": False,
+                    "skipped": True,
+                    "approval": choice or "rejected",
+                    "message": message or None,
+                    "reason": reason,
+                },
+                execution_time_ms=0.0,
+                error_message=reason,
+                arguments=arguments,
+                tool_call_id=call_id,
+                metadata={"approval_rejected": True, "arguments": arguments},
+            )
+
+        from agent.tool_executor import get_tool_executor
+
+        result = await get_tool_executor().execute(
+            ToolCallRequest(
+                tool_name=tool_name,
+                arguments=arguments,
+                call_id=call_id,
+                conversation_id=conversation_id,
+                workspace_id=workspace_id,
+                workspace_path=workspace_path,
+                permission_mode=permission_mode,
+                directory_access_mode=directory_access_mode,
+                confirmed=True,
+            )
+        )
+        result.arguments = arguments
+        result.tool_call_id = call_id
+        result.metadata = {
+            **dict(result.metadata or {}),
+            "arguments": arguments,
+            "approved_execution": True,
+        }
+        return result
+
     def _advance_interaction_queue(self, conversation_id: str) -> bool:
         """After an interaction is answered, pause on the next queued one (if any).
 
@@ -191,6 +273,7 @@ class AgentLoop:
         context_profile: str = "balanced",
         system_prompt: str | None = None,
         workspace_id: str | None = None,
+        workspace_path: str | None = None,
         permission_mode: str = "full_access",
         directory_access_mode: str = "request_external",
         chat_mode: str = "chat",
@@ -764,9 +847,80 @@ class AgentLoop:
                         context,
                         native_tool_calls,
                         workspace_id=workspace_id,
+                        workspace_path=workspace_path,
                         permission_mode=permission_mode,
                         directory_access_mode=directory_access_mode,
                     )
+
+                    # Confirmation gates are placeholders, not completed calls.
+                    # Pause immediately, then replace each placeholder with the
+                    # result of replaying its exact pending call. This keeps the
+                    # original native tool_call paired with one truthful result.
+                    for result_index, result in enumerate(tool_results):
+                        if not result.requires_confirmation:
+                            continue
+                        interaction = (
+                            result.result.get("interaction", {})
+                            if isinstance(result.result, dict)
+                            else {}
+                        )
+                        if not isinstance(interaction, dict) or not interaction:
+                            continue
+
+                        self.set_waiting(conversation_id, interaction)
+                        yield sse_event(
+                            "interaction_required",
+                            {
+                                "interaction_id": interaction.get("id", ""),
+                                "type": interaction.get("type", ""),
+                                "title": interaction.get("title", ""),
+                                "description": interaction.get("description", ""),
+                                "options": interaction.get("options", []),
+                                "payload": interaction.get("payload"),
+                            },
+                        )
+                        yield sse_event(
+                            "agent_paused",
+                            {"reason": interaction.get("type", "request_approval")},
+                        )
+                        pause_event = self._pause_events.get(conversation_id)
+                        if pause_event:
+                            await pause_event.wait()
+                        if stop_event.is_set():
+                            yield sse_event("aborted", {"reason": "interaction_cancelled"})
+                            return
+
+                        answered_interaction = self.get_interaction(conversation_id) or interaction
+                        response = answered_interaction.get("response", {})
+                        if not isinstance(response, dict):
+                            response = {}
+                        yield sse_event(
+                            "agent_resumed",
+                            {
+                                "choice": response.get("choice", ""),
+                                "message": response.get("message", ""),
+                            },
+                        )
+                        self._interactions.pop(conversation_id, None)
+                        resolved = await self._execute_approved_pending_tool(
+                            conversation_id=conversation_id,
+                            interaction=interaction,
+                            response=response,
+                            workspace_id=workspace_id,
+                            workspace_path=workspace_path,
+                            permission_mode=permission_mode,
+                            directory_access_mode=directory_access_mode,
+                        )
+                        tool_results[result_index] = resolved
+                        if resolved.metadata.get("approved_execution"):
+                            self._record_budget_result(conversation_id, resolved)
+                            self._record_dup_result(conversation_id, resolved)
+                            self._record_recent_call(
+                                conversation_id,
+                                resolved.tool_name,
+                                resolved.arguments,
+                                skipped=False,
+                            )
 
                     # 2b. Persist tool calls to database
                     await self._persist_tool_calls(
@@ -1518,6 +1672,7 @@ class AgentLoop:
         context: "AgentContext",
         native_tool_calls: list[dict],
         workspace_id: str | None = None,
+        workspace_path: str | None = None,
         permission_mode: str = "full_access",
         directory_access_mode: str = "request_external",
     ) -> list[ToolCallResult]:
@@ -1569,6 +1724,7 @@ class AgentLoop:
                     call_id=cid,
                     conversation_id=conversation_id,
                     workspace_id=workspace_id,
+                    workspace_path=workspace_path,
                     permission_mode=permission_mode,
                     directory_access_mode=directory_access_mode,
                 )
@@ -1578,8 +1734,18 @@ class AgentLoop:
         # tools, only run the interaction tools this round — otherwise siblings
         # complete before the user ever sees the approval card.
         interaction_names = {"request_approval", "ask_user_question"}
-        interaction_reqs = [r for r in requests if r.tool_name in interaction_names]
-        other_reqs = [r for r in requests if r.tool_name not in interaction_names]
+        from agent.tool_registry import ToolRegistry
+
+        registry = ToolRegistry()
+        interaction_reqs = []
+        for request in requests:
+            tool_definition = registry.get(request.tool_name)
+            if request.tool_name in interaction_names or bool(
+                tool_definition and tool_definition.requires_confirmation
+            ):
+                interaction_reqs.append(request)
+        interaction_ids = {id(request) for request in interaction_reqs}
+        other_reqs = [request for request in requests if id(request) not in interaction_ids]
         if interaction_reqs and other_reqs:
             executed_interaction = await executor.execute_batch(interaction_reqs)
             deferred = [
@@ -1616,14 +1782,17 @@ class AgentLoop:
         for r in results:
             r.arguments = arg_map.get(r.call_id, {})
             r.tool_call_id = r.call_id
-            self._record_budget_result(conversation_id, r)
-            self._record_dup_result(conversation_id, r)
-            self._record_recent_call(
-                conversation_id,
-                r.tool_name,
-                r.arguments,
-                skipped=bool(r.metadata.get("budget_skipped")),
-            )
+            # Approval placeholders are not executions. Record only the
+            # resolved result after the user answers the gate.
+            if not r.requires_confirmation:
+                self._record_budget_result(conversation_id, r)
+                self._record_dup_result(conversation_id, r)
+                self._record_recent_call(
+                    conversation_id,
+                    r.tool_name,
+                    r.arguments,
+                    skipped=bool(r.metadata.get("budget_skipped")),
+                )
 
         return results
 

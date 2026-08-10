@@ -15,6 +15,7 @@ import { ModeDrawer, ModeChips } from '@/components/composer/ModeDrawer';
 import { useModeStore } from '@/stores/modeStore';
 import { useReferenceStore } from '@/stores/referenceStore';
 import { useAuthStore } from '@/stores/authStore';
+import { MemoryConsoleHero } from './MemoryConsoleHero';
 
 // ── Time-of-day greeting ─────────────────────────────────────────────────
 
@@ -103,18 +104,10 @@ export function WelcomeScreen() {
   return (
     <div className={cn('va-mobile-scroll flex-1 overflow-y-auto px-3 sm:px-4', isMobile && 'va-mobile-welcome')}>
       <div className="mx-auto flex min-h-full w-full max-w-[820px] flex-col items-center justify-center pb-[12vh] pt-8">
-        {/* Greeting: static time-of-day line */}
-        <div className="flex items-center justify-center">
-          <h1
-            className="font-medium leading-tight tracking-[-0.025em] text-foreground"
-            style={{ fontFamily: 'var(--font-title)', fontSize: 'clamp(28px, 3vw, 32px)' }}
-          >
-            {greeting}
-          </h1>
-        </div>
+        <MemoryConsoleHero greeting={greeting} />
 
         {/* Composer card */}
-        <div className={cn('w-full max-w-[768px]', isMobile ? 'mt-5' : 'mt-9')}>
+        <div className={cn('w-full max-w-[768px]', isMobile ? 'mt-5' : 'mt-6')}>
           {hasResourceBar && (
             <ComposerContextBar
               attachments={attachments.map((attachment) => ({

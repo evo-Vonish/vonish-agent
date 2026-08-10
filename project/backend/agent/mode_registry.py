@@ -198,6 +198,24 @@ MODES: dict[str, ToolMode] = {
             "recall_maximum", "CRAZY_for_tool_results", "pin_memory", "unpin_memory",
         ),
     ),
+    "memory": ToolMode(
+        id="memory",
+        title="长期记忆与知识资产 / Memory OS",
+        description=(
+            "Load when the user explicitly asks to remember/forget/revise durable facts, inspect "
+            "cross-conversation memory, manage reusable Skills, use the TencentDB asset Loadout, "
+            "query a team Wiki/CodeGraph, or diagnose the memory platform. Unlocks canonical "
+            "user-memory tools plus governed TencentDB Skill, ACL asset and read-only Knowledge "
+            "tools. Persistent writes/deletes require confirmation. Do NOT load merely because a "
+            "normal answer may benefit from automatic recall; ContextBuilder already performs "
+            "bounded recall and treats it as untrusted data."
+        ),
+        tools=(
+            "remember_user_memory", "recall_user_memory", "revise_user_memory",
+            "forget_user_memory", "memory_skill_read", "memory_skill_write",
+            "memory_assets", "memory_knowledge", "memory_platform_status",
+        ),
+    ),
 }
 
 

@@ -202,6 +202,31 @@ async def _delete_conversation_workspace(conversation_id: str) -> None:
         logger.info(f"Cleaned workspace: {ws_path}")
 
 
+async def _enqueue_external_purges(
+    db: AsyncSession,
+    *,
+    user_id: UUID,
+    conversation_ids: list[UUID],
+    reason: str,
+) -> int:
+    """Persist external purge requests before canonical rows disappear."""
+
+    if not conversation_ids:
+        return 0
+    from services.memory_projection import enqueue_conversation_purge
+
+    enqueued = 0
+    for conversation_id in conversation_ids:
+        job = await enqueue_conversation_purge(
+            db,
+            user_id=user_id,
+            conversation_id=conversation_id,
+            reason=reason,
+        )
+        enqueued += int(job is not None)
+    return enqueued
+
+
 def _project_id(conv: Conversation) -> str:
     return str((conv.metadata_ or {}).get("project_id") or "")
 
@@ -265,6 +290,7 @@ async def create_conversation(
     if workspace_id:
         from core.authz import enforce_owner_scope, require_workspace_access
         from services.git_service import workspace_root
+        from services.workspace_binding import resolve_conversation_workspace_path
 
         # Client-supplied workspace ids are attach-only: the caller must already
         # own that workspace. Prevents planting another tenant's UUID into
@@ -278,6 +304,30 @@ async def create_conversation(
         root = workspace_root(workspace_id)
         root.mkdir(parents=True, exist_ok=True)
         workspace_path = str(root)
+
+        # Reuse the project's persisted host-directory binding.  The client
+        # sends only the logical workspace id; the filesystem path is resolved
+        # exclusively from an already-owned server-side conversation.
+        owned = (
+            await db.execute(select(Conversation).where(Conversation.user_id == _user_uuid(user)))
+        ).scalars().all()
+        representative = next(
+            (
+                conversation
+                for conversation in owned
+                if _project_workspace_id(conversation) == workspace_id
+                or _project_id(conversation) == workspace_id
+            ),
+            None,
+        )
+        if representative is not None:
+            representative_meta = dict(representative.metadata_ or {})
+            for key in ("project_id", "project_name", "workspace_id", "directory_path"):
+                if representative_meta.get(key) and not meta.get(key):
+                    meta[key] = representative_meta[key]
+            bound_root = resolve_conversation_workspace_path(representative)
+            if bound_root is not None:
+                workspace_path = str(bound_root)
         meta["workspace_id"] = workspace_id
     conv = Conversation(
         user_id=_user_uuid(user),
@@ -382,14 +432,23 @@ async def create_project(
     user: User = Depends(get_current_user),
 ):
     from services.git_service import ensure_workspace, workspace_root
+    from services.workspace_binding import resolve_local_project_directory
 
     name = request.name.strip()
     raw_slug = re.sub(r"[^A-Za-z0-9_-]+", "-", name).strip("-").lower() or "project"
     project_id = f"project-{raw_slug[:36]}-{uuid_lib.uuid4().hex[:8]}"
     workspace_id = project_id
-    workspace = workspace_root(workspace_id)
+    managed_workspace = workspace_root(workspace_id)
     await ensure_workspace(workspace_id, init_git=True)
-    marker_dir = workspace / ".workspace"
+    bound_directory = resolve_local_project_directory(request.directory_path)
+    if request.directory_path and bound_directory is None:
+        raise HTTPException(
+            status_code=400,
+            detail="Local project directory must resolve to an existing folder and be allowed by deployment policy",
+        )
+    workspace = bound_directory or managed_workspace
+    normalized_directory = str(bound_directory) if bound_directory is not None else ""
+    marker_dir = managed_workspace / ".workspace"
     marker_dir.mkdir(parents=True, exist_ok=True)
     (marker_dir / "project.json").write_text(
         __import__("json").dumps(
@@ -397,7 +456,7 @@ async def create_project(
                 "project_id": project_id,
                 "project_name": name,
                 "workspace_id": workspace_id,
-                "directory_path": request.directory_path or "",
+                "directory_path": normalized_directory,
                 "created_at": datetime.now(timezone.utc).isoformat(),
             },
             ensure_ascii=False,
@@ -417,7 +476,7 @@ async def create_project(
             "project_id": project_id,
             "project_name": name,
             "workspace_id": workspace_id,
-            "directory_path": request.directory_path or "",
+            "directory_path": normalized_directory,
         },
     )
     db.add(conv)
@@ -430,7 +489,7 @@ async def create_project(
         updated_at=conv.updated_at.isoformat() if conv.updated_at else "",
         workspace_id=workspace_id,
         workspace_path=str(workspace),
-        directory_path=request.directory_path or None,
+        directory_path=normalized_directory or None,
         first_conversation=_conv_to_response(conv, 0),
     )
 
@@ -484,6 +543,12 @@ async def delete_project(
         for conv in matched
         if (_project_workspace_id(conv) or project_id)
     }
+    purge_count = await _enqueue_external_purges(
+        db,
+        user_id=uid,
+        conversation_ids=[conv.id for conv in matched],
+        reason="project deleted",
+    )
     for conv in matched:
         await db.delete(conv)
     await db.commit()
@@ -494,7 +559,12 @@ async def delete_project(
             continue
         if target.exists():
             await asyncio.to_thread(shutil.rmtree, target, ignore_errors=True)
-    return {"status": "deleted", "project_id": project_id, "conversation_count": len(matched)}
+    return {
+        "status": "deleted",
+        "project_id": project_id,
+        "conversation_count": len(matched),
+        "external_purge_enqueued": purge_count,
+    }
 
 
 @router.delete("/conversations-all")
@@ -520,6 +590,12 @@ async def delete_all_conversations(
         for conv in rows
         if _project_workspace_id(conv)
     }
+    purge_count = await _enqueue_external_purges(
+        db,
+        user_id=uid,
+        conversation_ids=[conv.id for conv in rows],
+        reason="all conversations deleted",
+    )
     for conv in rows:
         await db.delete(conv)
         await _delete_conversation_workspace(str(conv.id))
@@ -530,7 +606,12 @@ async def delete_all_conversations(
             continue
         if target.exists():
             await asyncio.to_thread(shutil.rmtree, target, ignore_errors=True)
-    return {"status": "deleted", "conversation_count": len(rows), "backup_path": backup_path}
+    return {
+        "status": "deleted",
+        "conversation_count": len(rows),
+        "backup_path": backup_path,
+        "external_purge_enqueued": purge_count,
+    }
 
 
 @router.get("/conversations/search", response_model=ConversationSearchResponse)
@@ -660,6 +741,13 @@ async def delete_conversations_bulk(
     if not rows:
         return {"status": "deleted", "conversation_count": 0, "ids": []}
 
+    purge_count = await _enqueue_external_purges(
+        db,
+        user_id=uid,
+        conversation_ids=list(rows),
+        reason="bulk conversation deletion",
+    )
+
     await db.execute(
         delete(Conversation).where(
             Conversation.user_id == uid,
@@ -674,6 +762,7 @@ async def delete_conversations_bulk(
         "status": "deleted",
         "conversation_count": len(rows),
         "ids": [str(item) for item in rows],
+        "external_purge_enqueued": purge_count,
     }
 
 
@@ -686,6 +775,13 @@ async def delete_conversation(
     conv_id = UUID(conversation_id)
     conv = await get_owned_conversation(db, user, conversation_id)
 
+    purge_count = await _enqueue_external_purges(
+        db,
+        user_id=_user_uuid(user),
+        conversation_ids=[conv_id],
+        reason="conversation deleted",
+    )
+
     await db.delete(conv)
     await db.commit()
 
@@ -693,7 +789,11 @@ async def delete_conversation(
     await _delete_conversation_workspace(conversation_id)
 
     logger.info(f"Deleted conversation: {conversation_id}")
-    return {"status": "deleted", "conversation_id": conversation_id}
+    return {
+        "status": "deleted",
+        "conversation_id": conversation_id,
+        "external_purge_enqueued": purge_count,
+    }
 
 
 @router.post("/conversations/{conversation_id}/clear")
@@ -705,12 +805,23 @@ async def clear_conversation(
     conv_id = UUID(conversation_id)
     conv = await get_owned_conversation(db, user, conversation_id)
 
+    purge_count = await _enqueue_external_purges(
+        db,
+        user_id=_user_uuid(user),
+        conversation_ids=[conv_id],
+        reason="conversation cleared",
+    )
+
     del_q = delete(Message).where(Message.conversation_id == conv_id)
     await db.execute(del_q)
     conv.updated_at = datetime.now(timezone.utc)
     await db.commit()
     logger.info(f"Cleared conversation: {conversation_id}")
-    return {"status": "cleared", "conversation_id": conversation_id}
+    return {
+        "status": "cleared",
+        "conversation_id": conversation_id,
+        "external_purge_enqueued": purge_count,
+    }
 
 
 # ---------------------------------------------------------------------------

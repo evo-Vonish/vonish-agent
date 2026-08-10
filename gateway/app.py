@@ -4,7 +4,7 @@ Clients (the local desktop app and the cloud app) authenticate with a short-live
 Vonish *gateway token* (JWT, aud=vonish-gateway) and never hold provider keys. The
 gateway validates the token, routes the request to the right upstream provider with
 the REAL key (held only here), streams the OpenAI-compatible SSE straight back, and
-meters usage (Redis-backed) against per-user rate / daily-token / daily-cost limits.
+meters usage (Redis-backed) against server-signed monthly, rate and concurrency limits.
 
 It runs NO user code, so even if the agent backend is compromised via IPython/shell,
 the paid provider keys are not in that process — they live only in this service.
@@ -22,7 +22,10 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
+import time
 from contextlib import asynccontextmanager
+from dataclasses import dataclass
 
 import httpx
 from fastapi import FastAPI, HTTPException, Request
@@ -46,6 +49,62 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="Vonish AI Gateway", version="0.2.0", lifespan=lifespan)
 
 
+@dataclass(frozen=True)
+class QuotaLimits:
+    plan: str
+    monthly_tokens: int
+    rate_per_minute: int
+    concurrent_requests: int
+
+
+_PLAN_RE = re.compile(r"^[a-z][a-z0-9_-]{0,31}$")
+
+
+def _scopes(claims: dict) -> set[str]:
+    value = claims.get("scope", "")
+    if isinstance(value, str):
+        return set(value.split())
+    if isinstance(value, list):
+        return {str(item) for item in value}
+    return set()
+
+
+def _bounded_int(claims: dict, key: str, minimum: int, maximum: int) -> int:
+    raw = claims.get(key)
+    if isinstance(raw, bool):
+        raise HTTPException(status_code=403, detail=f"invalid {key}")
+    try:
+        value = int(raw)
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=403, detail=f"missing or invalid {key}")
+    if not minimum <= value <= maximum:
+        raise HTTPException(status_code=403, detail=f"invalid {key}")
+    return value
+
+
+def quota_from_claims(claims: dict) -> QuotaLimits:
+    """Read only server-signed quota claims and fail closed when incomplete."""
+    if "llm" not in _scopes(claims):
+        raise HTTPException(status_code=403, detail="token is not scoped for LLM access")
+    if claims.get("quota_enabled") is not True:
+        raise HTTPException(status_code=403, detail="account quota is disabled")
+    plan = str(claims.get("quota_plan") or "")
+    if not _PLAN_RE.fullmatch(plan):
+        raise HTTPException(status_code=403, detail="missing or invalid quota_plan")
+    return QuotaLimits(
+        plan=plan,
+        monthly_tokens=_bounded_int(
+            claims, "quota_monthly_tokens", 1, 1_000_000_000_000
+        ),
+        rate_per_minute=_bounded_int(
+            claims, "quota_rate_per_minute", 1, 10_000
+        ),
+        concurrent_requests=_bounded_int(
+            claims, "quota_concurrent_requests", 1, 1_000
+        ),
+    )
+
+
 # ---------------------------------------------------------------------------
 # auth
 # ---------------------------------------------------------------------------
@@ -65,6 +124,10 @@ def verify_token(request: Request) -> dict:
         raise HTTPException(status_code=401, detail="invalid or expired token")
     if CONFIG.require_aud and claims.get("aud") != CONFIG.expected_aud:
         raise HTTPException(status_code=403, detail="token not scoped for the gateway")
+    if claims.get("iss") != CONFIG.expected_issuer:
+        raise HTTPException(status_code=403, detail="unexpected token issuer")
+    if not str(claims.get("sub") or "").strip():
+        raise HTTPException(status_code=401, detail="token subject is missing")
     return claims
 
 
@@ -87,6 +150,48 @@ def _extract_usage(buf: bytes) -> dict | None:
     return usage
 
 
+async def _proxy_nonstream(
+    *, user: str, model: str, url: str, headers: dict[str, str], body: dict
+) -> JSONResponse:
+    async with httpx.AsyncClient(timeout=CONFIG.request_timeout, trust_env=False) as client:
+        resp = None
+        last_exc: Exception | None = None
+        for attempt in range(CONFIG.stream_max_retries + 1):
+            try:
+                resp = await client.post(url, headers=headers, json=body)
+            except (
+                httpx.ConnectError,
+                httpx.ConnectTimeout,
+                httpx.ReadTimeout,
+                httpx.WriteTimeout,
+                httpx.PoolTimeout,
+            ) as exc:
+                last_exc = exc
+                resp = None
+            else:
+                if resp.status_code != 429 and resp.status_code < 500:
+                    break
+                last_exc = None
+            if attempt < CONFIG.stream_max_retries:
+                await asyncio.sleep(CONFIG.stream_retry_backoff * (attempt + 1))
+        if resp is None:
+            await METER.record(user, None, model)
+            raise HTTPException(
+                status_code=502, detail=f"upstream unreachable: {last_exc!s}"
+            )
+        try:
+            data = resp.json()
+        except Exception:
+            data = {"error": {"message": f"upstream {resp.status_code}"}}
+        try:
+            await METER.record(
+                user, data.get("usage") if isinstance(data, dict) else None, model
+            )
+        except Exception:
+            logger.warning("meter record failed", exc_info=False)
+        return JSONResponse(status_code=resp.status_code, content=data)
+
+
 # ---------------------------------------------------------------------------
 # routes
 # ---------------------------------------------------------------------------
@@ -103,7 +208,7 @@ async def health():
 
 @app.get("/v1/models")
 async def list_models(request: Request):
-    verify_token(request)
+    quota_from_claims(verify_token(request))
     return {
         "object": "list",
         "data": [{"id": m, "object": "model", "owned_by": "vonish"} for m in CONFIG.models],
@@ -113,15 +218,18 @@ async def list_models(request: Request):
 @app.get("/v1/status")
 async def status(request: Request):
     claims = verify_token(request)
+    limits = quota_from_claims(claims)
     snap = await METER.snapshot(str(claims.get("sub", "anon")))
     return {
         "service": "vonish-official-gateway",
         "status": "online",
-        "daily_limit_tokens": CONFIG.daily_limit_tokens,
-        "daily_used_tokens": snap["tokens"],
-        "rate_limit_per_minute": CONFIG.rate_limit_per_minute,
-        "daily_cost_limit_cents": CONFIG.daily_cost_limit_cents,
-        "daily_cost_used_cents": round(snap["cost_cents"], 4),
+        "plan": limits.plan,
+        "period": time.strftime("%Y-%m", time.gmtime()),
+        "monthly_limit_tokens": limits.monthly_tokens,
+        "monthly_used_tokens": snap["tokens"],
+        "monthly_reserved_tokens": 0,
+        "rate_limit_per_minute": limits.rate_per_minute,
+        "concurrent_limit": limits.concurrent_requests,
         "limits_mocked": False,
         "meter_backend": METER.mode,
     }
@@ -130,7 +238,8 @@ async def status(request: Request):
 @app.post("/v1/chat/completions")
 async def chat_completions(request: Request):
     claims = verify_token(request)
-    user = str(claims.get("sub", "anon"))
+    limits = quota_from_claims(claims)
+    user = str(claims["sub"])
 
     try:
         body = await request.json()
@@ -148,10 +257,20 @@ async def chat_completions(request: Request):
     if not upstream["key"]:
         raise HTTPException(status_code=503, detail=f"provider '{provider}' is not configured on the gateway")
 
-    # Pre-flight limit gate (rate / daily tokens / daily cost).
-    allowed, reason = await METER.check_limits(user)
+    # Pre-flight limits come from the short-lived, server-signed entitlement.
+    allowed, reason = await METER.check_limits(
+        user,
+        rate_limit_per_minute=limits.rate_per_minute,
+        monthly_limit_tokens=limits.monthly_tokens,
+    )
     if not allowed:
         raise HTTPException(status_code=429, detail=reason)
+
+    if not await METER.acquire_concurrency(user, limits.concurrent_requests):
+        raise HTTPException(
+            status_code=429,
+            detail=f"concurrent request limit exceeded ({limits.concurrent_requests})",
+        )
 
     streaming = bool(body.get("stream"))
     # Ask the provider to emit a usage block in streaming mode so we can meter it.
@@ -169,34 +288,12 @@ async def chat_completions(request: Request):
     # Non-streaming: forward, meter from the usage block. Since no bytes have been
     # sent to the client yet, a pre-response retry on transient upstream trouble is safe.
     if not streaming:
-        async with httpx.AsyncClient(timeout=CONFIG.request_timeout, trust_env=False) as client:
-            resp = None
-            last_exc: Exception | None = None
-            for attempt in range(CONFIG.stream_max_retries + 1):
-                try:
-                    resp = await client.post(url, headers=headers, json=body)
-                except (httpx.ConnectError, httpx.ConnectTimeout, httpx.ReadTimeout, httpx.WriteTimeout, httpx.PoolTimeout) as exc:
-                    last_exc = exc
-                    resp = None
-                else:
-                    # Retry only transient upstream statuses (429 / 5xx).
-                    if resp.status_code != 429 and resp.status_code < 500:
-                        break
-                    last_exc = None
-                if attempt < CONFIG.stream_max_retries:
-                    await asyncio.sleep(CONFIG.stream_retry_backoff * (attempt + 1))
-            if resp is None:
-                await METER.record(user, None, model)
-                raise HTTPException(status_code=502, detail=f"upstream unreachable: {last_exc!s}")
-            try:
-                data = resp.json()
-            except Exception:
-                data = {"error": {"message": f"upstream {resp.status_code}"}}
-            try:
-                await METER.record(user, data.get("usage") if isinstance(data, dict) else None, model)
-            except Exception:
-                logger.warning("meter record failed", exc_info=False)
-            return JSONResponse(status_code=resp.status_code, content=data)
+        try:
+            return await _proxy_nonstream(
+                user=user, model=model, url=url, headers=headers, body=body
+            )
+        finally:
+            await METER.release_concurrency(user)
 
     # Streaming: transparent SSE passthrough + sniff the trailing usage block.
     #
@@ -249,13 +346,16 @@ async def chat_completions(request: Request):
                 await METER.record(user, usage, model)
             except Exception:
                 logger.warning("meter record failed", exc_info=False)
+            await METER.release_concurrency(user)
 
     return StreamingResponse(event_stream(), media_type="text/event-stream")
 
 
 @app.get("/v1/balance")
 async def balance(request: Request):
-    verify_token(request)
+    claims = verify_token(request)
+    if "gateway:balance" not in _scopes(claims):
+        raise HTTPException(status_code=403, detail="balance scope required")
     balances: dict[str, dict] = {}
     async with httpx.AsyncClient(timeout=10.0, trust_env=False) as client:
         for provider, path in BALANCE_PATHS.items():

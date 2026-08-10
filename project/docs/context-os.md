@@ -1,12 +1,14 @@
 # Context OS
 
 > **系统**: Agent 工作台系统
+> **状态**: 本文区分当前实现与目标设计；最后核对于 2026-08-10。
 
 ---
 
 ## 六层上下文架构
 
-Context OS 采用六层架构组装发送给模型的完整上下文：
+ContextBuilder 当前按六个装配槽组装发送给模型的上下文。它们是 assembly
+slots，不等同于长期记忆内核的六种对象：
 
 ```
 ┌──────────────────────────────────────────┐
@@ -30,36 +32,45 @@ Context OS 采用六层架构组装发送给模型的完整上下文：
 
 四档预设配置，控制上下文窗口使用：
 
-| Profile | max_tokens | 适用场景 |
-|---------|------------|----------|
-| **Cheap** | 32K | 简单问答、短对话 |
-| **Balanced** | 96K | 一般开发任务 |
-| **Max** | 256K | 大型项目分析 |
-| **Custom** | 自定义 | 特殊需求 |
+| Profile | 当前 max_tokens | memory top-k | 适用场景 |
+|---------|-----------------|--------------|----------|
+| **Cheap** | 256K | 5 | 简单问答、短对话 |
+| **Balanced** | 256K | 12 | 一般开发任务 |
+| **Max** | 256K | 30 | 大型项目分析 |
+| **Custom** | 256K | 12 | 特殊需求 |
 
 ---
 
-## Token Budget 渐进式压缩
+## Token Budget 与压缩状态
 
-当上下文接近预算上限时，按阈值逐级压缩：
+当前 Builder 保留完整消息历史，不执行下表所述的旧消息渐进压缩；超过固定
+256K 限制时会拒绝构建。工具结果另有 head + key sections + tail 压缩以及 VCCS
+精确召回。这一节原先描述的是目标设计，不是当前运行时行为。
 
-| 使用率 | 压缩策略 |
-|--------|----------|
-| 70% | 开始追踪 |
-| 80% | 压缩旧消息摘要 |
-| 85% | 减少历史轮数 |
-| 90% | 激进压缩 |
-| 99% | 仅保留系统提示 + 当前查询 |
+目标中的 Core Memory Page、Turn Capsule 和受约束语义压缩仍需独立实现与评测。
 
 ---
 
 ## Memory Selector
 
-采用混合检索策略选择相关记忆：
+当前长期记忆路径为：
 
-1. **Dense Retrieval**: 向量相似度搜索（pgvector）
-2. **BM25**: 关键词匹配
-3. **RRF Fusion**: 倒数秩融合合并结果
+1. **本地事实源**：`user_memories` 数据库；使用有界 lexical/recency/confidence
+   baseline 召回，已接入 ContextBuilder。
+2. **TencentDB Agent Memory（可选）**：通过独立 MemoryCore v3 HTTP adapter
+   获取 L1 Atom 与 L3 Core/Persona。`shadow` 在首字关键路径之外只记录结果，
+   `active` 才并行召回并把候选合并到不可信数据块；远端失败会回退本地。
+3. **远端候选生成**：Tencent MemoryCore 内部可使用 BM25、dense embedding 和
+   RRF，但这不等于 VonishAgent 本地已经部署 pgvector/BM25/RRF。
+
+`ConversationMemory` / VCCS、pin/unpin、`context_map` 与精确工具结果召回仍是
+独立的会话内链路，不由 Tencent adapter 替换。
+
+当前接入不再局限于召回：L0-L3、Skill、Metadata/ACL/Loadout、Wiki、CodeGraph、
+Memory Hub、事务投影队列、删除账本和 Agent `memory` mode 均已实现。部署与运维见
+[TencentDB-Agent-Memory 完整接入](./tencentdb-agent-memory.md)。
+
+详见 [TencentDB-Agent-Memory 专项评估](../../research/tencentdb-agent-memory-assessment.md)。
 
 ---
 
@@ -68,5 +79,9 @@ Context OS 采用六层架构组装发送给模型的完整上下文：
 - `context_builder.py` — 六层上下文组装
 - `context_profile.py` — 四档预算配置
 - `token_budget.py` — 渐进式压缩阈值
-- `memory_selector.py` — 向量召回 + RRF
-- `compression_engine.py` — 压缩算法
+- `services/long_term_memory.py` — 本地事实源、远端候选与安全格式化
+- `services/tencentdb_memory.py` — Tencent MemoryCore v3 wire adapter
+- `services/memory_projection.py` — 与消息同事务的 durable outbox、重试与删除账本
+- `services/memory_platform.py` — Skill、ACL/Loadout、Wiki/CodeGraph 治理 facade
+- `memory_selector.py` — 旧的进程内 compatibility baseline；不再是 Builder 主路径
+- `context_memory.py` — VCCS、pin 与会话内精确召回

@@ -18,6 +18,7 @@ class Config:
     jwt_secret: str = _env("VONISH_GATEWAY_JWT_SECRET", "dev-secret-key-change-in-production")
     jwt_alg: str = _env("VONISH_GATEWAY_JWT_ALG", "HS256")
     expected_aud: str = _env("VONISH_GATEWAY_AUD", "vonish-gateway")
+    expected_issuer: str = _env("VONISH_GATEWAY_ISSUER", "vonish-agent")
     require_aud: bool = _env("VONISH_GATEWAY_REQUIRE_AUD", "true").lower() == "true"
 
     # --- serving ---
@@ -54,9 +55,8 @@ class Config:
 
     # --- metering / limits (real, Redis-backed; falls back to in-memory) ---
     redis_url: str = _env("VONISH_GATEWAY_REDIS_URL", "redis://127.0.0.1:6379/1")
-    daily_limit_tokens: int = int(_env("VONISH_GATEWAY_DAILY_LIMIT_TOKENS", "2000000"))
-    rate_limit_per_minute: int = int(_env("VONISH_GATEWAY_RATE_PER_MIN", "60"))
-    daily_cost_limit_cents: float = float(_env("VONISH_GATEWAY_DAILY_COST_CENTS", "500"))
+    meter_ttl_seconds: int = int(_env("VONISH_GATEWAY_METER_TTL_SECONDS", str(45 * 86400)))
+    concurrency_ttl_seconds: int = int(_env("VONISH_GATEWAY_CONCURRENCY_TTL_SECONDS", "600"))
     inject_stream_usage: bool = _env("VONISH_GATEWAY_INJECT_STREAM_USAGE", "true").lower() == "true"
 
     # --- streaming auto-reconnect knobs (bounded; only before first byte forwarded) ---

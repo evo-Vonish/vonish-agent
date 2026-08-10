@@ -1,0 +1,157 @@
+# TencentDB-Agent-Memory v2.0.0 integration, pinned by immutable image digest.
+# Core is the runtime projection/retrieval sidecar. Memory Hub (Panel +
+# Wiki/CodeGraph) is in the `hub` profile because the Tokyo host is memory
+# constrained. The upstream compatibility proxy is isolated in `legacy-proxy`
+# and is never used by VonishAgent's model traffic.
+services:
+  memory-core:
+    image: agentmemory/memory-core:1.0.0@sha256:f9b286246d0e5020a7f0cb011b7074703d10b76b424a834a117482392f7bd424
+    environment:
+      TDAI_GATEWAY_CONFIG: /data/config/tdai-gateway.yaml
+      TDAI_GATEWAY_HOST: 0.0.0.0
+      TDAI_GATEWAY_PORT: "8420"
+      TDAI_GATEWAY_API_KEY: "${MEMORY_CORE_GATEWAY_API_KEY:?required}"
+      TDAI_DATA_DIR: /data/tdai-memory
+      TDAI_LLM_BASE_URL: "${MEMORY_LLM_BASE_URL:?required}"
+      TDAI_LLM_API_KEY: "${MEMORY_LLM_API_KEY:?required}"
+      TDAI_LLM_MODEL: "${MEMORY_LLM_MODEL:?required}"
+      TDAI_EMBEDDING_PROVIDER: "${MEMORY_EMBEDDING_PROVIDER:-none}"
+      TDAI_EMBEDDING_BASE_URL: "${MEMORY_EMBEDDING_BASE_URL:-https://api.openai.com/v1}"
+      TDAI_EMBEDDING_API_KEY: "${MEMORY_EMBEDDING_API_KEY:-unused}"
+      TDAI_EMBEDDING_MODEL: "${MEMORY_EMBEDDING_MODEL:-text-embedding-3-small}"
+      TDAI_SKILL_ENABLED: "true"
+      V3_STRICT_ISOLATION: "true"
+      NODE_OPTIONS: --max-old-space-size=512
+    volumes:
+      - memory_core_data:/data/tdai-memory
+      - ./tencentdb-memory/tdai-gateway.yaml:/data/config/tdai-gateway.yaml:ro
+    ports:
+      - "127.0.0.1:${MEMORY_CORE_PORT:-8420}:8420"
+    networks: [vonish]
+    restart: unless-stopped
+    mem_limit: 768m
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8420/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    logging: { driver: json-file, options: { max-size: "10m", max-file: "3" } }
+
+  memory-hub:
+    profiles: [hub]
+    image: agentmemory/memory-hub:1.0.0@sha256:99c234f606be6e0496e78cddf220a9ebf12248863276991f2132d2a1b7d9a95f
+    environment:
+      PANEL_PORT: "8125"
+      KNOWLEDGE_PORT: "8424"
+      KNOWLEDGE_PUBLIC_BASE_URL: "${KNOWLEDGE_PUBLIC_BASE_URL:-http://memory-hub:8424/v3}"
+      REMOTE_INSTANCE_ID: "${TENCENTDB_MEMORY_SERVICE_ID:-vonish}"
+      REMOTE_INSTANCE_NAME: VonishAgent
+      REMOTE_INSTANCE_URL: http://memory-core:8420
+      REMOTE_INSTANCE_KEY: "${MEMORY_CORE_GATEWAY_API_KEY:?required}"
+      REMOTE_INSTANCE_PROXY_URL: ""
+      LLM_MODE: custom
+      LLM_PROTOCOL: "${MEMORY_LLM_PROTOCOL:-openai}"
+      LLM_API_KEY: "${MEMORY_LLM_API_KEY:?required}"
+      LLM_BASE_URL: "${MEMORY_LLM_BASE_URL:?required}"
+      LLM_MODEL: "${MEMORY_LLM_MODEL:?required}"
+      KNOWLEDGE_LLM_BINDING_SYNC: "0"
+    volumes:
+      - memory_hub_data:/data/knowledge
+    ports:
+      - "127.0.0.1:${MEMORY_PANEL_PORT:-8125}:8125"
+      - "127.0.0.1:${MEMORY_KNOWLEDGE_PORT:-8424}:8424"
+    depends_on:
+      memory-core: { condition: service_healthy }
+      memory-init: { condition: service_completed_successfully }
+    networks: [vonish]
+    restart: unless-stopped
+    mem_limit: 1024m
+    logging: { driver: json-file, options: { max-size: "10m", max-file: "3" } }
+
+  memory-init:
+    profiles: [hub]
+    image: agentmemory/memory-core:1.0.0@sha256:f9b286246d0e5020a7f0cb011b7074703d10b76b424a834a117482392f7bd424
+    entrypoint: ["sh", "-ec"]
+    command:
+      - |
+        test -n "$$ADMIN_USER_KEY"
+        body=$$(printf '{"username":"%s","user_key":"%s"}' "$$ADMIN_USERNAME" "$$ADMIN_USER_KEY")
+        code=$$(curl -sS -o /tmp/init.json -w '%{http_code}' -X POST \
+          -H 'Content-Type: application/json' \
+          -H "Authorization: Bearer $$GATEWAY_KEY" \
+          -H "x-tdai-service-id: $$SERVICE_ID" \
+          http://memory-core:8420/v3/internal/meta/user/init-admin -d "$$body")
+        test "$$code" = 200 -o "$$code" = 409
+        verify=$$(curl -sS -o /tmp/verify.json -w '%{http_code}' -X POST \
+          -H 'Content-Type: application/json' \
+          -H "Authorization: Bearer $$GATEWAY_KEY" \
+          -H "x-tdai-service-id: $$SERVICE_ID" \
+          http://memory-core:8420/v3/meta/auth/verify \
+          -d "$$(printf '{"user_key":"%s"}' "$$ADMIN_USER_KEY")")
+        test "$$verify" = 200
+    environment:
+      GATEWAY_KEY: "${MEMORY_CORE_GATEWAY_API_KEY:?required}"
+      SERVICE_ID: "${TENCENTDB_MEMORY_SERVICE_ID:-vonish}"
+      ADMIN_USERNAME: "${MEMORY_CORE_ADMIN_USERNAME:-vonish-admin}"
+      ADMIN_USER_KEY: "${MEMORY_CORE_ADMIN_USER_KEY:-}"
+    depends_on:
+      memory-core: { condition: service_healthy }
+    networks: [vonish]
+    restart: "no"
+    mem_limit: 192m
+
+  memory-proxy:
+    profiles: [legacy-proxy]
+    image: agentmemory/memory-proxy:1.0.0@sha256:1163317d682b3a36240bc1b91e263903d0ef61b77f93843de6a4816a0ead47ce
+    environment:
+      MEMORY_CORE_GATEWAY_API_KEY: "${MEMORY_CORE_GATEWAY_API_KEY:?required}"
+      TENCENTDB_MEMORY_SERVICE_ID: "${TENCENTDB_MEMORY_SERVICE_ID:-vonish}"
+      PROXY_UPSTREAM_URL: "${PROXY_UPSTREAM_URL:-}"
+      PROXY_UPSTREAM_API_KEY: "${PROXY_UPSTREAM_API_KEY:-}"
+    entrypoint: ["sh", "-ec"]
+    command:
+      - |
+        test -n "$$PROXY_UPSTREAM_URL" -a -n "$$PROXY_UPSTREAM_API_KEY"
+        umask 077
+        cat > /tmp/proxy.yaml <<EOF
+        server:
+          host: 0.0.0.0
+          port: 8096
+          forwardTimeoutMs: 600000
+        upstream:
+          url: "$$PROXY_UPSTREAM_URL"
+          apiKey: "$$PROXY_UPSTREAM_API_KEY"
+        log: { file: "", level: info, backend: console }
+        tdai:
+          enabled: true
+          endpoint: http://memory-core:8420
+          apiKey: "$$MEMORY_CORE_GATEWAY_API_KEY"
+          serviceId: "$$TENCENTDB_MEMORY_SERVICE_ID"
+          memory: { enabled: true, inject: true, writeL0: true, recallL1: true, injectL2L3: true }
+        skill:
+          endpoint: http://memory-core:8420
+          serviceToken: "$$MEMORY_CORE_GATEWAY_API_KEY"
+        auth: { enabled: false, url: "http://memory-core:8420", timeoutMs: 5000 }
+        sessionInit: { enabled: false }
+        injection: { enabled: true, injectors: [skill, knowledge, tdai-memory] }
+        redis: { enabled: false }
+        EOF
+        exec /usr/bin/tini -- node --import tsx/esm src/index.ts --config /tmp/proxy.yaml
+    ports:
+      - "127.0.0.1:${MEMORY_PROXY_PORT:-8096}:8096"
+    depends_on:
+      memory-core: { condition: service_healthy }
+    networks: [vonish]
+    restart: unless-stopped
+    mem_limit: 384m
+    logging: { driver: json-file, options: { max-size: "10m", max-file: "3" } }
+
+volumes:
+  memory_core_data:
+  memory_hub_data:
+
+networks:
+  vonish:
+    external: true
+    name: vonish_vonish

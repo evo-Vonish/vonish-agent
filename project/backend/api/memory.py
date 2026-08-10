@@ -70,6 +70,14 @@ class MemoryListResponse(BaseModel):
     total: int
 
 
+class UpdateMemoryRequest(BaseModel):
+    content: str | None = Field(default=None, min_length=1)
+    memory_type: str | None = None
+    confidence: float | None = Field(default=None, ge=0.0, le=1.0)
+    is_active: bool | None = None
+    metadata: dict[str, Any] | None = None
+
+
 def _to_response(row: UserMemory) -> MemoryItemResponse:
     return MemoryItemResponse(
         id=str(row.id),
@@ -155,3 +163,41 @@ async def delete_user_memory(
         raise HTTPException(status_code=404, detail=f"Memory not found: {memory_id}")
     logger.info("Deleted memory %s for user %s", memory_id, uid)
     return {"status": "deleted", "memory_id": memory_id}
+
+
+@router.patch("/memory/user/{memory_id}", response_model=MemoryItemResponse)
+async def update_user_memory(
+    memory_id: str,
+    request: UpdateMemoryRequest,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Revise one owned canonical long-term memory record."""
+
+    try:
+        mem_uuid = UUID(memory_id)
+    except ValueError:
+        raise HTTPException(status_code=404, detail=f"Memory not found: {memory_id}")
+    row = (
+        await db.execute(
+            select(UserMemory).where(
+                UserMemory.id == mem_uuid,
+                UserMemory.user_id == user_uuid(user),
+            )
+        )
+    ).scalar_one_or_none()
+    if row is None:
+        raise HTTPException(status_code=404, detail=f"Memory not found: {memory_id}")
+    if request.content is not None:
+        row.content = request.content
+    if request.memory_type is not None:
+        row.memory_type = request.memory_type
+    if request.confidence is not None:
+        row.confidence = request.confidence
+    if request.is_active is not None:
+        row.is_active = request.is_active
+    if request.metadata is not None:
+        row.metadata_ = request.metadata
+    await db.commit()
+    await db.refresh(row)
+    return _to_response(row)

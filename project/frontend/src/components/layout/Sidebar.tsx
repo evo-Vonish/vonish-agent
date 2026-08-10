@@ -1094,9 +1094,7 @@ export function Sidebar({ className }: SidebarProps) {
     const latest = latestConversationForMode(conversations, mode);
     if (latest) {
       setDraftWorkspaceId(
-        mode === 'chat'
-          ? null
-          : String(latest.metadata?.project_id || latest.metadata?.workspace_id || '') || null,
+        String(latest.metadata?.project_id || latest.metadata?.workspace_id || '') || null,
       );
       void selectConversation(latest.id);
     } else {
@@ -1138,7 +1136,6 @@ export function Sidebar({ className }: SidebarProps) {
       <button
         type="button"
         onClick={() => {
-          setDraftWorkspaceId(null);
           void createConversation();
           closeMobileSidebar();
         }}
@@ -1436,7 +1433,6 @@ export function Sidebar({ className }: SidebarProps) {
                 isRunning={Boolean(conversationRuntimes[conversation.id]?.isStreaming)}
                 onSelect={() => {
                   void selectConversation(conversation.id);
-                  setDraftWorkspaceId(null);
                   closeMobileSidebar();
                 }}
                 onExport={() => setExportConversationId(conversation.id)}

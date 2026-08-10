@@ -2378,6 +2378,12 @@ export const useChatStore = create<ChatState>((set, get) => ({
     const conversation = get().conversations.find((c) => c.id === id);
     if (!conversation) return;
 
+    // The next conversation inherits the selected conversation's project.
+    // A loose conversation has no project metadata and intentionally clears it.
+    useSessionDraftStore.getState().setWorkspaceId(
+      String(conversation.metadata?.project_id || conversation.metadata?.workspace_id || '') || null,
+    );
+
     // Keep the UI mode in sync with the selected conversation's mode
     // (legacy 'work' / 'code' rows resolve to 'build').
     const conversationMode = normalizeChatMode(conversation.mode);
@@ -2478,7 +2484,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
     // conversation lost its content and didn't switch. The create is fast now.
     createConversationPromise = (async () => {
       const mode = useUIStore.getState().activeMode;
-      const projectId = mode === 'chat' ? null : useSessionDraftStore.getState().workspaceId;
+      const projectId = useSessionDraftStore.getState().workspaceId;
       const projectConversation = projectId
         ? get().conversations.find((conversation) => conversation.metadata?.project_id === projectId)
         : undefined;
@@ -2491,7 +2497,6 @@ export const useChatStore = create<ChatState>((set, get) => ({
       const metadata = projectId
         ? { project_id: projectId, project_name: String(projectName), workspace_id: String(workspaceId) }
         : {};
-      if (mode === 'chat') useSessionDraftStore.getState().setWorkspaceId(null);
       const conversation = await apiCreateConversation(title, get().selectedModelId, metadata, mode);
       set((state) => ({
         conversations: [conversation, ...state.conversations.filter((item) => item.id !== conversation.id)],
@@ -2527,7 +2532,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
     // (that guard is for the foreground create-and-switch path) and does NOT switch
     // the active workspace.
     const mode = useUIStore.getState().activeMode;
-    const projectId = mode === 'chat' ? null : useSessionDraftStore.getState().workspaceId;
+    const projectId = useSessionDraftStore.getState().workspaceId;
     const projectConversation = projectId
       ? get().conversations.find((conversation) => conversation.metadata?.project_id === projectId)
       : undefined;

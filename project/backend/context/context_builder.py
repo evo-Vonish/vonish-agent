@@ -587,7 +587,7 @@ class ContextBuilder:
     # ===================================================================
 
     async def _build_user_memory(self, conversation_id: str, query: str, profile) -> str:
-        """Build user memory block via MemorySelector.recall().
+        """Build the bounded, untrusted long-term-memory data block.
 
         Args:
             conversation_id: Conversation ID.
@@ -598,22 +598,18 @@ class ContextBuilder:
             Formatted user memory text for system prompt.
         """
         try:
-            from context.memory_selector import get_memory_selector
+            from services.long_term_memory import recall_long_term_memory_for_context
 
-            selector = get_memory_selector()
-
-            # Get user_id from conversation (simplified — in production, query DB)
             user_id = await self._get_conversation_user_id(conversation_id)
             if not user_id:
                 return ""
 
-            result = await selector.recall(
+            return await recall_long_term_memory_for_context(
                 user_id=user_id,
+                conversation_id=conversation_id,
                 query=query,
-                profile=profile,
+                limit=profile.memory_top_k,
             )
-
-            return result.format_for_context()
 
         except Exception as e:
             logger.warning(f"User memory recall failed: {e}")

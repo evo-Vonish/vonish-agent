@@ -4,6 +4,7 @@ import { AuthGate } from '@/components/layout/AuthGate';
 import { PresentStandalone } from '@/components/design/PresentStandalone';
 import { useChatStore } from '@/stores/chatStore';
 import { useAuthStore } from '@/stores/authStore';
+import { MemoryCampaignDetail, MemoryCampaignPoster } from '@/components/chat/MemoryConsoleHero';
 
 function AppContent() {
   const initialize = useChatStore((state) => state.initialize);
@@ -18,6 +19,12 @@ function AppContent() {
 }
 
 function App() {
+  // Public, backend-free render target for campaign screenshots and press use.
+  const memoryCampaign = new URLSearchParams(window.location.search).get('memoryCampaign');
+  if (memoryCampaign) {
+    return memoryCampaign === 'detail' ? <MemoryCampaignDetail /> : <MemoryCampaignPoster />;
+  }
+
   // New-window presentation host: a pure client-local render that boots straight
   // into PresentStandalone, skipping AuthGate entirely (zero backend calls).
   if (new URLSearchParams(window.location.search).has('designPresent')) {

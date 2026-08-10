@@ -17,14 +17,14 @@ IPython/shell, the paid provider keys are not in that process.
 ## How it fits VonishAgent
 
 The app's `official` AI-service mode issues a gateway token (JWT, `aud=vonish-gateway`,
-signed with the app's `SECRET_KEY`) and points the model adapter at
+signed with the dedicated `VONISH_GATEWAY_JWT_SECRET`) and points the model adapter at
 `OFFICIAL_GATEWAY_BASE`. To make Official mode actually work, wire the two together:
 
 1. Run this gateway (e.g. on `127.0.0.1:8080`).
 2. In the app's `.env`:
    - `OFFICIAL_GATEWAY_BASE=http://127.0.0.1:8080/v1`
    - `OFFICIAL_GATEWAY_ENABLED=true`
-3. Set `VONISH_GATEWAY_JWT_SECRET` **equal to the app's `SECRET_KEY`** (shared secret).
+3. Set the same dedicated `VONISH_GATEWAY_JWT_SECRET` in the app and gateway.
 
 The app adapter already POSTs OpenAI-style to `{base}/chat/completions` with the
 token as the bearer — so no adapter change is needed; only the base + key differ.
@@ -35,13 +35,13 @@ token as the bearer — so no adapter change is needed; only the base + key diff
 |---|---|---|---|
 | GET | `/health` | none | liveness + which providers are configured |
 | GET | `/v1/models` | gateway token | models this gateway serves |
-| GET | `/v1/status` | gateway token | mock quota/usage (`limits_mocked: true`) |
-| GET | `/v1/balance` | gateway token | per-provider account balance (DeepSeek / Kimi) |
+| GET | `/v1/status` | LLM gateway token | monthly quota and Redis-backed usage |
+| GET | `/v1/balance` | `gateway:balance` scope | per-provider account balance (DeepSeek / Kimi) |
 | POST | `/v1/chat/completions` | gateway token | OpenAI-compatible chat, streaming passthrough |
 
 ### `GET /v1/balance`
 
-Authenticates with the gateway token exactly like the chat route, then fetches each
+Requires a separately issued `gateway:balance` scope, then fetches each
 provider's account balance **server-side** using the real provider key (the key is
 never returned). Only providers with a documented simple balance API and a configured
 key are queried — currently **DeepSeek** and **Kimi**; GLM has no such endpoint and is
@@ -111,11 +111,10 @@ moonpalace inspect --id N       # 查看第 N 条的完整请求头/体与响应
 排查完记得把 base_url 改回真实上游。MoonPalace 只对 Moonshot/Kimi 兼容协议有意义；
 DeepSeek / GLM 的问题用各自的官方调试手段。
 
-## Status / limitations (skeleton)
+## Quota enforcement
 
-- **Metering is mock + in-memory** (`limits_mocked: true`). A real deploy backs
-  quota/rate/cost with Redis (already on the server) or a DB. Streaming responses
-  are counted as one request; token metering is exact only for non-streaming calls.
-- Rate limiting and per-user model allowlists are not enforced yet — add before
-  opening to untrusted users.
-- Keys are never logged or returned; only metadata (user, provider, model) is logged.
+The app signs a short-lived entitlement containing plan, monthly token limit,
+requests per minute, concurrency and enabled state. The gateway validates issuer,
+audience, scope and every quota field, then fails closed when any required claim is
+missing. Usage and fleet-wide concurrency counters are Redis-backed; the in-memory
+backend is only the availability fallback when Redis cannot be reached.

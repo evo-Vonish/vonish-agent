@@ -44,6 +44,15 @@ const stepLabels: Record<StepKind, { done: string; running: string; failed: stri
   error: { done: '工作流提示', running: '工作流提示', failed: '工作流已中断', panel: 'Error' },
 };
 
+const fileStepLabels: Record<
+  Extract<ExecutionStep['type'], 'file_read' | 'file_write' | 'file_edit'>,
+  { done: string; running: string; failed: string }
+> = {
+  file_read: { done: '已读取文件', running: '正在读取文件', failed: '文件读取失败' },
+  file_write: { done: '已写入文件', running: '正在写入文件', failed: '文件写入失败' },
+  file_edit: { done: '已编辑文件', running: '正在编辑文件', failed: '文件编辑失败' },
+};
+
 function formatDuration(ms?: number) {
   if (!ms || ms < 0) return '';
   if (ms < 1000) return `${Math.max(1, Math.round(ms))}ms`;
@@ -126,6 +135,12 @@ function primarySubject(step: ExecutionStep) {
 }
 
 function stepHeading(step: ExecutionStep) {
+  if (step.type === 'file_read' || step.type === 'file_write' || step.type === 'file_edit') {
+    const labels = fileStepLabels[step.type];
+    if (step.status === 'running' || step.status === 'retrying') return labels.running;
+    if (step.status === 'failed') return labels.failed;
+    return labels.done;
+  }
   const labels = stepLabels[stepKind(step)];
   if (step.status === 'running' || step.status === 'retrying') return labels.running;
   if (step.status === 'failed') return labels.failed;
