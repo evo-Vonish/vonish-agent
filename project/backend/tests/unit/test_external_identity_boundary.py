@@ -43,6 +43,11 @@ def test_gateway_token_uses_dedicated_service_secret(monkeypatch) -> None:
     secret = "test-gateway-secret-at-least-32-bytes"
     monkeypatch.setattr(settings, "official_gateway_jwt_secret", secret)
     monkeypatch.setattr(settings, "official_gateway_token_ttl_minutes", 5)
+    monkeypatch.setattr(settings, "official_gateway_quota_enabled", True)
+    monkeypatch.setattr(settings, "official_gateway_quota_plan", "standard")
+    monkeypatch.setattr(settings, "official_gateway_quota_monthly_tokens", 2_000_000)
+    monkeypatch.setattr(settings, "official_gateway_quota_rate_per_minute", 60)
+    monkeypatch.setattr(settings, "official_gateway_quota_concurrent_requests", 4)
 
     token = issue_gateway_token("user-123")
     claims = jwt.decode(
@@ -55,6 +60,11 @@ def test_gateway_token_uses_dedicated_service_secret(monkeypatch) -> None:
 
     assert claims["sub"] == "user-123"
     assert claims["scope"] == "llm"
+    assert claims["quota_enabled"] is True
+    assert claims["quota_plan"] == "standard"
+    assert claims["quota_monthly_tokens"] == 2_000_000
+    assert claims["quota_rate_per_minute"] == 60
+    assert claims["quota_concurrent_requests"] == 4
 
 
 @pytest.mark.anyio

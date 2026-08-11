@@ -89,6 +89,36 @@ class Settings(BaseSettings):
     official_gateway_jwt_secret: str = Field(
         default="", alias="VONISH_GATEWAY_JWT_SECRET"
     )
+    # Bootstrap entitlement compiled into the short-lived, server-signed
+    # gateway token. These are deployment policy values, never browser input.
+    # A future billing authority can replace them per user without changing the
+    # gateway contract.
+    official_gateway_quota_enabled: bool = Field(
+        default=True, alias="OFFICIAL_GATEWAY_QUOTA_ENABLED"
+    )
+    official_gateway_quota_plan: str = Field(
+        default="standard",
+        pattern=r"^[a-z][a-z0-9_-]{0,31}$",
+        alias="OFFICIAL_GATEWAY_QUOTA_PLAN",
+    )
+    official_gateway_quota_monthly_tokens: int = Field(
+        default=2_000_000,
+        ge=1,
+        le=1_000_000_000_000,
+        alias="OFFICIAL_GATEWAY_QUOTA_MONTHLY_TOKENS",
+    )
+    official_gateway_quota_rate_per_minute: int = Field(
+        default=60,
+        ge=1,
+        le=10_000,
+        alias="OFFICIAL_GATEWAY_QUOTA_RATE_PER_MINUTE",
+    )
+    official_gateway_quota_concurrent_requests: int = Field(
+        default=4,
+        ge=1,
+        le=1_000,
+        alias="OFFICIAL_GATEWAY_QUOTA_CONCURRENT_REQUESTS",
+    )
 
     # Workspace
     workspace_root: str = Field(
