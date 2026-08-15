@@ -5,6 +5,8 @@ export interface AccountUser {
   id: string;
   username: string;
   email: string;
+  is_admin: boolean;
+  home_path: '/' | '/admin';
 }
 
 export interface AccountConfig {

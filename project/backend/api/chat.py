@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import time
+from collections import deque
 from typing import Any, AsyncGenerator
 from uuid import UUID
 
@@ -64,44 +65,126 @@ class LiveChatRun:
     workflow or loses the final persisted assistant message.
     """
 
-    def __init__(self, conversation_id: str, model: str) -> None:
+    def __init__(
+        self,
+        conversation_id: str,
+        model: str,
+        *,
+        max_history_events: int = 20_000,
+        max_history_bytes: int = 8 * 1024 * 1024,
+        subscriber_queue_size: int = 512,
+    ) -> None:
         self.conversation_id = conversation_id
         self.model = model
         self.status = "running"
         self.started_at = time.time()
         self.ended_at: float | None = None
         self.error: str | None = None
-        self.history: list[str] = []
+        self.history: deque[tuple[int, str, int]] = deque()
+        self.max_history_events = max(100, int(max_history_events))
+        self.max_history_bytes = max(256 * 1024, int(max_history_bytes))
+        self.subscriber_queue_size = max(32, int(subscriber_queue_size))
+        self.history_bytes = 0
+        self.event_count = 0
         self.subscribers: set[asyncio.Queue[str | None]] = set()
         self.task: asyncio.Task | None = None
+        self._lock = asyncio.Lock()
 
     @property
     def running(self) -> bool:
         return self.status == "running" and bool(self.task and not self.task.done())
 
+    @staticmethod
+    def _with_event_id(event_str: str, seq: int) -> str:
+        """Attach an absolute replay cursor without changing event payloads."""
+
+        return f"id: {seq}\n{event_str}"
+
+    def _trim_history(self) -> None:
+        while self.history and (
+            len(self.history) > self.max_history_events
+            or self.history_bytes > self.max_history_bytes
+        ):
+            _, _, size = self.history.popleft()
+            self.history_bytes = max(0, self.history_bytes - size)
+
     async def publish(self, event_str: str) -> None:
-        self.history.append(event_str)
-        # Keep enough event history for a refreshed tab to reconstruct the current
-        # visible turn without retaining unbounded long-session output.
-        del self.history[:-2000]
-        for queue in list(self.subscribers):
-            await queue.put(event_str)
+        encoded_size = len(event_str.encode("utf-8", errors="replace"))
+        async with self._lock:
+            self.event_count += 1
+            framed_event = self._with_event_id(event_str, self.event_count)
+            self.history.append((self.event_count, framed_event, encoded_size))
+            self.history_bytes += encoded_size
+            self._trim_history()
+            subscribers = list(self.subscribers)
+        for queue in subscribers:
+            try:
+                queue.put_nowait(framed_event)
+            except asyncio.QueueFull:
+                # A disconnected or throttled browser must never backpressure
+                # the Agent loop. Drop this subscriber; its next connection can
+                # replay from the last absolute SSE cursor.
+                async with self._lock:
+                    self.subscribers.discard(queue)
+                while not queue.empty():
+                    try:
+                        queue.get_nowait()
+                    except asyncio.QueueEmpty:
+                        break
+                queue.put_nowait(None)
 
     async def close(self, status: str = "completed", error: str | None = None) -> None:
-        self.status = status
-        self.error = error
-        self.ended_at = time.time()
-        for queue in list(self.subscribers):
-            await queue.put(None)
+        async with self._lock:
+            self.status = status
+            self.error = error
+            self.ended_at = time.time()
+            subscribers = list(self.subscribers)
+            self.subscribers.clear()
+        for queue in subscribers:
+            try:
+                queue.put_nowait(None)
+            except asyncio.QueueFull:
+                while not queue.empty():
+                    try:
+                        queue.get_nowait()
+                    except asyncio.QueueEmpty:
+                        break
+                queue.put_nowait(None)
 
     async def stream(self, after: int = 0) -> AsyncGenerator[str, None]:
-        queue: asyncio.Queue[str | None] = asyncio.Queue()
-        start = max(0, after)
-        for event in self.history[start:]:
+        queue: asyncio.Queue[str | None] = asyncio.Queue(
+            maxsize=self.subscriber_queue_size
+        )
+        cursor = max(0, int(after))
+        async with self._lock:
+            replay_floor = self.history[0][0] if self.history else self.event_count + 1
+            replay = [event for seq, event, _ in self.history if seq > cursor]
+            should_subscribe = self.running
+            if should_subscribe:
+                # Snapshot and subscription are protected by the same lock as
+                # publish(), so an event cannot land in the gap between them.
+                self.subscribers.add(queue)
+
+        if cursor < replay_floor - 1:
+            yield self._with_event_id(
+                sse_event(
+                    "runtime_status",
+                    {
+                        "conversation_id": self.conversation_id,
+                        "running": should_subscribe,
+                        "status": self.status,
+                        "replay_gap": True,
+                        "requested_after": cursor,
+                        "replay_available_from": replay_floor,
+                        "live_event_count": self.event_count,
+                    },
+                ),
+                max(0, replay_floor - 1),
+            )
+        for event in replay:
             yield event
-        if not self.running:
+        if not should_subscribe:
             return
-        self.subscribers.add(queue)
         try:
             while True:
                 try:
@@ -116,12 +199,16 @@ class LiveChatRun:
             self.subscribers.discard(queue)
 
     def summary(self) -> dict[str, Any]:
+        replay_floor = self.history[0][0] if self.history else self.event_count + 1
         return {
             "conversation_id": self.conversation_id,
             "model": self.model,
             "running": self.running,
             "status": self.status,
-            "event_count": len(self.history),
+            "event_count": self.event_count,
+            "history_event_count": len(self.history),
+            "history_bytes": self.history_bytes,
+            "replay_available_from": replay_floor,
             "subscriber_count": len(self.subscribers),
             "started_at": self.started_at,
             "ended_at": self.ended_at,
@@ -263,7 +350,9 @@ def _design_rel_time(value: Any) -> str | None:
         return None
     if value <= 0:
         return None
-    delta = time.time() - value / 1000.0
+    # Millisecond epoch values lose a few sub-microseconds when converted to a
+    # float. Keep exact minute/hour/day boundaries in the expected bucket.
+    delta = time.time() - value / 1000.0 + 0.001
     if delta < 0:
         delta = 0.0
     if delta < 60:
@@ -654,6 +743,7 @@ async def chat_stream(
     execution_segments_by_id: dict[str, dict[str, Any]] = {}
     active_execution_segment_id: str | None = None
     turn_final_status = "completed"
+    durable_runtime_turn_id: str | None = None
 
     # Streaming XML tool-call filter state machine
     _xml_buf = ""       # buffered partial text for filtering
@@ -1035,7 +1125,7 @@ async def chat_stream(
 
     async def _handle_produced_event(event_str: str) -> str:
         """Update persisted-turn buffers and return the frontend event string."""
-        nonlocal turn_final_status
+        nonlocal turn_final_status, durable_runtime_turn_id
         event_name, event_data = _parse_sse_event(event_str)
         if "text_delta" in event_str or "markdown_delta" in event_str:
             try:
@@ -1061,7 +1151,9 @@ async def chat_stream(
                 return "\n".join(filtered_lines) + "\n\n"
             except Exception:
                 return event_str
-        if event_name == "segment_start":
+        if event_name == "runtime_turn_start":
+            durable_runtime_turn_id = str(event_data.get("turn_id") or "") or None
+        elif event_name == "segment_start":
             _start_execution_segment(event_data)
         elif event_name == "segment_update":
             _update_execution_segment(event_data)
@@ -1173,6 +1265,15 @@ async def chat_stream(
                         type(exc).__name__,
                     )
             await persist_db.commit()
+            if durable_runtime_turn_id:
+                try:
+                    from agent.runtime_v2.service import RuntimeService
+
+                    await RuntimeService().bind_output_message_by_turn(
+                        durable_runtime_turn_id, assistant_msg.id
+                    )
+                except Exception as exc:  # projection linkage is repairable
+                    logger.warning("Runtime output-message linkage failed: %s", exc)
 
     async def _record_turn_end_async() -> None:
         if not user_turn_id:
@@ -1249,18 +1350,31 @@ async def chat_run_status(
     """Return the backend-owned runtime status for a conversation."""
     await _require_chat_conversation(db, user, conversation_id)
     run = _chat_runs.get(conversation_id)
+    if not settings.runtime_v2_enabled:
+        return (
+            run.summary()
+            if run
+            else {
+                "conversation_id": conversation_id,
+                "running": False,
+                "status": "idle",
+                "runtime_v2_enabled": False,
+            }
+        )
     if not run:
-        return {
-            "conversation_id": conversation_id,
-            "running": False,
-            "status": "idle",
-            "event_count": 0,
-            "subscriber_count": 0,
-            "started_at": None,
-            "ended_at": None,
-            "error": None,
-        }
-    return run.summary()
+        from agent.runtime_v2.service import RuntimeService
+
+        durable = await RuntimeService().get_status(conversation_id)
+        return {"subscriber_count": 0, **durable}
+    from agent.runtime_v2.service import RuntimeService
+
+    durable = await RuntimeService().get_status(conversation_id)
+    live = run.summary()
+    return {
+        **durable,
+        "subscriber_count": live["subscriber_count"],
+        "live": live,
+    }
 
 
 @router.get("/chat/{conversation_id}/events")
@@ -1277,14 +1391,29 @@ async def chat_run_events(
     run = _chat_runs.get(conversation_id)
 
     async def _idle() -> AsyncGenerator[str, None]:
+        if not settings.runtime_v2_enabled:
+            yield sse_event(
+                "runtime_status",
+                {
+                    "conversation_id": conversation_id,
+                    "running": False,
+                    "status": "idle",
+                    "runtime_v2_enabled": False,
+                },
+            )
+            return
+        from agent.runtime_v2.service import RuntimeService
+
+        runtime = RuntimeService()
+        events = await runtime.list_events(
+            conversation_id, after_seq=max(0, after), limit=500
+        )
+        for item in events:
+            yield sse_event("runtime_event", item)
+        status = await runtime.get_status(conversation_id)
         yield sse_event(
             "runtime_status",
-            {
-                "conversation_id": conversation_id,
-                "running": False,
-                "status": "idle",
-                "event_count": 0,
-            },
+            status,
         )
 
     return StreamingResponse(
@@ -1296,6 +1425,48 @@ async def chat_run_events(
             "X-Accel-Buffering": "no",
         },
     )
+
+
+@router.get("/chat/{conversation_id}/projections")
+async def chat_runtime_projections(
+    conversation_id: str,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Read all Runtime V2 projections at one durable event boundary."""
+
+    await _require_chat_conversation(db, user, conversation_id)
+    if not settings.runtime_v2_projection_reads_enabled:
+        return {
+            "conversation_id": conversation_id,
+            "as_of_seq": 0,
+            "views": {},
+            "disabled": True,
+        }
+    from agent.runtime_v2.service import RuntimeService
+
+    return await RuntimeService().get_projections(conversation_id)
+
+
+@router.get("/chat/{conversation_id}/nodes")
+async def chat_runtime_nodes(
+    conversation_id: str,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Return stable conversation nodes with a generic fallback contract."""
+
+    await _require_chat_conversation(db, user, conversation_id)
+    if not settings.runtime_v2_projection_reads_enabled:
+        return {
+            "conversation_id": conversation_id,
+            "as_of_seq": 0,
+            "nodes": [],
+            "disabled": True,
+        }
+    from agent.runtime_v2.service import RuntimeService
+
+    return await RuntimeService().get_conversation_nodes(conversation_id)
 
 
 @router.post("/chat/thinking-summary")

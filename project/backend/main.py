@@ -60,6 +60,26 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         logger.warning(f"Database initialization skipped: {e}")
 
+    # Repair any Turn/Step/tool records left open by a previous process crash.
+    # Fresh leases are not touched, which keeps multi-worker cloud deployments safe.
+    try:
+        from agent.runtime_v2.service import RuntimeService
+
+        await RuntimeService().recover_expired_runs()
+    except Exception as e:
+        logger.warning(f"Agent runtime recovery skipped: {e}")
+
+    try:
+        from agent.runtime_v2.compaction import CompactionService
+
+        repaired_compactions = await CompactionService().repair_orphans()
+        if repaired_compactions:
+            logger.warning(
+                "Abandoned %s orphaned compaction plan(s)", repaired_compactions
+            )
+    except Exception as e:
+        logger.warning(f"Compaction recovery skipped: {e}")
+
     # Register default tools
     try:
         from agent.tool_registry import register_default_tools

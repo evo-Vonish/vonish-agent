@@ -15,7 +15,13 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from core.auth import User, _account_user_uuid, get_current_user
+from core.auth import (
+    User,
+    _account_user_uuid,
+    get_current_user,
+    is_account_admin_subject,
+    is_account_admin_user,
+)
 from core.config import settings
 from db.models import AccountSession, OidcTransaction, User as UserModel
 from db.session import get_db
@@ -193,7 +199,8 @@ async def callback(
     )
     await db.commit()
     await _provision_user(db, user)
-    response = RedirectResponse(url="/", status_code=303)
+    home_path = "/admin" if is_account_admin_subject(identity.subject) else "/"
+    response = RedirectResponse(url=home_path, status_code=303)
     response.delete_cookie(TRANSACTION_COOKIE, path=TRANSACTION_COOKIE_PATH)
     response.set_cookie(
         SESSION_COOKIE,
@@ -231,7 +238,14 @@ async def me(
         }
     )
     await _provision_user(db, resolved)
-    return {"id": resolved.id, "username": resolved.username, "email": resolved.email}
+    is_admin = is_account_admin_user(resolved)
+    return {
+        "id": resolved.id,
+        "username": resolved.username,
+        "email": resolved.email,
+        "is_admin": is_admin,
+        "home_path": "/admin" if is_admin else "/",
+    }
 
 
 @router.post("/logout")

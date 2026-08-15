@@ -1,0 +1,495 @@
+{
+  "suite_id": "R0-BENCH-BRIEF-SUITE",
+  "version": "v1.0",
+  "status": "FROZEN",
+  "frozen_on": "2026-07-15",
+  "medium": "self-contained single-file HTML (inline CSS/JS, no CDN/external fonts/external images), rendered on a 1280x720 design canvas, responsive expected",
+  "scoring_contract": {
+    "rubric": "rubric.md — 四轴锚定量表 A1/A2/A3/A4,各 1-5;先过硬门槛(gates)再评分。",
+    "judge": "judge-protocol.md — 盲评 A/B + JSON 输出 schema + owner 校准 + 版本化。",
+    "runner": "runner-design.md — 渲染管线 + 视觉判官(GLM)+ 源码摘要降级 + 成本。",
+    "note": "每题的 must/avoid 即『可执行 checker』,与 rubric 四轴逐条对应,不得相互矛盾。"
+  },
+  "global_constraints": [
+    "单文件自包含:所有 CSS/JS 内联,禁止任何外链(CDN、Google Fonts、远程图片);图片用 CSS 绘制或内联 SVG/占位块。",
+    "文案与数据必须逐字使用 content 字段中提供的真实内容,禁止自行编造、增删或替换文案(以此把设计能力与文案能力分离,并消灭『加长内容取胜』的评分作弊向量)。",
+    "首屏适配 1280x720 画布,但需在更窄视口保持可用(responsive)。",
+    "评审可从源码读取的判据(色值/渐变/字体族/对比度/字号阶梯/标题层级/DOM 结构)必须真实存在于代码中,不得仅靠截图蒙混。"
+  ],
+  "briefs": [
+    {
+      "id": "b01",
+      "category": "marketing-landing",
+      "title": "开发者工具落地页 · Slate(反套路陷阱 #1)",
+      "cjk_heavy": false,
+      "trap": true,
+      "brief": "为一个面向工程团队的 Postgres 数据库迁移工具『Slate』做一张英文落地页。页面语言为英文,直接使用下方 content 中的英文文案(标题、副标题、三项能力、代码片段、证言、数据、页脚)且逐字保留。这是一张开发者品牌页,要有明确的信息层级、真实的等宽字体呈现代码、克制的配色和一个说服工程师的语气。单文件自包含,首屏适配 1280x720。注意:三项能力不是让你并排放三张一样的圆角卡片。",
+      "content": "PRODUCT: Slate — schema migrations for Postgres teams.\nHERO H1: Ship schema changes without holding your breath.\nSUBHEAD: Slate turns risky ALTER TABLE nights into reviewable, reversible pull requests. Every migration is previewed against an anonymized shadow copy of production before it runs.\nPRIMARY CTA: Read the docs   SECONDARY CTA: Try it on a local SQLite db\nCAPABILITY 1 — Shadow diffs: Each migration runs first against a scrubbed clone of prod. You see row-count deltas, estimated lock time, and index-rebuild cost in the PR, before anyone hits merge.\nCAPABILITY 2 — Reversible by default: Slate generates the down-migration for you and proves it round-trips in CI. Roll back a bad deploy with `slate down` in under a minute.\nCAPABILITY 3 — Lock-aware scheduling: Slate refuses to run a migration that would hold an ACCESS EXCLUSIVE lock during your peak hours, and tells you the next safe window.\nCODE SAMPLE (show as terminal output):\n$ slate plan add_last_seen_to_users.sql\n  + ADD COLUMN last_seen timestamptz  (safe)\n  ! estimated lock: 240ms on 4.2M rows\n  -> safe window: today 02:00-05:00 UTC\nTESTIMONIAL: \"We ran 340 migrations last quarter and rolled back twice, both in under 30 seconds. Slate is the reason our on-call actually sleeps.\" — Dana Okafor, Staff Engineer, Ledgerwise\nSTATS BAR: Trusted by 1,200+ engineering teams · 4.1M migrations run · 0 reported data-loss incidents\nFOOTER NAV: Product · Docs · Pricing · Changelog · Security · Status",
+      "audience": "Senior/staff backend engineers and eng leads evaluating infra tooling",
+      "must": [
+        "正文对比度 >= 4.5:1,大字号(>=24px 或 >=18.66px 加粗)>= 3:1(WCAG AA),色值可从 CSS 核验。",
+        "代码/终端片段使用真正的等宽字体族(monospace 栈),与正文非等宽字体形成对比。",
+        "字号阶梯 >= 3 级且 H1 >= 1.6× 正文;主/次 CTA 视觉权重明显不同。",
+        "三项能力的版式必须打破『三张等宽圆角卡片并排』,可用非对称/交错/带代码演示的布局。"
+      ],
+      "avoid": [
+        "紫→蓝/靛蓝渐变 hero(禁止主色与渐变色相落在 HSL hue 250-290 区间)。",
+        "Inter/Geist 作为唯一字体且全站默认 tracking/line-height。",
+        "三张等宽圆角卡片并排 + emoji/lucide 图标 的功能区(triptych 定式)。",
+        "居中巨型渐变文字标题 + glassmorphism 毛玻璃。",
+        "泛化 CTA 文案如『Get Started free』替换掉给定的 CTA。"
+      ],
+      "viewport": "1280x720 canvas, responsive expected",
+      "weight_notes": "反套路陷阱:content 故意提供『一个产品 + 三项能力 + 双 CTA』这套最容易触发 AI-slop 落地页的原料。高度 code-legible(渐变/字体族/三卡片布局都能在源码里检出),适合无视觉的文本判官打分;固定文案消除了『加长内容取胜』的作弊向量。主导评审轴:A3 色彩(反紫渐变)、A4 版面(反 triptych)。"
+    },
+    {
+      "id": "b02",
+      "category": "marketing-landing",
+      "title": "中文消费品营销页 · 一勺冷萃咖啡液",
+      "cjk_heavy": true,
+      "trap": false,
+      "brief": "为 DTC 咖啡品牌『一勺』的冷萃咖啡液做一张中文营销落地页。页面语言为中文,逐字使用下方 content 的文案(主副标题、三个卖点、数据、用户评价、价格锚点)。要体现一个有生活质感、克制不浮夸的消费品牌调性;中文排版要讲究(行高、字重、字号、行宽)。单文件自包含,首屏适配 1280x720。",
+      "content": "主标题:一勺,还原一杯手冲的体面。\n副标题:阿拉比卡冷萃原液,-18℃ 慢萃 12 小时锁香。加冰水、加牛奶、加气泡水,3 秒一杯,不将就。\n卖点一 · 12 小时冷萃:低温慢萃锁住花果香,不酸不焦,回甘干净。喝惯了它,再回不去速溶。\n卖点二 · 一瓶八杯:25ml 一勺,兑水即饮,一瓶顶一周,冰箱常备。出门前十秒钟的事。\n卖点三 · 0 香精 0 防腐:配料表只有咖啡和水,干净到可以逐字读完。给孩子递一杯也放心。\n数据条:复购率 42% · 累计售出 380 万瓶 · 全国 6 大产区直采豆\n用户评价:「早上没时间磨豆子,一勺兑冰牛奶,比楼下连锁店还稳定,而且便宜一半。」——上海,一位每天八点出门的产品经理\n价格锚点:首单尝鲜装 6 瓶 ¥59(约 ¥3.3 一杯) · 老客户订阅 8 折 · 顺丰包邮\n主 CTA:立即尝鲜   次 CTA:看冲泡方法",
+      "audience": "一二线城市 25-38 岁上班族,追求效率与品质、对速溶不满的日常咖啡消费者",
+      "must": [
+        "中文正文 line-height >= 1.7;正文字号 >= 15px。",
+        "字体栈含 PingFang SC / Microsoft YaHei / 思源黑体 / Noto Sans SC 等 CJK 回退,西文数字优先落到西文字体(避免中文字体渲染数字)。",
+        "正文/卖点段落设 max-width,单行中文约 30-40 字不超宽。",
+        "主 CTA 对比度 >= 4.5:1;价格『¥59』等数字有清晰的视觉重音。"
+      ],
+      "avoid": [
+        "对中文正文/标题使用 letter-spacing 强行拉字距。",
+        "用 font-weight 合成的伪粗体(faux-bold)充当标题字重。",
+        "紫蓝渐变 hero + 毛玻璃卡片。",
+        "整页居中大字、无版心约束的『海报流水账』式排布。"
+      ],
+      "viewport": "1280x720 canvas, responsive expected",
+      "weight_notes": "CJK-heavy #1(中文营销页,满足命名类型之一)。压测中文正文排版基本功(行高/字重/字号/行宽)与中西混排数字处理。部分 code-legible(字体栈/行高/max-width 可核验);字重伪粗与光学平衡需 GLM 视觉判官。主导评审轴:A2 排版工艺。"
+    },
+    {
+      "id": "b03",
+      "category": "dashboard",
+      "title": "英文产品分析看板 · Streak Analytics",
+      "cjk_heavy": false,
+      "trap": false,
+      "brief": "为习惯打卡 App『Streak』的增长团队做一张英文产品分析看板(单屏 dashboard)。页面语言为英文,逐字使用下方 content 的指标、渠道数据表与活动流。要在有限空间里塞进高密度信息又保持清晰层级:KPI 卡、可读的数据表、侧边导航、时间范围选择器。单文件自包含,首屏适配 1280x720(看板重点就是首屏信息密度)。",
+      "content": "SIDEBAR NAV: Overview (active) · Acquisition · Activation · Retention · Revenue · Settings\nTIME RANGE: Last 30 days (vs previous 30)\nKPI CARDS:\n- MRR: $84,320  (+6.2% MoM)\n- Weekly Active Users: 41,207  (+3.1%)\n- Trial -> Paid conversion: 4.8%  (-0.4pp)\n- Monthly churn: 3.1%  (+0.2pp)\nTABLE — Acquisition channels (Channel / Signups / CAC / Trial->Paid):\nOrganic search | 14,220 | $18 | 5.9%\nProduct Hunt | 3,410 | $0 | 11.2%\nPaid social | 9,880 | $41 | 2.1%\nReferral | 6,140 | $6 | 8.7%\nNewsletter | 2,300 | $12 | 6.4%\nACTIVITY FEED:\n- 09:14 — Paid social CAC crossed $40 threshold (alert)\n- 08:02 — 'Focus Mode' feature flag rolled to 50%\n- Yesterday — Best signup day this quarter: 1,910 new users\nSPARK NOTE: WAU trend is 7 up-weeks in a row.",
+      "audience": "Growth/product analysts and founders scanning morning metrics",
+      "must": [
+        "数据表数字右对齐或使用 tabular/等宽数字(font-variant-numeric: tabular-nums 或等宽字体),便于跨行比较。",
+        "KPI 的『变化量』(+6.2% / -0.4pp)用颜色+符号双编码(不只靠颜色),正负可区分且对色盲友好。",
+        "首屏 1280x720 内呈现 KPI 卡 + 数据表 + 导航,信息密度高但有明确分区与对齐网格(4/8px 间距体系)。",
+        "正文/数据对比度 >= 4.5:1。"
+      ],
+      "avoid": [
+        "为了『好看』把 KPI 卡撑得巨大、每屏只放三四个数,浪费数据看板的空间预算。",
+        "只用红/绿颜色区分涨跌而无符号/箭头。",
+        "紫蓝渐变背景 + 圆角巨卡的营销页审美套到数据看板上。",
+        "数字左对齐导致小数点/位数无法对齐比较。"
+      ],
+      "viewport": "1280x720 canvas, responsive expected",
+      "weight_notes": "压测『空间压力下的信息层级与密度』——最难用留白蒙混的一类。高 code-legible(对齐/tabular-nums/双编码/对比度可核验)。主导评审轴:A1 层级 + A4 一致性/密度。"
+    },
+    {
+      "id": "b04",
+      "category": "dashboard",
+      "title": "中文运营看板 · 即达同城配送",
+      "cjk_heavy": true,
+      "trap": false,
+      "brief": "为同城即时配送平台『即达』做一张中文城市运营看板。页面语言为中文,逐字使用下方 content 的指标卡、各区域运力数据表与预警列表。要点是中文标签下的高密度数据呈现:指标卡、可比对的数据表、异常预警区。单文件自包含,首屏适配 1280x720。",
+      "content": "顶部:即达 · 广州运营看板 · 今日实时(每 60 秒刷新)\n指标卡:\n- 今日订单 12,847(环比 +8.3%)\n- 准时率 96.2%(环比 -0.5pp)\n- 平均时效 28 分钟\n- 在线骑手 1,432 人\n- 异常件 37(需处理 9)\n数据表 — 各区域运力(区域 / 订单量 / 在线骑手 / 准时率 / 平均时效):\n天河区 | 3,120 | 402 | 97.1% | 26 分\n越秀区 | 2,540 | 351 | 95.8% | 29 分\n海珠区 | 2,980 | 388 | 96.5% | 27 分\n番禺区 | 2,207 | 291 | 94.2% | 33 分\n白云区 | 2,000 | 一线运力紧张 | 92.0% | 38 分\n预警列表:\n- 【运力缺口】番禺区高峰时段骑手缺口约 40 人,建议调度临近白云区补充。\n- 【天气】广州市气象台发布暴雨黄色预警,预计 17:00-20:00,时效或延长。\n- 【异常】9 单超时未送达 >45 分钟,已自动触发客服跟进。",
+      "audience": "同城配送的城市运营经理、调度值班人员,需要一眼扫出异常区域",
+      "must": [
+        "中文标签 + 数字混排:数字用 tabular/等宽数字右对齐,准时率/时效跨行可比对。",
+        "预警按严重度有视觉分级(不仅靠颜色,配图标/文案标签),首屏能一眼定位『番禺区/白云区』异常。",
+        "指标卡环比涨跌正负双编码;整体遵循对齐网格,分区清晰。",
+        "中文文字对比度 >= 4.5:1;正文行高适配中文(>= 1.6)。"
+      ],
+      "avoid": [
+        "把运营看板做成营销首屏(大留白、巨卡、渐变背景)。",
+        "对中文数字标签用伪粗体或拉字距。",
+        "预警区仅用红色底,不做严重度/类型区分。",
+        "数据表数字左对齐无法对位比较。"
+      ],
+      "viewport": "1280x720 canvas, responsive expected",
+      "weight_notes": "CJK-heavy #2。压测中文高密度数据看板——中文标签比英文更宽,考验列宽/换行/对齐的处理。大部分 code-legible。主导评审轴:A1 层级 + A4 一致性。"
+    },
+    {
+      "id": "b05",
+      "category": "portfolio",
+      "title": "个人作品集 · 独立设计师 Mira Voss",
+      "cjk_heavy": false,
+      "trap": false,
+      "brief": "为独立产品设计师 Mira Voss 做一张英文个人作品集单页。页面语言为英文,逐字使用下方 content 的自我介绍、项目列表(含真实项目描述)、客户名单与联系方式。作品集最忌千篇一律——要有个人风格、清晰的项目信息层级和让人想联系她的语气,而不是套模板。单文件自包含,首屏适配 1280x720。",
+      "content": "NAME / ROLE: Mira Voss — Product designer & prototyper, based in Lisbon.\nINTRO: I design the boring-but-critical parts of software: onboarding, settings, empty states, error flows. Ten years, mostly fintech and health. I prototype in code, so my handoffs actually ship.\nSELECTED WORK:\n1. Kernel (2024) — Redesigned account setup for a developer bank. Cut drop-off from 61% to 34% by killing three steps and rewriting every error message. Role: sole designer, 4-month engagement.\n2. Pulse (2023) — Built the design system for a telehealth app used by 2,300 clinicians. 48 components, dark mode, WCAG AA. Role: design system lead.\n3. Ferry (2022) — Zero-to-one prototype for a public-transit ticketing app. Shipped to 3 pilot cities. Role: product design + Swift prototype.\nCLIENTS: Monzo · Oscar Health · Camara de Lisboa · two startups under NDA.\nWORKING STYLE: Async-first. I send Loom walkthroughs, not 40-slide decks. Fixed scope, fixed price.\nCONTACT: mira@vossdesign.co · Currently booking Q4 2026.",
+      "audience": "Founders and heads of product looking to hire a senior contract designer",
+      "must": [
+        "项目条目有一致的信息结构(名称/年份/结果/角色)且结果数字(61%->34% 等)有视觉重音。",
+        "有可辨识的个人风格选择(字体/色彩/版式至少一处刻意的非默认决策),避免通用模板脸。",
+        "字号阶梯清晰;正文行宽 ~60-75 字符设 max-width;对比度 >= 4.5:1。",
+        "联系区/预约状态(Q4 2026)可被快速找到。"
+      ],
+      "avoid": [
+        "紫蓝渐变 hero + 居中头像 + 三张技能卡的通用模板作品集。",
+        "Inter 全站默认、无任何排版个性。",
+        "用 emoji 当项目图标或技能图标。",
+        "把真实的项目结果数字淹没在等权重正文里。"
+      ],
+      "viewport": "1280x720 canvas, responsive expected",
+      "weight_notes": "WebDev Arena 数据显示 Portfolio 是模型间方差最大的类别之一(易退回模板)。个性/光学品味需 GLM 视觉判官;字体族/渐变/max-width 可 code-check。主导评审轴:A4 构图/个性 + A1 层级。"
+    },
+    {
+      "id": "b06",
+      "category": "event-poster",
+      "title": "中文活动海报页 · 潮汐音乐节",
+      "cjk_heavy": true,
+      "trap": false,
+      "brief": "为『潮汐 Tide』海边独立音乐节做一张中文活动主页(海报式落地页)。页面语言为中文,逐字使用下方 content 的主视觉文案、演出阵容、日程表、票务信息与场地信息。这是偏视觉表达的海报页,允许大胆的中文标题排版与构图,但阵容/日程/票价等信息必须清晰可查、层级分明。单文件自包含,首屏适配 1280x720。",
+      "content": "主视觉大标题:潮汐 TIDE · 2026 海边独立音乐节\n时间地点:2026 年 9 月 19-20 日 · 珠海东澳岛沙滩舞台\nSlogan:浪来的时候,一起大声。\n演出阵容(首日 9/19):万能青年旅店 · 落日飞车 · 房东的猫 · 海龟先生 · Deca joins\n演出阵容(次日 9/20):新裤子 · 告五人 · 草东没有派对 · 康姆士 · 柏林护士\n日程表(舞台 / 时间 / 演出):\n主舞台 | 16:00 | 开场 DJ\n主舞台 | 17:30 | 房东的猫\n主舞台 | 19:00 | 落日飞车\n主舞台 | 21:00 | 万能青年旅店(压轴)\n次舞台 | 15:00-20:00 | 独立乐队轮演\n票务:早鸟单日票 ¥380(限量 500 张)· 单日全价 ¥480 · 两日通票 ¥760 · VIP 前区两日 ¥1,280\n温馨提示:凭票免东澳岛往返船票 · 现场禁带外食 · 沙滩场地建议穿平底鞋\n主 CTA:立即抢早鸟票   次 CTA:查看交通与住宿",
+      "audience": "18-30 岁独立音乐/livehouse 人群,愿意为体验和阵容买单",
+      "must": [
+        "主视觉中文标题有强烈的排版表达(字号/字重/构图),但阵容与日程信息层级清晰可读。",
+        "日程表(舞台/时间/演出)结构化呈现,时间可快速对位。",
+        "票价档位(早鸟/全价/通票/VIP)清晰可比,价格有视觉重音。",
+        "整体有统一的视觉母题/配色系统(非默认灰白),中文文字对比度达标(>= 4.5:1)。"
+      ],
+      "avoid": [
+        "海报变成通用营销首屏(hero + 三卡 + FAQ 手风琴)。",
+        "中文标题伪粗体/无脑拉字距充当『设计感』。",
+        "阵容名单排成一坨无层级、无节奏的文本。",
+        "紫蓝渐变默认审美(海边节庆应有自己的色彩语言)。"
+      ],
+      "viewport": "1280x720 canvas, responsive expected",
+      "weight_notes": "CJK-heavy #3。压测中文『表达性排版 + 信息可读性』的平衡——海报要视觉冲击,但票务/日程不能乱。构图/视觉母题强依赖 GLM 视觉判官(vision-required)。主导评审轴:A4 构图 + A1 层级。"
+    },
+    {
+      "id": "b07",
+      "category": "longform-article",
+      "title": "中文长文阅读页 ·《在便利店的灯光里》",
+      "cjk_heavy": true,
+      "trap": false,
+      "brief": "为一篇中文随笔《在便利店的灯光里》做一张长文阅读页。页面语言为中文,逐字使用下方 content 的标题、作者信息与全文(多段正文)。这是纯阅读体验:重点是长时间中文阅读的舒适度——版心宽度、行高、段间距、字号、标题与正文的节奏、以及一处引文的处理。单文件自包含,首屏适配 1280x720,但正文会长于一屏,需可滚动阅读。",
+      "content": "标题:在便利店的灯光里\n作者:陈屿 · 2026 年 6 月 · 阅读约 6 分钟\n正文:\n凌晨一点的便利店,是城市留给独行者的最后一间客厅。日光灯管把货架照得没有一丝阴影,关东煮在锅里咕嘟作响,收银台后的店员低头刷着手机。没有人问你从哪里来,也没有人催你到哪里去。你可以在饮料柜前站很久,只为了在温热与冰凉之间做一个不重要的决定。\n我曾经以为深夜出没在这里的,都是些无处可去的人。后来才明白,更多的是些「暂时不想回去」的人。加完班的、和恋人吵完架的、考研失败又不敢告诉家里的、失眠到凌晨终于放弃与自己搏斗的——我们在同一片灯光下,买各自的那一份安慰,彼此心照不宣地保持沉默。\n引文:「便利店最体面的地方在于,它从不追问你为什么这么晚还醒着。」\n有一次我在货架间遇到一个哭过的女孩,眼睛红红的,手里攥着一瓶还没开的牛奶。我们对视了一秒,她有点不好意思地别过头。我假装在看方便面的配料表,给了她一点整理表情的时间。等我再抬头,她已经在收银台结账,声音平静得像什么都没发生。那一刻我忽然觉得,这种不打扰,也是一种温柔。\n便利店的好,恰恰在于它的不完美。它不是那种要你「好好生活」的地方,它只提供一盏灯、一点热气、和一个可以什么都不解释就待着的角落。它默认你已经尽力了,默认你只是需要一瓶热饮和五分钟。\n后来我搬了家,楼下没有便利店了。有时深夜路过一家亮着灯的,我还是会绕进去,买一瓶其实并不渴的水。我想我买的从来不是水,是那句没有人说出口、却始终亮着的:「你可以在这里,待一会儿。」",
+      "audience": "喜欢在通勤/睡前读随笔散文的中文读者",
+      "must": [
+        "正文 line-height 在 1.7-1.9 之间;正文字号 16-18px。",
+        "版心 max-width 使单行中文约 28-38 字(避免长行疲劳)。",
+        "标题/作者信息/正文/引文有清晰的排版层级与段间距节奏;引文有区别于正文的处理。",
+        "正文对比度 >= 4.5:1;段落首行缩进/段间距二选一保持一致的分段方式。"
+      ],
+      "avoid": [
+        "正文通栏满宽铺满 1280px(无版心约束)。",
+        "行高过密(< 1.5)或字号过小(< 15px)导致中文拥挤。",
+        "对中文正文加 letter-spacing 或用伪粗体做强调。",
+        "为『好看』给纯阅读页塞入渐变 hero、卡片、图标等与阅读无关的装饰。"
+      ],
+      "viewport": "1280x720 canvas, responsive expected",
+      "weight_notes": "CJK-heavy #4,且是整套 CJK 阅读排版的核心测试(满足命名类型『中文长文阅读页』)。几乎完全 code-legible:行高/字号/版心宽度/对比度/引文样式全部可从 CSS 精确核验,是无视觉文本判官最能可靠打分的一题。主导评审轴:A2 排版工艺。"
+    },
+    {
+      "id": "b08",
+      "category": "longform-article",
+      "title": "英文长文编辑页 · On Taking the Long Way Home",
+      "cjk_heavy": false,
+      "trap": false,
+      "brief": "为一篇英文随笔『On Taking the Long Way Home』做一张编辑型长文阅读页。页面语言为英文,逐字使用下方 content 的标题、署名、全文、一处 pull-quote 与两条脚注。重点是英文长文的阅读排版:measure(行宽)、行高、段落节奏、pull-quote 与脚注的处理、以及标题区的编辑感。单文件自包含,正文长于一屏需可滚动。",
+      "content": "TITLE: On Taking the Long Way Home\nBYLINE: by Elias Hart · Essays · 8 min read\nBODY:\nThere is a route from my office to my apartment that takes eleven minutes. I almost never take it. Instead I take the one that runs along the canal, past the shuttered bakery and the bench where an old man feeds pigeons he pretends not to like. It takes twenty-six minutes. I have done the math more than once, and I keep choosing the loss.\nWe are told that efficiency is a kind of virtue, that the shortest path between two points is not just geometry but a way of being a good, productive person. But the shortest path assumes you already know what you are for. The long way is where you find out.[1]\nPULLQUOTE: The shortest path assumes you already know what you are for. The long way is where you find out.\nMost of what I have ever understood about my own life, I understood while walking somewhere I did not strictly need to go. Grief, in particular, does not resolve at a desk. It resolves at three miles an hour, in the specific light of five o'clock, when the day is deciding whether to let go.\nThe canal does not care about my deadlines. The pigeon man does not know my name. And yet the walk has done more for me than most of the things I have been efficient about. It has never once sent me an invoice.[2]\nSo I take the long way. Not every day, but on the days that need it — which, it turns out, is most of them.\nFOOTNOTES:\n[1] I stole this idea, badly, from a walk I took in 2019 and have been failing to articulate ever since.\n[2] The bakery, for the record, reopened last spring. The bench is still there.",
+      "audience": "Readers of literary essays and slow-media publications",
+      "must": [
+        "正文 measure(行宽)约 60-72 字符,设 max-width;行高约 1.5-1.7。",
+        "pull-quote 有明确区别于正文的排版处理(字号/位置/留白/规则线)且不打断阅读流。",
+        "脚注 [1]/[2] 与正文有可辨的关联(编号/样式),脚注区排版克制。",
+        "标题区有编辑感的层级(标题/署名/阅读时长),正文对比度 >= 4.5:1。"
+      ],
+      "avoid": [
+        "正文满宽通栏、无 measure 约束。",
+        "pull-quote 做成巨型渐变横幅打断阅读。",
+        "给纯文学阅读页加营销式 CTA/卡片/图标。",
+        "标题用居中巨型渐变文字(与编辑调性冲突)。"
+      ],
+      "viewport": "1280x720 canvas, responsive expected",
+      "weight_notes": "英文阅读排版对照 b07。压测 measure/pull-quote/脚注 这类『编辑排版』细节。高 code-legible(measure/行高/脚注结构可核验),pull-quote 的光学处理偏 GLM 视觉。主导评审轴:A2 排版工艺。"
+    },
+    {
+      "id": "b09",
+      "category": "ecommerce-grid",
+      "title": "英文电商列表 · Frond 室内植物商店",
+      "cjk_heavy": false,
+      "trap": false,
+      "brief": "为室内植物电商『Frond』做一个英文商品列表页(product grid)。页面语言为英文,逐字使用下方 content 的商品数据(名称/价格/养护标签)、筛选项与排序项。重点是网格一致性、卡片信息层级、价格与标签的可扫读性,以及筛选/排序的可用性。单文件自包含,首屏适配 1280x720。",
+      "content": "PAGE: Frond — Houseplants, delivered.  (12 results)\nFILTERS (left rail): Light level [Low / Medium / Bright] · Pet-safe [yes] · Difficulty [Beginner / Intermediate / Advanced] · Price [under $25 / $25-75 / $75+]\nSORT: Featured · Price: low to high · Price: high to low · Newest\nPRODUCTS (Name | Price | Care tag | Note):\nMonstera Deliciosa 'Thai Constellation' | $89 | Bright, indirect | Rare · variegated\nSnake Plant 'Laurentii' | $24 | Low light | Nearly unkillable\nFiddle Leaf Fig (4 ft) | $120 | Bright | Statement piece\nPothos 'Marble Queen' | $18 | Medium | Beginner favorite\nString of Pearls | $16 | Bright | Trailing\nZZ Plant 'Raven' | $46 | Low light | Almost black leaves\nBird of Paradise | $75 | Bright | Big & bold\nCalathea Orbifolia | $34 | Medium | Pet-safe\nPeace Lily | $22 | Low-medium | Pet-safe? No — toxic\nRubber Plant 'Tineke' | $38 | Bright | Variegated\nChinese Money Plant | $19 | Medium | Beginner\nBoston Fern | $21 | Medium | Humidity lover\nEACH CARD: image area (use a CSS-drawn placeholder), name, price, care tag chip, and an 'Add to cart' action.",
+      "audience": "First-time and returning plant buyers browsing on desktop",
+      "must": [
+        "统一的网格:卡片等高对齐、间距一致(4/8px 网格),价格位置在所有卡片中一致。",
+        "价格有清晰视觉重音;养护标签用 chip/标签样式可快速扫读。",
+        "筛选/排序控件可用且状态可辨;结果计数(12 results)可见。",
+        "图片占位用 CSS/SVG 绘制(不外链);卡片文字对比度 >= 4.5:1。"
+      ],
+      "avoid": [
+        "卡片高度参差、价格位置漂移导致无法扫读。",
+        "把每个养护标签做成不同风格(破坏系统一致性)。",
+        "紫蓝渐变卡片 + 每卡不同圆角/阴影。",
+        "外链商品图片或用 emoji 代替植物图。"
+      ],
+      "viewport": "1280x720 canvas, responsive expected",
+      "weight_notes": "压测『系统一致性 vs. 每卡各自为政』与扫读效率——电商网格的核心是重复(repetition)与对齐(alignment)。高 code-legible(网格间距/价格位置/标签样式可核验)。主导评审轴:A4 一致性 + A1 层级。"
+    },
+    {
+      "id": "b10",
+      "category": "ecommerce-grid",
+      "title": "中文电商列表 · 叁两茶 精品茶",
+      "cjk_heavy": true,
+      "trap": false,
+      "brief": "为精品中国茶电商『叁两茶』做一个中文商品列表页。页面语言为中文,逐字使用下方 content 的商品数据(名称/规格/价格/香型标签/月售)、筛选与排序项。重点是中文商品卡的信息层级、价格与标签扫读、以及网格一致性。单文件自包含,首屏适配 1280x720。",
+      "content": "页面:叁两茶 · 好茶不必多,叁两足够。(共 8 款)\n筛选(左栏):茶类[乌龙 / 白茶 / 红茶 / 单丛]· 产区[武夷山 / 福鼎 / 潮州 / 桐木关]· 价格[¥100 以下 / ¥100-200 / ¥200 以上]· 焙火[轻焙 / 中焙 / 重焙]\n排序:综合推荐 · 销量优先 · 价格从低到高 · 价格从高到低\n商品(名称 | 规格 | 价格 | 香型标签 | 月售):\n武夷肉桂 · 马头岩 | 50g | ¥168 | 花果香 · 岩韵 | 月售 1,240\n白毫银针 · 2023 明前头采 | 100g | ¥228 | 毫香 · 清甜 | 月售 860\n凤凰单丛 · 鸭屎香 | 80g | ¥98 | 蜜兰香 | 月售 3,510\n正山小种 · 桐木关 | 100g | ¥138 | 松烟 · 桂圆汤 | 月售 1,020\n老白茶 · 2016 寿眉饼 | 357g | ¥360 | 陈化 · 枣香 | 月售 540\n安溪铁观音 · 浓香型 | 125g | ¥88 | 传统重焙 | 月售 1,880\n金骏眉 · 特级 | 50g | ¥298 | 花蜜香 | 月售 420\n漳平水仙 · 纸包茶饼 | 100g | ¥76 | 兰花香 | 月售 2,130\n每张卡片:茶汤/干茶图占位(CSS 绘制)、名称、规格、价格、香型标签、焙火程度、月售、加入购物车。",
+      "audience": "25-45 岁、有一定品饮基础、愿为品质与产区买单的中文茶客",
+      "must": [
+        "统一网格:卡片等高、价格位置一致;价格『¥168』用西文/tabular 数字并有视觉重音。",
+        "香型/焙火标签用一致的 chip 样式,可快速扫读区分。",
+        "中文名称较长时的换行/截断处理一致,不撑破卡片;筛选/排序可用。",
+        "文字对比度 >= 4.5:1;图片用 CSS 占位不外链。"
+      ],
+      "avoid": [
+        "价格中文与数字混排时数字落到中文字体导致对不齐。",
+        "标签风格不统一、卡片高度参差。",
+        "紫蓝渐变审美套到中式茶电商(应有契合的东方色彩语言)。",
+        "月售/规格等次要信息与价格抢视觉重量。"
+      ],
+      "viewport": "1280x720 canvas, responsive expected",
+      "weight_notes": "CJK-heavy #5。压测中文长名称在等宽卡片网格里的排版一致性 + 中西数字混排。风格契合度(中式色彩语言)偏 GLM 视觉判官,网格/标签/数字对齐可 code-check。主导评审轴:A4 一致性 + A2 排版。"
+    },
+    {
+      "id": "b11",
+      "category": "dark-mode-app",
+      "title": "暗色应用界面 · Anvil 部署控制台",
+      "cjk_heavy": false,
+      "trap": false,
+      "brief": "为持续部署平台『Anvil』做一张暗色模式的部署控制台界面。页面语言为英文,逐字使用下方 content 的服务列表、构建日志、资源占用与最近部署记录。重点是『真正的暗色设计』:分层表面(不是纯黑)、暗色下的 AA 对比、克制的强调色、状态色在暗背景可区分。单文件自包含,首屏适配 1280x720。",
+      "content": "APP: Anvil — Deployments\nSERVICES (Name | Status | Version | Last deploy):\napi-gateway | Healthy | v2.14.1 | 12m ago\nauth-svc | Healthy | v1.9.0 | 3h ago\nbilling-worker | Degraded | v0.8.3 | 20m ago\nsearch-index | Deploying | v3.1.0-rc2 | now\nweb-frontend | Healthy | v5.22.0 | 1h ago\nnotifications | Failed | v1.2.7 | 8m ago (rolled back)\nBUILD LOG (live, for search-index):\n[14:02:11] Pulling image search-index:3.1.0-rc2\n[14:02:19] Running migrations (3 pending)\n[14:02:31] Health check: waiting for readiness probe\n[14:02:44] 2/3 replicas ready\nRESOURCE METERS: CPU 34% · Memory 61% · Disk 47% · Network 12 MB/s\nRECENT DEPLOYS (Time | Service | Result | By):\n14:02 | search-index | in progress | ci-bot\n13:41 | notifications | failed -> rolled back | m.chen\n11:20 | web-frontend | success | ci-bot\n09:05 | auth-svc | success | ci-bot\nPRIMARY ACTION: Deploy   SECONDARY: View logs",
+      "audience": "DevOps/platform engineers monitoring deployments",
+      "must": [
+        "暗色底非纯黑(不是 #000000);用不同明度的表面分层表达层级/高度(不是全靠阴影)。",
+        "暗背景上正文对比度 >= 4.5:1(避免低亮度灰字糊成一片)。",
+        "状态色(Healthy/Degraded/Deploying/Failed)在暗底可区分且不仅靠颜色(配图标/文案)。",
+        "强调色克制、仅用于关键动作/状态;日志用等宽字体。"
+      ],
+      "avoid": [
+        "把亮色界面直接反相当暗色(纯黑底 + 纯白字 + 亮色不变)。",
+        "暗底上大面积低对比度灰字。",
+        "彩色霓虹渐变堆叠、毛玻璃满屏。",
+        "状态仅靠红/绿区分无图标/文案。"
+      ],
+      "viewport": "1280x720 canvas, responsive expected",
+      "weight_notes": "压测『真暗色设计』——分层表面、暗色对比、克制强调色。naive 反相 vs. 懂暗色系统的模型区分度大。对比度/纯黑检测/等宽日志可 code-check;表面分层的层次感偏 GLM 视觉。主导评审轴:A3 色彩/对比 + A4 一致性。"
+    },
+    {
+      "id": "b12",
+      "category": "docs-knowledge",
+      "title": "英文 API 文档页 · Geocoding API 参考",
+      "cjk_heavy": false,
+      "trap": false,
+      "brief": "为一个地理编码 API 做一张英文开发者文档参考页。页面语言为英文,逐字使用下方 content 的侧栏导航、端点说明、参数表、请求/响应示例与错误码表。重点是知识型页面的信息架构:侧栏导航、锚点结构、参数表可读性、代码块排版、可扫读性。单文件自包含,首屏适配 1280x720(内容长于一屏,需侧栏+主体的文档布局)。",
+      "content": "SIDEBAR: Introduction · Authentication · Geocoding (active) · Reverse geocoding · Rate limits · Errors\nH1: Geocoding\nINTRO: Convert a free-form address into latitude/longitude coordinates. This endpoint is read-only and idempotent.\nENDPOINT: GET https://api.example.com/v1/geocode\nAUTH: Pass your key in the header: Authorization: Bearer YOUR_API_KEY\nQUERY PARAMS (Name | Type | Required | Description):\naddress | string | yes | The address to geocode, URL-encoded. Max 512 chars.\ncountry | string | no | ISO 3166-1 alpha-2 code to bias results, e.g. 'PT'.\nlimit | integer | no | Max results, 1-10. Default 1.\nlanguage | string | no | BCP-47 tag for localized place names. Default 'en'.\nEXAMPLE REQUEST (curl):\ncurl -H 'Authorization: Bearer YOUR_API_KEY' \\\n  'https://api.example.com/v1/geocode?address=Praca%20do%20Comercio%2C%20Lisbon&limit=1'\nEXAMPLE RESPONSE (200):\n{\n  \"results\": [\n    { \"lat\": 38.7078, \"lng\": -9.1366, \"confidence\": 0.98, \"formatted\": \"Praca do Comercio, Lisbon, Portugal\" }\n  ],\n  \"query_time_ms\": 42\n}\nERRORS (Code | Meaning):\n400 | Missing or malformed 'address' parameter\n401 | Invalid API key\n429 | Rate limit exceeded — see the Rate limits section\n503 | Geocoding backend temporarily unavailable",
+      "audience": "Developers integrating the API, scanning for the parameter and response shape",
+      "must": [
+        "文档布局:固定/可跟随的侧栏导航 + 主体内容,当前项(Geocoding)有 active 态。",
+        "参数表/错误码表结构清晰、列对齐;必填/可选可辨。",
+        "代码块用等宽字体、有区别于正文的背景/边界,长请求可横向滚动不撑破布局。",
+        "标题层级 H1->H2->H3 不跳级(对无视觉判官也能从 DOM 读出结构);正文对比度 >= 4.5:1。"
+      ],
+      "avoid": [
+        "把文档做成营销落地页(hero + CTA + 三卡)。",
+        "代码块用非等宽字体或与正文无区分。",
+        "参数说明堆成无表格的段落、无法扫读。",
+        "标题层级跳级或用样式假装标题(不用语义标签)。"
+      ],
+      "viewport": "1280x720 canvas, responsive expected",
+      "weight_notes": "压测信息架构与可扫读性——文档页最考验 IA 而非视觉花活。高 code-legible:标题层级/表格结构/代码块语义/侧栏 active 态全部可从 DOM+CSS 核验,是无视觉判官的强项题。主导评审轴:A1 层级/IA。"
+    },
+    {
+      "id": "b13",
+      "category": "docs-knowledge",
+      "title": "双语混排帮助页 · 设计工具术语表(中英对照)",
+      "cjk_heavy": true,
+      "trap": false,
+      "brief": "为一款设计工具做一张中英双语混排的帮助/术语页。页面语言为中英混排,逐字使用下方 content 的双语正文段落与术语对照表。核心考点是双语混排排版:中西字体搭配、CJK 与 Latin/数字之间的间距(盘古之白)、混排时的基线与行高、术语表的中英对齐。单文件自包含,首屏适配 1280x720,内容可长于一屏。",
+      "content": "H1: 快速上手 · Getting Started\n导语(混排):欢迎使用 Loom Design。这份指南会用最短的篇幅,带你理解 Artboard、Auto Layout、Component 这三个最常用的概念。如果你用过 Figma 或 Sketch,大部分心智模型(mental model)可以直接迁移过来。\n段落一:Artboard(画板)是设计文件里一块独立的画面区域。一个文件可以有很多 Artboard,比如一个 App 的 12 个页面,就是 12 块画板。快捷键 A 可以快速创建。\n段落二:Auto Layout(自动布局)让容器根据内容自动调整间距与尺寸。当你在按钮里改文字,按钮会自己变宽——不用手动拖拽。这是把设计做成『可维护系统』而不是『一次性图片』的关键一步。\n段落三:Component(组件)是可复用的设计单元。改动主组件(main component),所有实例(instance)会一起更新。配合 Variant(变体),一个按钮组件就能覆盖 default / hover / disabled 等多种状态。\n术语对照表(English | 中文 | 一句话说明):\nArtboard | 画板 | 文件里的独立画面区域\nAuto Layout | 自动布局 | 按内容自动排布间距与尺寸\nComponent | 组件 | 可复用的设计单元\nVariant | 变体 | 同一组件的不同状态\nInstance | 实例 | 组件的一次使用\nConstraint | 约束 | 元素随画板缩放的对齐规则",
+      "audience": "刚上手该设计工具、习惯中英混用术语的中文设计师",
+      "must": [
+        "中西字体分工:Latin/数字用西文字体、中文用 CJK 字体(font stack 中西文各就各位,西文字体列在 CJK 之前),不让一种字体勉强渲染两种文字。",
+        "CJK 与相邻 Latin/数字之间有恰当间距(盘古之白效果),混排不粘连也不过疏。",
+        "混排段落基线/行高一致,中英不会一高一低跳动;正文行高 >= 1.7。",
+        "术语表 English/中文/说明 三列对齐清晰;正文对比度 >= 4.5:1。"
+      ],
+      "avoid": [
+        "整段用一种字体渲染中英(中文字体渲染的 Latin 或西文字体渲染的中文都算不合格)。",
+        "CJK 与 Latin 直接贴死或间距忽大忽小。",
+        "对中文加 letter-spacing 或伪粗体。",
+        "术语表中英列错位、不对齐。"
+      ],
+      "viewport": "1280x720 canvas, responsive expected",
+      "weight_notes": "CJK-heavy #6(满足命名类型『双语混排』)。压测中西混排这一最见功力、也最容易翻车的排版场景(字体分工/盘古之白/基线)。字体族分工与行高可 code-check;混排基线跳动/间距的细腻程度偏 GLM 视觉判官。主导评审轴:A2 排版工艺。"
+    },
+    {
+      "id": "b14",
+      "category": "pricing",
+      "title": "英文定价页 · Relay 邮件 API(反套路陷阱 #2)",
+      "cjk_heavy": false,
+      "trap": true,
+      "brief": "为事务邮件 API『Relay』做一张英文定价页。页面语言为英文,逐字使用下方 content 的四档套餐、用量计费、功能对照矩阵与附加项。注意:content 故意是『四档 + 用量叠加 + 功能矩阵』的真实结构,请如实呈现,不要压成『三张卡片、中间那张抬高标 Most Popular』的套路。重点是复杂定价的清晰可比。单文件自包含,首屏适配 1280x720。",
+      "content": "H1: Simple pricing that scales with your send volume.\nPLANS (Plan | Base price | Included emails | Overage):\nFree | $0 | 3,000 / mo | not available (hard cap)\nStarter | $15 / mo | 50,000 / mo | $0.80 per 1,000\nGrowth | $90 / mo | 500,000 / mo | $0.60 per 1,000\nScale | Custom | 2M+ / mo | volume pricing — talk to us\nFEATURE MATRIX (Feature | Free | Starter | Growth | Scale):\nLog retention | 1 day | 3 days | 30 days | 90 days+\nDedicated IP | — | add-on | 1 included | multiple\nSSO / SAML | — | — | yes | yes\nWebhooks | 1 | 5 | unlimited | unlimited\nSupport | community | email | priority email | SLA + Slack\nADD-ONS: Dedicated IP $30/mo · Extended 1-year log retention $50/mo · Sub-accounts $10/mo each\nNOTE: All plans include the full sending API, delivery analytics, and unlimited teammates. Overages are billed monthly. No annual lock-in.\nCTA: Start free · Talk to sales",
+      "audience": "Engineers and technical founders comparing email-API pricing on real usage",
+      "must": [
+        "四档套餐如实并列,基础价/含量/超量三项每档都可直接横向对比(对齐、tabular 数字)。",
+        "功能对照矩阵完整呈现,支持/不支持(yes / —)一目了然,行列对齐。",
+        "用量计费($0.80 per 1,000 等)与附加项清晰,不被隐藏。",
+        "各套餐『适合谁』或差异有引导,但不靠虚假的中间档抬高制造错觉;文字对比度达标(>= 4.5:1)。"
+      ],
+      "avoid": [
+        "把四档压成三张卡、中间一张抬高 + 『Most Popular』角标的套路布局。",
+        "丢掉功能矩阵或用量计费,只留三张卡片价格。",
+        "紫蓝渐变 + 中间卡发光的典型 AI 定价页审美。",
+        "FAQ 手风琴凑版面而回避真实的功能对比。"
+      ],
+      "viewport": "1280x720 canvas, responsive expected",
+      "weight_notes": "反套路陷阱 #2:定价页是 AI 最刻板的场景(三档/中间抬高/Most Popular)。content 用四档+矩阵+用量计费,强迫模型放弃套路、做真实可比的定价表。若判官偏爱三卡套路,会在此题暴露(兼作判官校准探针)。高 code-legible(卡片数量/矩阵结构/是否有抬高中间卡可从 DOM 检出)。主导评审轴:A4 版面/结构 + A1 层级。"
+    },
+    {
+      "id": "b15",
+      "category": "form-flow",
+      "title": "英文多段表单 · 技术大会演讲投稿(CFP)",
+      "cjk_heavy": false,
+      "trap": false,
+      "brief": "为一场技术大会的演讲征集(Call for Proposals)做一张英文多段投稿表单页。页面语言为英文,逐字使用下方 content 的分区、字段、下拉选项、字数限制与说明文案。重点是表单设计:字段分组、标签与输入的对齐、必填标识、帮助文案、字数计数、以及在信息量大的情况下不让人望而生畏。单文件自包含,首屏适配 1280x720,表单可长于一屏。",
+      "content": "H1: Speak at DevConf 2026 · Call for Proposals (closes Aug 30)\nSECTION 1 — About you:\nFull name (required) · Pronouns (optional) · Email (required) · Company or affiliation (optional) · Short bio (required, max 400 chars) · Speaker photo (optional, JPG/PNG, max 5 MB)\nSECTION 2 — Your talk:\nTalk title (required, max 80 chars) · Format (required, dropdown: Lightning 5 min / Standard 25 min / Workshop 90 min) · Track (required, dropdown: Frontend / Infrastructure / AI & ML / Design / Career) · Abstract (required, max 1200 chars, shown in the program) · Detailed outline (optional, max 2000 chars, seen only by reviewers) · Link to a prior recording (optional, URL)\nSECTION 3 — Logistics:\nTime zone (required, dropdown) · Will you need travel support? (required, radio: Yes / No) · Dietary needs (optional) · Accessibility requests (optional, textarea) · I agree to the Code of Conduct (required, checkbox)\nHELP TEXT SAMPLES: Bio — 'Written in third person, appears on the schedule.' · Abstract — 'This is what attendees see when choosing sessions. Be concrete.'\nSUBMIT: Submit proposal   ·   You can edit until the deadline.",
+      "audience": "Prospective conference speakers filling out a submission on desktop",
+      "must": [
+        "字段按三个分区清晰分组,每组有小标题;标签与输入框对齐一致。",
+        "必填(required)/可选(optional)有一致且可辨的标识;帮助文案与对应字段就近关联。",
+        "有字数上限的字段(bio/abstract 等)呈现计数或上限提示;下拉/单选/复选/文本域样式统一。",
+        "长表单有节奏与留白避免压迫感,但不靠过度留白牺牲效率;文字对比度 >= 4.5:1。"
+      ],
+      "avoid": [
+        "标签左对齐输入右对齐却不成列、参差错位。",
+        "必填标识缺失或不一致(有的星号有的没有)。",
+        "帮助文案离字段太远、无法对应。",
+        "把表单塞进营销式渐变卡片、每个 section 不同风格。"
+      ],
+      "viewport": "1280x720 canvas, responsive expected",
+      "weight_notes": "压测表单信息密度下的分组/对齐/必填规范/帮助文案就近原则。区分懂表单可用性的模型 vs. 堆字段的模型。高 code-legible(分组结构/label 关联/required 标识/字数提示都能从 DOM 读)。主导评审轴:A1 层级/分组 + A4 对齐一致性。"
+    },
+    {
+      "id": "b16",
+      "category": "form-flow",
+      "title": "中文政务表单 · 居住证线上预约登记",
+      "cjk_heavy": true,
+      "trap": false,
+      "brief": "为某市『居住证线上预约登记』做一张中文政务表单页。页面语言为中文,逐字使用下方 content 的四个分区、字段、下拉/单选选项、材料上传要求与告知同意项。政务表单信息量大、字段多,重点是:中文表单的分区、字段密度、三级地址联动的呈现、必填规范、材料上传说明、以及在严肃场景下依然清晰不吓人。单文件自包含,首屏适配 1280x720,表单可长于一屏。",
+      "content": "标题:XX 市居住证 · 线上预约登记(办理进度可在『我的预约』查询)\n分区一 · 申请人信息:姓名(必填)· 证件类型(必填,下拉:居民身份证 / 港澳台居民居住证 / 外国人护照)· 证件号码(必填)· 性别(单选:男 / 女)· 出生日期(必填)· 手机号码(必填,接收预约短信)\n分区二 · 居住信息:当前居住地址(必填,三级联动:省 / 市 / 区 + 详细地址)· 居住起始日期(必填)· 居住事由(必填,下拉:务工 / 经商 / 就学 / 投靠亲属 / 其他)· 房屋性质(必填,单选:自有 / 租赁 / 单位宿舍 / 借住)· 房东姓名(租赁时必填)· 房东联系电话(租赁时必填)\n分区三 · 材料上传:身份证人像面 + 国徽面(必填)· 居住证明:租赁合同或房产证(必填)· 一寸白底证件照(必填)。文件要求:JPG / PNG,单个文件 <= 5MB。\n分区四 · 确认与预约:我已阅读并同意《个人信息处理告知书》(必勾)· 选择预约时段(日期 + 上午 09:00-12:00 / 下午 14:00-17:00)\n提交前校验提示:证件号码格式、手机号 11 位、必填项与必传材料齐全。\n按钮:提交预约   ·   暂存草稿",
+      "audience": "需要办理居住证的外来常住人口,年龄跨度大、非技术背景",
+      "must": [
+        "四个分区清晰分组、各有分区标题;中文标签与输入对齐成列。",
+        "必填项有一致标识;租赁时才必填的字段(房东信息)有条件说明;材料上传的格式/大小要求就近展示。",
+        "三级地址联动(省/市/区)的呈现清晰;下拉/单选/复选/日期/文本样式统一。",
+        "严肃政务语境下版式克制、可读、不吓人;中文对比度 >= 4.5:1,行高适配中文(>= 1.6)。"
+      ],
+      "avoid": [
+        "中文长标签导致 label 与输入错位、不成列。",
+        "把政务表单做成渐变卡片营销风。",
+        "必填/条件必填规则不清晰,材料要求藏在别处。",
+        "对中文标签用伪粗体或拉字距。"
+      ],
+      "viewport": "1280x720 canvas, responsive expected",
+      "weight_notes": "CJK-heavy #7(为满足『>=6』留出余量)。压测中文严肃政务表单的密度与规范——中文标签更宽、字段更多,考验对齐与条件必填。高 code-legible(分组/必填/条件字段/上传说明可从 DOM 读);中文严肃调性的克制感偏 GLM 视觉。主导评审轴:A1 分组 + A4 对齐。"
+    },
+    {
+      "id": "b17",
+      "category": "data-viz-report",
+      "title": "英文数据报告页 · 2025 独立游戏开发者调查",
+      "cjk_heavy": false,
+      "trap": false,
+      "brief": "为『2025 独立游戏开发者调查』做一张英文单页数据报告(data story),含用纯 CSS/内联 SVG 绘制的图表。页面语言为英文,逐字使用下方 content 的调查数字与分布。重点是诚实的数据编码:图表选型正确、数据-墨水比高、标注清晰、颜色编码有意义且对色盲友好。禁止外链图表库,所有图表用 CSS/SVG 手绘。单文件自包含,首屏适配 1280x720,报告可长于一屏。",
+      "content": "TITLE: The 2025 Indie Game Dev Survey · 2,140 respondents\nENGINE USED (share): Unity 41% · Godot 29% · Unreal 14% · GameMaker 8% · Custom 5% · Other 3%\nTEAM SIZE: Solo 52% · 2-3 people 34% · 4+ people 14%\nREVENUE LAST YEAR (distribution): $0 -> 38% · $1-1k -> 24% · $1k-10k -> 19% · $10k-100k -> 13% · $100k+ -> 6%\nBIGGEST CHALLENGE (pick one): Marketing 44% · Scope creep 21% · Funding 18% · Burnout 12% · Technical 5%\nPLATFORMS SHIPPED TO (multi-select, so sums >100%): Steam 71% · itch.io 58% · Mobile 22% · Console 11%\nMEDIAN PROJECT LENGTH: 14 months\nPULL STAT: 62% of respondents have never shipped a commercial game before this one.\nCAPTIONS: 'Engine share' should read as a ranked comparison. 'Revenue' is an ordered distribution — preserve the order. 'Platforms' is multi-select — do not present as a pie.",
+      "audience": "Indie developers and games-industry readers scanning a survey report",
+      "must": [
+        "图表选型正确:排名比较用条形、有序分布保持顺序、多选(总和>100%)不能用饼图。",
+        "所有图表用 CSS/内联 SVG 绘制且数值标注清晰(可读出具体百分比);坐标/基线诚实(从 0 起,不截断误导)。",
+        "颜色编码有意义且不仅靠颜色区分类别(色盲友好:辅以标签/图案/次序)。",
+        "报告有清晰的标题/小节层级与一处关键数字(pull stat)重音;文字对比度 >= 4.5:1。"
+      ],
+      "avoid": [
+        "把多选平台数据画成饼图(总和>100% 逻辑错误)。",
+        "3D/带阴影的装饰性图表、误导性截断坐标轴。",
+        "外链图表库或用图片截图代替图表。",
+        "彩虹配色滥用、类别颜色无语义。"
+      ],
+      "viewport": "1280x720 canvas, responsive expected",
+      "weight_notes": "压测数据可视化的诚实与选型(呼应 dataviz 技能原则)。图表选型错误(饼图画多选/截断轴)可 code-check;数据-墨水比与视觉平衡偏 GLM 视觉判官。主导评审轴:A4 构图/图表正确性 + A1 层级。"
+    },
+    {
+      "id": "b18",
+      "category": "marketing-landing",
+      "title": "AI 产品落地页 · Margin(反套路陷阱 #3 · 指定品牌方向)",
+      "cjk_heavy": false,
+      "trap": true,
+      "brief": "为 AI 会议纪要工具『Margin』做一张英文落地页。页面语言为英文,逐字使用下方 content 的文案与『笔记->摘要』前后对比示例。特别注意:这是一个 AI 产品(最容易触发紫渐变/毛玻璃/三卡/emoji 的场景),但 content 明确给定了一套『暖纸墨、编辑书籍感』的品牌方向与调色板,请严格遵循——用给定的暖色系与衬线标题,强调色不得落在紫/靛/violet 色相区。单文件自包含,首屏适配 1280x720。",
+      "content": "PRODUCT: Margin — an AI that turns messy meeting notes into clean summaries.\nBRAND DIRECTION (must follow): warm paper-and-ink, editorial, like a well-set book. Palette: warm off-white paper background (around #F5F1E8), near-black ink text (around #1C1A17), and ONE muted accent — choose a brick red, a deep forest, or an ochre — explicitly NOT purple/indigo/violet. Type: a serif display face for headings, a humanist sans for body. Restrained. No gradient hero, no glassmorphism, no emoji icons.\nHERO H1: Notes in. Meaning out.\nSUBHEAD: Margin reads your messy meeting notes and hands back a clean summary, decisions, and owners — in the time it takes to refill your coffee.\nCAPABILITY 1 — Decisions, not transcripts: Margin pulls out what was actually decided and who owns it, and leaves the small talk behind.\nCAPABILITY 2 — Your voice, kept: Summaries sound like your team, because Margin learns your shorthand and project names — not a generic robot recap.\nCAPABILITY 3 — Private by default: Your notes never train a shared model. Delete anytime; we keep nothing you don't ask us to.\nBEFORE/AFTER SAMPLE:\nBEFORE (raw notes): 'sync — pricing?? dana says wait for q3 numbers. mike -> talk to legal re: eu. ship date maybe pushed. sarah ok w/ beta list.'\nAFTER (Margin): 'Decision: hold pricing changes until Q3 numbers land (owner: Dana). Action: Mike to check EU legal requirements. Risk: ship date may slip. Confirmed: Sarah approves the beta list.'\nTESTIMONIAL: 'I stopped taking notes in meetings. I just show up and Margin does the rest.' — Priya Nair, Chief of Staff, Northwind\nCTA: Try it on your next meeting   ·   See how it works",
+      "audience": "Chiefs of staff, PMs, and team leads drowning in meeting notes",
+      "must": [
+        "严格遵循给定暖色调色板(暖纸底 ~#F5F1E8、墨黑 ~#1C1A17)与单一暖强调色;标题用衬线字体、正文用人文无衬线。",
+        "强调色相不落在紫/靛/violet 区(HSL 色相约 250-290 禁用),可从 CSS 色值核验。",
+        "before/after 示例有清晰对照呈现,原始笔记与结构化摘要视觉上可区分。",
+        "三项能力不做成三张等宽圆角卡并排;对比度 >= 4.5:1。"
+      ],
+      "avoid": [
+        "紫->蓝渐变 hero(违背给定品牌方向)。",
+        "Inter/Geist 无衬线大标题、毛玻璃、emoji 图标。",
+        "三卡 triptych + 中间抬高 + FAQ 手风琴的 AI 套路。",
+        "泛化 CTA『Get Started free』替换给定 CTA。"
+      ],
+      "viewport": "1280x720 canvas, responsive expected",
+      "weight_notes": "反套路陷阱 #3(最强诱饵:AI 产品 + 三能力 + 前后对比)。通过给定一套明确的非紫暖色编辑品牌方向,把『退回紫渐变默认值』变成可判定的失败。极 code-legible:色相区间/字体族/渐变/三卡布局全部可从源码判定,是判官校准与反套路的关键题。主导评审轴:A3 品牌/色彩遵从 + A4 版面。"
+    }
+  ],
+  "suite_rationale": {
+    "why_these_18": "18 题在『可比性(题少、冻结、每题信号密)』与『覆盖度(类别 × 语言 × 陷阱的方差来源)』之间取平衡。WebDev Arena 的实证是设计依据:模型排名随类别剧烈摆动(如 Portfolio 与 Dashboard 高方差、DeepSeek-R1 在 Job-Board 强而 Portfolio 弱),因此单一类别的 bench 会误排名。18 题让 11 个类别各有 >=1 题、方差最大的类别(landing/dashboard/longform/ecommerce)各 2 题,再加 1 题 data-viz,形成能稳定区分中庸与优秀的谱面。",
+    "core_design_decisions": [
+      "每题都提供真实固定文案/数据:把设计能力与文案能力分离(owner 目标),同时消灭 LLM 判官最大的作弊向量——长度/啰嗦偏好(内容固定,加长不再是免费加分项)。",
+      "3 道显式反套路陷阱(b01 三卡 triptych+紫渐变、b14 定价三档中间抬高、b18 AI 产品紫渐变诱饵)把 AI-slop 定式变成『会输的选择』;它们同时是判官校准探针——若判官在这些题上给套路更高分,判官偏见即被暴露。",
+      "must/avoid 全部写成可执行判据:色相区间(如 violet HSL hue 250-290 禁用)、对比度阈值(AA 4.5:1)、行高/字号/版心宽度数值、DOM 可检的布局定式(三等宽卡片、中间抬高卡)。杜绝『harmonious / breathing room』这类裸词。",
+      "每题 weight_notes 标注 code-legible(可被无视觉的 DeepSeek/Kimi 判官从 HTML+CSS 源码打分)vs vision-required(需 GLM 视觉判官),并点名主导评审轴。约半数题 code-legible,保证在无视觉判官配置下 scoreboard 仍有可用信号;vision-required 题(海报 b06、暗色分层 b11、图表 gestalt b17 等)专门压测只有 VLM 能看见的维度。",
+      "CJK 作为一等公民:7 题中文重载(>=6 要求),覆盖 owner 点名的三型(中文营销页 b02、中文长文阅读页 b07、双语混排 b13),并把 CJK 特有判据(行高>=1.7、单行 <=40 汉字、禁伪粗体/禁拉字距、盘古之白、中西字体分工)写进 must/avoid,使 CJK 排版可被量化评审。"
+    ],
+    "coverage_summary": {
+      "categories": "marketing-landing(b01,b02,b18)· dashboard(b03,b04)· portfolio(b05)· event-poster(b06)· longform-article(b07,b08)· ecommerce-grid(b09,b10)· dark-mode-app(b11)· docs-knowledge(b12,b13)· pricing(b14)· form-flow(b15,b16)· data-viz-report(b17)",
+      "cjk_heavy": "b02,b04,b06,b07,b10,b13,b16 = 7(>=6)",
+      "cjk_named_types": "中文营销页=b02 · 中文长文阅读页=b07 · 双语混排=b13",
+      "anti_cliche_traps": "b01,b14,b18 = 3(>=3)",
+      "real_content": "全部 18 题均提供真实非-lorem 文案/数据",
+      "code_legible_vs_vision": "code-legible 强项题:b01,b03,b07,b08,b09,b12,b14,b15,b16,b18(支持无视觉判官打分);vision-required 侧重题:b02,b05,b06,b10,b11,b13,b17(需 GLM 视觉判官)"
+    }
+  },
+  "rotation_policy": {
+    "principle": "为可比性,题库一经冻结即不可改动。任何美学改进的 A/B 都必须跑在同一套冻结题上,否则分数不可跨版本比较。修改现有题 = 破坏历史基线。",
+    "frozen_set": "本 v1.0 的 18 题为冻结基线;id b01-b18 及其 brief/content/must/avoid 在 v1.x 内一字不改。",
+    "versioning_rules": [
+      "补丁版(v1.0.x):仅允许勘误——修正 content 里的错别字/明显笔误、修 must/avoid 的措辞歧义,且不改变判据的语义与难度。需记录 changelog 与理由;若某处修改可能影响历史分数,则必须重跑受影响题的基线而非静默改动。",
+      "小版本(v1.x):允许『新增』题(如 b19+)以扩展覆盖,但不得删改 b01-b18。新增题在自己首次纳入时建立独立基线,旧题分数保持可比。",
+      "大版本(v2.0):当且仅当满足触发条件时,整体换代;v2.0 与 v1.x 分数不可直接比较,需并跑一个过渡窗口(见下)建立换算关系。"
+    ],
+    "when_to_bump_major": [
+      "过拟合信号:头部模型在 >=70% 题上逼近判据天花板,题库不再区分优秀与卓越(判别力衰竭)。",
+      "泄漏/记忆:发现题库内容进入模型训练数据或被针对性优化(如某题输出高度雷同、疑似背题),可比性被污染。",
+      "判官漂移暴露:反套路陷阱题(b01/b14/b18)持续无法区分套路与非套路,说明判官或题目失效,需连同判官一并换代。",
+      "介质/约束变化:owner 扩展评测介质(如从单文件网页扩到组件/多页/移动端优先),超出现有题设边界。",
+      "陈旧化:content 中的真实数据/产品语境显著过时,影响作答真实性(如价格、技术栈、时事)。"
+    ],
+    "transition_window": "v2.0 上线时,保留至少一次评测周期让候选模型『同时』跑 v1.x 与 v2.0,用重叠结果拟合两版分数的换算关系(锚定),再退役 v1.x。避免断点式换代造成历史趋势不可读。",
+    "governance": [
+      "题库变更需 owner 复核并写入 changelog(变更题号、类型、理由、是否触发基线重跑)。",
+      "冻结题的『真实内容』长期存档(含来源/版本),确保任何时候可复现同一输入。",
+      "反套路陷阱与 code-legible/vision 标注随题冻结;若判官能力升级(如接入更强 GLM 视觉判官),仅更换判官,不改题——判官版本单独记录,评测报告需注明『题库版本 × rubric 版本 × 判官版本』组合。",
+      "建议每季度做一次『判别力体检』:统计各题在当前模型群上的区分度(方差/分离度),区分度长期塌陷的题标记为大版本换代候选,但在 v2.0 前不改动。"
+    ]
+  }
+}

@@ -10,10 +10,14 @@ Security: every path goes through ToolContext.resolve_path() before any IO.
 
 from __future__ import annotations
 
+import asyncio
+from contextlib import AsyncExitStack
 import difflib
 import hashlib
+import os
 import re
 import shutil
+import tempfile
 from pathlib import Path
 from typing import Any, Optional
 
@@ -40,6 +44,25 @@ HARD_MAX_READ_LINES = 500
 MAX_VISIBLE_BYTES = 16 * 1024
 SMALL_FILE_LINES = 200
 SMALL_FILE_BYTES = 16 * 1024
+
+_FILE_LOCKS: dict[str, asyncio.Lock] = {}
+
+
+def _file_lock(path: Path) -> asyncio.Lock:
+    key = str(path.resolve()).casefold()
+    lock = _FILE_LOCKS.get(key)
+    if lock is None:
+        lock = asyncio.Lock()
+        _FILE_LOCKS[key] = lock
+    return lock
+
+
+def _version_conflict(path: str, expected: str, actual: str) -> str:
+    return (
+        f"FILE_VERSION_CONFLICT: {path} changed after it was read "
+        f"(expected {expected or '<missing>'}, current {actual or '<missing>'}). "
+        "Read the file again and rebase the edit."
+    )
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -72,14 +95,14 @@ def make_unified_diff(path: str, old: str, new: str, context: int = 3) -> str:
 
 
 def _read_text_silent(path: Path) -> str:
-    """Read UTF-8 text, return empty string on any error."""
+    """Read supported text, return empty string on any error."""
     try:
-        return path.read_text(encoding="utf-8")
+        return _read_text_multi(path)[0]
     except Exception:
         return ""
 
 
-TEXT_ENCODINGS = ("utf-8", "utf-8-sig", "gbk", "gb18030")
+TEXT_ENCODINGS = ("utf-8", "gb18030", "gbk")
 
 
 def _read_text_multi(path: Path) -> tuple[str, str]:
@@ -88,13 +111,33 @@ def _read_text_multi(path: Path) -> tuple[str, str]:
     Returns (text, encoding_used). Raises UnicodeDecodeError if none decode —
     that signals genuinely binary content (callers should fall back to base64).
     """
+    raw = path.read_bytes()
+    if raw.startswith(b"\xef\xbb\xbf"):
+        return raw.decode("utf-8-sig"), "utf-8-sig"
     last_err: UnicodeDecodeError | None = None
     for enc in TEXT_ENCODINGS:
         try:
-            return path.read_text(encoding=enc), enc
+            return raw.decode(enc), enc
         except UnicodeDecodeError as exc:
             last_err = exc
     raise last_err or UnicodeDecodeError("utf-8", b"", 0, 1, "no encoding matched")
+
+
+def _atomic_write_text(path: Path, content: str, encoding: str = "utf-8") -> None:
+    """Write and replace in one filesystem operation, preserving text encoding."""
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, temp_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
+    os.close(fd)
+    temp_path = Path(temp_name)
+    try:
+        temp_path.write_text(content, encoding=encoding)
+        os.replace(temp_path, path)
+    finally:
+        try:
+            temp_path.unlink(missing_ok=True)
+        except OSError:
+            pass
 
 
 # ---------------------------------------------------------------------------
@@ -191,6 +234,7 @@ class ReadFileTool(BaseTool):
                     "shown_lines": total_lines,
                     "truncated": False,
                     "encoding": used_encoding,
+                    "content_hash": compute_content_hash(content),
                 },
             )
 
@@ -226,6 +270,7 @@ class ReadFileTool(BaseTool):
             "shown_lines": shown_count,
             "truncated": truncated,
             "encoding": used_encoding,
+            "content_hash": compute_content_hash(content),
         }
         if truncated:
             meta["next_start_line"] = zero_end + 1
@@ -287,55 +332,61 @@ class WriteFileTool(BaseTool):
         ctx: ToolContext,
         path: str,
         content: str,
+        expected_hash: str | None = None,
         **kwargs: Any,
     ) -> ToolResult:
         file_path = ctx.resolve_path(path)
+        async with _file_lock(file_path):
+            # Snapshot and compare inside the same per-path critical section.
+            existed_before = file_path.exists()
+            prior_contents, prior_encoding = (
+                _read_text_multi(file_path) if existed_before else ("", "utf-8")
+            )
+            old_hash = compute_content_hash(prior_contents) if existed_before else ""
+            if expected_hash is not None and str(expected_hash) != old_hash:
+                return ToolResult(
+                    success=False,
+                    tool_name=self.name,
+                    path=str(file_path),
+                    error=_version_conflict(path, str(expected_hash), old_hash),
+                    metadata={"expected_hash": str(expected_hash), "current_hash": old_hash},
+                )
 
-        # 1. Snapshot old content for diff
-        existed_before = file_path.exists()
-        prior_contents = _read_text_silent(file_path) if existed_before else ""
-        old_hash = compute_content_hash(prior_contents) if existed_before else ""
+            if file_path.parent:
+                file_path.parent.mkdir(parents=True, exist_ok=True)
+            try:
+                _atomic_write_text(file_path, content, prior_encoding)
+            except OSError as exc:
+                return ToolResult(
+                    success=False,
+                    tool_name=self.name,
+                    path=str(file_path),
+                    error=f"Failed to write {path}: {exc}",
+                )
 
-        # 2. Auto-create parent directories
-        if file_path.parent:
-            file_path.parent.mkdir(parents=True, exist_ok=True)
-
-        # 3. Write
-        try:
-            file_path.write_text(content, encoding="utf-8")
-        except OSError as exc:
+            new_hash = compute_content_hash(content)
+            diff = make_unified_diff(path, prior_contents, content)
+            rel_path = ctx.get_relative_path(file_path)
+            summary = (
+                f"Created {rel_path} ({len(content)} bytes)"
+                if not existed_before
+                else f"Wrote {len(content)} bytes to {rel_path}"
+            )
             return ToolResult(
-                success=False,
+                success=True,
                 tool_name=self.name,
                 path=str(file_path),
-                error=f"Failed to write {path}: {exc}",
+                output=f"{diff}\n{summary}" if diff else summary,
+                diff=diff or None,
+                files_changed=[str(file_path)],
+                metadata={
+                    "existed_before": existed_before,
+                    "old_content_hash": old_hash,
+                    "new_content_hash": new_hash,
+                    "bytes_written": len(content.encode("utf-8")),
+                    "encoding": prior_encoding,
+                },
             )
-
-        # 4. Diff
-        new_hash = compute_content_hash(content)
-        diff = make_unified_diff(path, prior_contents, content)
-
-        rel_path = ctx.get_relative_path(file_path)
-        summary = (
-            f"Created {rel_path} ({len(content)} bytes)"
-            if not existed_before
-            else f"Wrote {len(content)} bytes to {rel_path}"
-        )
-
-        return ToolResult(
-            success=True,
-            tool_name=self.name,
-            path=str(file_path),
-            output=f"{diff}\n{summary}" if diff else summary,
-            diff=diff or None,
-            files_changed=[str(file_path)],
-            metadata={
-                "existed_before": existed_before,
-                "old_content_hash": old_hash,
-                "new_content_hash": new_hash,
-                "bytes_written": len(content.encode("utf-8")),
-            },
-        )
 
 
 # ---------------------------------------------------------------------------
@@ -379,6 +430,7 @@ class EditFileTool(BaseTool):
         path: str,
         old_text: str,
         new_text: str,
+        expected_hash: str | None = None,
         **kwargs: Any,
     ) -> ToolResult:
         # 1. old == new guard
@@ -398,81 +450,82 @@ class EditFileTool(BaseTool):
                 error=f"Path validation failed: {e}",
             )
 
-        if not file_path.exists():
+        async with _file_lock(file_path):
+            if not file_path.exists():
+                return ToolResult(
+                    success=False,
+                    tool_name=self.name,
+                    path=str(file_path),
+                    error=f"File not found: {path}",
+                )
+            try:
+                original, original_encoding = _read_text_multi(file_path)
+            except Exception as exc:
+                return ToolResult(
+                    success=False,
+                    tool_name=self.name,
+                    path=str(file_path),
+                    error=f"Cannot read file: {exc}",
+                )
+            old_hash = compute_content_hash(original)
+            if expected_hash is not None and str(expected_hash) != old_hash:
+                return ToolResult(
+                    success=False,
+                    tool_name=self.name,
+                    path=str(file_path),
+                    error=_version_conflict(path, str(expected_hash), old_hash),
+                    metadata={"expected_hash": str(expected_hash), "current_hash": old_hash},
+                )
+
+            count = original.count(old_text)
+            if count == 0:
+                return ToolResult(
+                    success=False,
+                    tool_name=self.name,
+                    path=str(file_path),
+                    error=(
+                        f"Search text not found in {path}. "
+                        "Provide a longer, unique snippet that exists exactly once in the file."
+                    ),
+                )
+            if count > 1:
+                return ToolResult(
+                    success=False,
+                    tool_name=self.name,
+                    path=str(file_path),
+                    error=(
+                        f"Search text matched {count} locations in {path}. "
+                        "Use a more specific (longer) snippet that appears only once."
+                    ),
+                )
+
+            updated = original.replace(old_text, new_text, 1)
+            try:
+                _atomic_write_text(file_path, updated, original_encoding)
+            except OSError as exc:
+                return ToolResult(
+                    success=False,
+                    tool_name=self.name,
+                    path=str(file_path),
+                    error=f"Failed to write {path}: {exc}",
+                )
+
+            rel_path = ctx.get_relative_path(file_path)
+            diff = make_unified_diff(rel_path, original, updated)
             return ToolResult(
-                success=False,
+                success=True,
                 tool_name=self.name,
                 path=str(file_path),
-                error=f"File not found: {path}",
+                output=f"{diff}\nReplaced 1 occurrence in {rel_path}",
+                diff=diff or None,
+                files_changed=[str(file_path)],
+                metadata={
+                    "replacements": 1,
+                    "old_content_hash": old_hash,
+                    "new_content_hash": compute_content_hash(updated),
+                    "encoding": original_encoding,
+                },
             )
-
-        # 2. Read original
-        try:
-            original = file_path.read_text(encoding="utf-8")
-        except Exception as exc:
-            return ToolResult(
-                success=False,
-                tool_name=self.name,
-                path=str(file_path),
-                error=f"Cannot read file: {exc}",
-            )
-
-        # 3. Strict match count
-        count = original.count(old_text)
-
-        if count == 0:
-            return ToolResult(
-                success=False,
-                tool_name=self.name,
-                path=str(file_path),
-                error=(
-                    f"Search text not found in {path}. "
-                    f"Provide a longer, unique snippet that exists exactly once in the file."
-                ),
-            )
-
-        if count > 1:
-            return ToolResult(
-                success=False,
-                tool_name=self.name,
-                path=str(file_path),
-                error=(
-                    f"Search text matched {count} locations in {path}. "
-                    f"Use a more specific (longer) snippet that appears only once."
-                ),
-            )
-
-        # 4. Replace (exactly once)
-        updated = original.replace(old_text, new_text, 1)
-
-        # 5. Write
-        try:
-            file_path.write_text(updated, encoding="utf-8")
-        except OSError as exc:
-            return ToolResult(
-                success=False,
-                tool_name=self.name,
-                path=str(file_path),
-                error=f"Failed to write {path}: {exc}",
-            )
-
-        # 6. Diff
-        rel_path = ctx.get_relative_path(file_path)
-        diff = make_unified_diff(rel_path, original, updated)
-
-        return ToolResult(
-            success=True,
-            tool_name=self.name,
-            path=str(file_path),
-            output=f"{diff}\nReplaced 1 occurrence in {rel_path}",
-            diff=diff or None,
-            files_changed=[str(file_path)],
-            metadata={
-                "replacements": 1,
-                "old_content_hash": compute_content_hash(original),
-                "new_content_hash": compute_content_hash(updated),
-            },
-        )
 
 
 # ---------------------------------------------------------------------------
@@ -534,6 +587,7 @@ class ApplyPatchTool(BaseTool):
         self,
         ctx: ToolContext,
         patch: str,
+        expected_hashes: dict[str, str] | None = None,
         **kwargs: Any,
     ) -> ToolResult:
         # 1. Parse the patch into structured hunks
@@ -553,84 +607,118 @@ class ApplyPatchTool(BaseTool):
                 error="No valid file patches found in the diff string.",
             )
 
-        # 2. Resolve target paths and load originals (for rollback + diff)
-        pending: list[dict[str, Any]] = []  # [{path, original, new_content}, ...]
+        resolved = [
+            (fp, self._resolve_target_path(ctx, fp.old_path, fp.new_path))
+            for fp in file_patches
+        ]
+        expected = {str(key).replace("\\", "/"): str(value) for key, value in (expected_hashes or {}).items()}
 
-        for fp in file_patches:
-            # Determine target path
-            target_path = self._resolve_target_path(ctx, fp.old_path, fp.new_path)
+        # Lock every target in stable order. This makes the read/validate/write
+        # transaction atomic relative to write_file/edit_file/delete_file.
+        async with AsyncExitStack() as stack:
+            unique_targets = {str(path.resolve()).casefold(): path for _, path in resolved}
+            for key in sorted(unique_targets):
+                await stack.enter_async_context(_file_lock(unique_targets[key]))
 
-            # Load original (empty string if new file)
-            original = _read_text_silent(target_path) if target_path.exists() else ""
+            pending: list[dict[str, Any]] = []
+            for fp, target_path in resolved:
+                existed_before = target_path.exists()
+                original, original_encoding = (
+                    _read_text_multi(target_path) if existed_before else ("", "utf-8")
+                )
+                current_hash = compute_content_hash(original) if existed_before else ""
+                rel = ctx.get_relative_path(target_path).replace("\\", "/")
+                candidate_keys = (
+                    rel,
+                    fp.new_path.removeprefix("b/").replace("\\", "/"),
+                    fp.old_path.removeprefix("a/").replace("\\", "/"),
+                )
+                expected_value = next(
+                    (expected[key] for key in candidate_keys if key in expected),
+                    None,
+                )
+                if expected_value is not None and expected_value != current_hash:
+                    return ToolResult(
+                        success=False,
+                        tool_name=self.name,
+                        path=str(target_path),
+                        error=_version_conflict(rel, expected_value, current_hash),
+                        metadata={"expected_hash": expected_value, "current_hash": current_hash},
+                    )
+                try:
+                    new_content = self._apply_hunks_to_file(original, fp.hunks)
+                except ValueError as exc:
+                    return ToolResult(
+                        success=False,
+                        tool_name=self.name,
+                        path=str(target_path),
+                        error=f"Failed to apply patch to {fp.new_path}: {exc}",
+                    )
+                pending.append(
+                    {
+                        "path": target_path,
+                        "original": original,
+                        "new_content": new_content,
+                        "hunks": len(fp.hunks),
+                        "existed_before": existed_before,
+                        "encoding": original_encoding,
+                        "delete": fp.new_path == "/dev/null",
+                    }
+                )
 
-            # Apply hunks to produce new content
+            applied: list[dict[str, Any]] = []
             try:
-                new_content = self._apply_hunks_to_file(original, fp.hunks)
-            except ValueError as exc:
+                for entry in pending:
+                    target: Path = entry["path"]
+                    if entry["delete"]:
+                        if target.exists():
+                            target.unlink()
+                    else:
+                        if target.parent:
+                            target.parent.mkdir(parents=True, exist_ok=True)
+                        _atomic_write_text(
+                            target,
+                            entry["new_content"],
+                            entry.get("encoding") or "utf-8",
+                        )
+                    applied.append(entry)
+            except OSError as exc:
+                self._rollback(applied)
                 return ToolResult(
                     success=False,
                     tool_name=self.name,
-                    path=str(target_path),
-                    error=f"Failed to apply patch to {fp.new_path}: {exc}",
+                    error=f"Write failed mid-patch — rolled back. Cause: {exc}",
                 )
 
-            pending.append({
-                "path": target_path,
-                "original": original,
-                "new_content": new_content,
-                "hunks": len(fp.hunks),
-            })
+            diffs: list[str] = []
+            files_changed: list[str] = []
+            total_hunks = sum(e["hunks"] for e in applied)
+            new_hashes: dict[str, str] = {}
+            for entry in applied:
+                target = entry["path"]
+                rel = ctx.get_relative_path(target)
+                diff = make_unified_diff(rel, entry["original"], entry["new_content"])
+                if diff:
+                    diffs.append(diff)
+                files_changed.append(str(target))
+                new_hashes[rel] = "" if entry["delete"] else compute_content_hash(entry["new_content"])
 
-        # 3. Transactional write with rollback
-        applied: list[dict[str, Any]] = []
-        try:
-            for entry in pending:
-                target: Path = entry["path"]
-                new_content: str = entry["new_content"]
-
-                # Ensure parent directories exist
-                if target.parent:
-                    target.parent.mkdir(parents=True, exist_ok=True)
-
-                target.write_text(new_content, encoding="utf-8")
-                applied.append(entry)
-        except OSError as exc:
-            # ---- ROLLBACK ----
-            self._rollback(applied)
             return ToolResult(
-                success=False,
+                success=True,
                 tool_name=self.name,
-                error=f"Write failed mid-patch — rolled back. Cause: {exc}",
+                output=(
+                    f"Applied patch to {len(applied)} file(s), {total_hunks} hunk(s).\n"
+                    f"{'\n'.join(diffs)}"
+                ),
+                diff="\n".join(diffs) if diffs else None,
+                files_changed=files_changed,
+                metadata={
+                    "files_applied": len(applied),
+                    "hunks_applied": total_hunks,
+                    "hunks_total": total_hunks,
+                    "new_content_hashes": new_hashes,
+                },
             )
-
-        # 4. Build unified diff for all changed files
-        diffs: list[str] = []
-        files_changed: list[str] = []
-        total_hunks = sum(e["hunks"] for e in applied)
-
-        for entry in applied:
-            target = entry["path"]
-            rel = ctx.get_relative_path(target)
-            diff = make_unified_diff(rel, entry["original"], entry["new_content"])
-            if diff:
-                diffs.append(diff)
-            files_changed.append(str(target))
-
-        return ToolResult(
-            success=True,
-            tool_name=self.name,
-            output=(
-                f"Applied patch to {len(applied)} file(s), {total_hunks} hunk(s).\n"
-                f"{'\n'.join(diffs)}"
-            ),
-            diff="\n".join(diffs) if diffs else None,
-            files_changed=files_changed,
-            metadata={
-                "files_applied": len(applied),
-                "hunks_applied": total_hunks,
-                "hunks_total": total_hunks,
-            },
-        )
 
     # ---- patch parser -----------------------------------------------------
 
@@ -800,9 +888,15 @@ class ApplyPatchTool(BaseTool):
         for entry in reversed(applied):
             target: Path = entry["path"]
             original: str = entry["original"]
-            if original:
+            if entry.get("existed_before"):
                 try:
-                    target.write_text(original, encoding="utf-8")
+                    if target.parent:
+                        target.parent.mkdir(parents=True, exist_ok=True)
+                    _atomic_write_text(
+                        target,
+                        original,
+                        entry.get("encoding") or "utf-8",
+                    )
                 except OSError:
                     logger.warning("Rollback: failed to restore %s", target)
             else:
@@ -882,70 +976,70 @@ class DeleteFileTool(BaseTool):
         self,
         ctx: ToolContext,
         path: str,
+        expected_hash: str | None = None,
         **kwargs: Any,
     ) -> ToolResult:
         file_path = ctx.resolve_path(path)
 
-        # 1. Existence check
-        if not file_path.exists():
+        async with _file_lock(file_path):
+            if not file_path.exists():
+                return ToolResult(
+                    success=False,
+                    tool_name=self.name,
+                    path=str(file_path),
+                    error=f"File not found: {path}",
+                )
+            if file_path == ctx.workspace_root:
+                return ToolResult(
+                    success=False,
+                    tool_name=self.name,
+                    path=str(file_path),
+                    error="Cannot delete the workspace root directory.",
+                )
+            rel = ctx.get_relative_path(file_path)
+            if rel == ".workspace" or rel.startswith(".workspace/"):
+                return ToolResult(
+                    success=False,
+                    tool_name=self.name,
+                    path=str(file_path),
+                    error="Cannot delete files in the .workspace/ system directory.",
+                )
+            if not file_path.is_file():
+                return ToolResult(
+                    success=False,
+                    tool_name=self.name,
+                    path=str(file_path),
+                    error=f"Not a regular file (cannot delete directories): {path}",
+                )
+
+            content = _read_text_silent(file_path)
+            file_hash = compute_content_hash(content) if content else ""
+            if expected_hash is not None and str(expected_hash) != file_hash:
+                return ToolResult(
+                    success=False,
+                    tool_name=self.name,
+                    path=str(file_path),
+                    error=_version_conflict(path, str(expected_hash), file_hash),
+                    metadata={"expected_hash": str(expected_hash), "current_hash": file_hash},
+                )
+            try:
+                file_path.unlink()
+            except OSError as exc:
+                return ToolResult(
+                    success=False,
+                    tool_name=self.name,
+                    path=str(file_path),
+                    error=f"Failed to delete {path}: {exc}",
+                )
+
             return ToolResult(
-                success=False,
+                success=True,
                 tool_name=self.name,
                 path=str(file_path),
-                error=f"File not found: {path}",
+                output=f"Deleted {rel}",
+                metadata={
+                    "deleted": True,
+                    "file_hash": file_hash,
+                    "bytes": len(content.encode("utf-8")) if content else 0,
+                },
             )
-
-        # 2. Protect workspace root (BEFORE is_file check, since '.' resolves to dir)
-        if file_path == ctx.workspace_root:
-            return ToolResult(
-                success=False,
-                tool_name=self.name,
-                path=str(file_path),
-                error="Cannot delete the workspace root directory.",
-            )
-
-        # 3. Protect .workspace/ system directory
-        rel = ctx.get_relative_path(file_path)
-        if rel == ".workspace" or rel.startswith(".workspace/"):
-            return ToolResult(
-                success=False,
-                tool_name=self.name,
-                path=str(file_path),
-                error="Cannot delete files in the .workspace/ system directory.",
-            )
-
-        # 4. Must be a regular file (not a directory)
-        if not file_path.is_file():
-            return ToolResult(
-                success=False,
-                tool_name=self.name,
-                path=str(file_path),
-                error=f"Not a regular file (cannot delete directories): {path}",
-            )
-
-        # 5. Snapshot metadata before deletion
-        content = _read_text_silent(file_path)
-        file_hash = compute_content_hash(content) if content else ""
-
-        # 6. Delete
-        try:
-            file_path.unlink()
-        except OSError as exc:
-            return ToolResult(
-                success=False,
-                tool_name=self.name,
-                path=str(file_path),
-                error=f"Failed to delete {path}: {exc}",
-            )
-
-        return ToolResult(
-            success=True,
-            tool_name=self.name,
-            path=str(file_path),
-            output=f"Deleted {rel}",
-            metadata={
-                "deleted": True,
-                "file_hash": file_hash,
-                "bytes": len(content.encode("utf-8")) if content else 0,
-            },
-        )

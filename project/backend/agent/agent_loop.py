@@ -29,7 +29,14 @@ from agent.model_adapter import (
     ToolDefinition,
 )
 from agent.message_sanitizer import sanitize_model_messages
+from agent.tool_registry import ToolRegistry
 from agent.tool_executor import ToolCallRequest, ToolCallResult, ToolExecutor
+from agent.runtime_v2.contracts import RuntimeEndReason, RuntimeStatus
+from agent.runtime_v2.service import (
+    RuntimeAlreadyRunning,
+    RuntimeLeaseLost,
+    RuntimeService,
+)
 from core.config import settings
 from core.errors import AgentError
 from core.logging import get_logger
@@ -197,6 +204,11 @@ class AgentLoop:
         arguments = pending.get("arguments")
         if not isinstance(arguments, dict):
             arguments = {}
+        snapshot = interaction.get("execution_snapshot")
+        if not isinstance(snapshot, dict):
+            # Backward compatibility with approval records created while the
+            # execution snapshot still lived inside pending_tool.
+            snapshot = pending
 
         choice = str(response.get("choice") or "")
         if choice != "approve":
@@ -233,6 +245,17 @@ class AgentLoop:
                 permission_mode=permission_mode,
                 directory_access_mode=directory_access_mode,
                 confirmed=True,
+                allowed_tools=[
+                    str(item) for item in snapshot.get("allowed_tools", []) if item
+                ],
+                profile_id=str(snapshot.get("profile_id") or "chat"),
+                profile_version=int(snapshot.get("profile_version") or 1),
+                registration_generation=int(
+                    snapshot.get("registration_generation") or 0
+                ),
+                registration_identity=str(
+                    snapshot.get("registration_identity") or ""
+                ),
             )
         )
         result.arguments = arguments
@@ -305,6 +328,19 @@ class AgentLoop:
         segment_stats: dict[str, int] = {}
         thinking_step_id: str | None = None
         thinking_step_started_at: float = 0.0
+        runtime_service = RuntimeService()
+        runtime_handle = None
+        runtime_step_id: uuid.UUID | None = None
+        runtime_heartbeat_stop = asyncio.Event()
+        runtime_heartbeat_task: asyncio.Task | None = None
+        runtime_heartbeat_error: Exception | None = None
+        runtime_final_status = RuntimeStatus.FAILED.value
+        runtime_end_reason = RuntimeEndReason.RUNTIME_ERROR.value
+        runtime_error: dict[str, Any] | None = None
+        from agent.runtime_v2.scopes import build_scope_stack, resolve_agent_profile
+
+        resolved_profile = resolve_agent_profile(chat_mode)
+        turn_scope = None
 
         def _now_iso() -> str:
             return datetime.now(timezone.utc).isoformat()
@@ -426,7 +462,74 @@ class AgentLoop:
             for item in (resources or [])
         ]
 
+        async def _runtime_heartbeat_guard() -> None:
+            nonlocal runtime_heartbeat_error
+            if runtime_handle is None:
+                return
+            try:
+                await runtime_service.heartbeat_loop(
+                    runtime_handle, runtime_heartbeat_stop
+                )
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:  # a lost fence must stop stale side effects
+                runtime_heartbeat_error = exc
+                stop_event.set()
+                logger.error("Agent runtime heartbeat failed: %s", exc)
+
         try:
+            try:
+                if settings.runtime_v2_enabled:
+                    runtime_handle = await runtime_service.start_turn(
+                        conversation_id,
+                        agent_profile={
+                            "profile_id": resolved_profile.profile_id,
+                            "profile_version": resolved_profile.version,
+                            "model": model_id,
+                            "chat_mode": chat_mode,
+                            "context_profile": context_profile,
+                        },
+                        metadata={
+                            "workspace_id": workspace_id,
+                            "permission_mode": permission_mode,
+                            "directory_access_mode": directory_access_mode,
+                        },
+                    )
+            except RuntimeAlreadyRunning as exc:
+                yield sse_event(
+                    "runtime_conflict",
+                    {
+                        "conversation_id": conversation_id,
+                        "code": "RUNTIME_ALREADY_RUNNING",
+                        "detail": str(exc),
+                        "recoverable": True,
+                    },
+                )
+                yield sse_event(
+                    "error",
+                    {
+                        "detail": str(exc),
+                        "code": "RUNTIME_ALREADY_RUNNING",
+                        "recoverable": True,
+                        "stage": "runtime_admission",
+                    },
+                )
+                return
+            if runtime_handle is not None:
+                runtime_heartbeat_task = asyncio.create_task(
+                    _runtime_heartbeat_guard(),
+                    name=f"runtime-heartbeat-{runtime_handle.turn_id}",
+                )
+                yield sse_event(
+                    "runtime_turn_start",
+                    {
+                        "conversation_id": conversation_id,
+                        "turn_id": str(runtime_handle.turn_id),
+                        "turn_ordinal": runtime_handle.ordinal,
+                        "fence": runtime_handle.fence,
+                        "status": RuntimeStatus.RUNNING.value,
+                    },
+                )
             yield sse_event("message_start", {"message_id": loop_id})
 
             # Build initial context
@@ -439,6 +542,22 @@ class AgentLoop:
                 system_prompt=system_prompt,
                 chat_mode=chat_mode,
             )
+            turn_scope = build_scope_stack(
+                profile_id=resolved_profile.profile_id,
+                root_tools={tool.name for tool in context.tools},
+                workspace_id=workspace_id,
+                permission_mode=permission_mode,
+                directory_access_mode=directory_access_mode,
+            )
+            if turn_scope.prompt_contributions:
+                profile_block = "\n".join(
+                    f"- {item}" for item in turn_scope.prompt_contributions
+                )
+                context.system_prompt = (
+                    f"{context.system_prompt}\n\n"
+                    f"[Agent Profile: {resolved_profile.profile_id}@{resolved_profile.version}]\n"
+                    f"{profile_block}"
+                )
             yield sse_event(
                 "context_status",
                 self._context_status_payload(context, phase="context_built"),
@@ -454,7 +573,19 @@ class AgentLoop:
             for round_num in range(self.config.max_rounds):
                 exhausted_after_tools = False
                 if stop_event.is_set():
-                    yield sse_event("aborted", {"reason": "user_request"})
+                    if runtime_heartbeat_error is not None:
+                        runtime_final_status = RuntimeStatus.FAILED.value
+                        runtime_end_reason = RuntimeEndReason.LEASE_LOST.value
+                        runtime_error = {
+                            "code": "RUNTIME_LEASE_LOST",
+                            "message": str(runtime_heartbeat_error),
+                        }
+                        abort_reason = "runtime_lease_lost"
+                    else:
+                        runtime_final_status = RuntimeStatus.CANCELLED.value
+                        runtime_end_reason = RuntimeEndReason.USER_CANCELLED.value
+                        abort_reason = "user_request"
+                    yield sse_event("aborted", {"reason": abort_reason})
                     return
 
                 # ── Check for human interaction pause(s) ──────────────
@@ -465,6 +596,19 @@ class AgentLoop:
                 while self.is_waiting(conversation_id):
                     # Yield interaction card to frontend
                     interaction = self.get_interaction(conversation_id) or {}
+                    if runtime_handle is not None:
+                        await runtime_service.set_status(
+                            runtime_handle,
+                            RuntimeStatus.WAITING_USER.value,
+                            payload={
+                                "interaction_id": interaction.get("id", ""),
+                                "type": interaction.get("type", ""),
+                                "title": interaction.get("title", ""),
+                                "description": interaction.get("description", ""),
+                                "options": interaction.get("options", []),
+                                "payload": interaction.get("payload"),
+                            },
+                        )
                     yield sse_event("interaction_required", {
                         "interaction_id": interaction.get("id", ""),
                         "type": interaction.get("type", ""),
@@ -482,6 +626,8 @@ class AgentLoop:
                         await pe.wait()
                     # Check if cancelled
                     if stop_event.is_set():
+                        runtime_final_status = RuntimeStatus.CANCELLED.value
+                        runtime_end_reason = RuntimeEndReason.INTERACTION_CANCELLED.value
                         yield sse_event("aborted", {"reason": "interaction_cancelled"})
                         return
                     # Get user response
@@ -491,6 +637,12 @@ class AgentLoop:
                         "choice": response.get("choice", ""),
                         "message": response.get("message", ""),
                     })
+                    if runtime_handle is not None:
+                        await runtime_service.set_status(
+                            runtime_handle,
+                            RuntimeStatus.RUNNING.value,
+                            payload={"resumed_from": interaction.get("type", "interaction")},
+                        )
                     # Inject response as context for the next round
                     resp_text = response.get("choice", "custom")
                     if response.get("message"):
@@ -562,6 +714,111 @@ class AgentLoop:
                     ]
                 self._ensure_context_within_limit(context, effective_prompt)
 
+                # Capture the exact request *shape* before provider I/O. Raw
+                # prompts and credentials are not duplicated into the audit row.
+                if runtime_handle is not None:
+                    runtime_step_id = await runtime_service.start_step(
+                        runtime_handle,
+                        ordinal=round_num + 1,
+                        model=model_id,
+                        provider=str(adapter.PROVIDER_NAME or "").lower(),
+                    )
+                    model_messages = [
+                        message.model_dump(mode="json")
+                        if hasattr(message, "model_dump")
+                        else message
+                        for message in round_messages
+                    ]
+                    model_tools = [
+                        tool.model_dump(mode="json")
+                        if hasattr(tool, "model_dump")
+                        else tool
+                        for tool in context.tools
+                    ]
+                    prepared_tokens = estimate_tokens(effective_prompt) + estimate_tokens(
+                        model_messages
+                    ) + estimate_tokens(model_tools)
+                    await runtime_service.record_prepared_request(
+                        runtime_handle,
+                        step_id=runtime_step_id,
+                        model=model_id,
+                        provider=str(adapter.PROVIDER_NAME or "").lower(),
+                        system_prompt=effective_prompt,
+                        messages=model_messages,
+                        tools=model_tools,
+                        estimated_tokens=prepared_tokens,
+                        context_epoch=round_num,
+                        history_bounds={
+                            "from_index": 0 if model_messages else None,
+                            "through_index": len(model_messages) - 1
+                            if model_messages
+                            else None,
+                            "first_role": model_messages[0].get("role")
+                            if model_messages and isinstance(model_messages[0], dict)
+                            else None,
+                            "last_role": model_messages[-1].get("role")
+                            if model_messages and isinstance(model_messages[-1], dict)
+                            else None,
+                        },
+                        generation={
+                            "enable_thinking": self.config.enable_thinking
+                            if enable_thinking is None
+                            else enable_thinking,
+                            "json_mode": self.config.json_mode,
+                            "chat_mode": chat_mode,
+                            "profile_id": resolved_profile.profile_id,
+                            "profile_version": resolved_profile.version,
+                            "tool_registration_generation": ToolRegistry().generation,
+                            "adapter": adapter.__class__.__name__,
+                            "provider_protocol": "openai-compatible-chat",
+                            "request_variant": "thinking-tools"
+                            if self.config.enable_thinking
+                            else "tools",
+                        },
+                    )
+                    # Shadow compaction never mutates the live 256K request. It
+                    # records pair-aware decisions so active compaction can be
+                    # enabled only after production evidence says it is safe.
+                    try:
+                        from agent.runtime_v2.compaction import CompactionService
+
+                        compaction_service = CompactionService()
+                        compaction = (
+                            await compaction_service.plan_and_record_shadow(
+                                handle=runtime_handle,
+                                step_id=runtime_step_id,
+                                messages=model_messages,
+                                token_before=prepared_tokens,
+                            )
+                            if settings.compaction_shadow_enabled
+                            and compaction_service.should_plan_shadow(prepared_tokens)
+                            else None
+                        )
+                        if compaction is not None:
+                            committed = await compaction_service.commit_and_record_shadow(
+                                handle=runtime_handle,
+                                compaction_id=compaction.id,
+                                step_id=runtime_step_id,
+                            )
+                            if committed is None:
+                                raise RuntimeLeaseLost(
+                                    "Compaction commit rejected after runtime ownership changed."
+                                )
+                    except RuntimeLeaseLost:
+                        raise
+                    except Exception as exc:  # shadow telemetry cannot break a turn
+                        logger.warning("Shadow compaction planning failed: %s", exc)
+                    yield sse_event(
+                        "runtime_step_start",
+                        {
+                            "turn_id": str(runtime_handle.turn_id),
+                            "step_id": str(runtime_step_id),
+                            "ordinal": round_num + 1,
+                            "model": model_id,
+                            "provider": str(adapter.PROVIDER_NAME or "").lower(),
+                        },
+                    )
+
                 # Stream from model — pass tools natively, NOT in prompt text
                 async for chunk in adapter.stream_chat(
                     messages=round_messages,
@@ -575,7 +832,19 @@ class AgentLoop:
                     json_mode=self.config.json_mode,
                 ):
                     if stop_event.is_set():
-                        yield sse_event("aborted", {"reason": "user_request"})
+                        if runtime_heartbeat_error is not None:
+                            runtime_final_status = RuntimeStatus.FAILED.value
+                            runtime_end_reason = RuntimeEndReason.LEASE_LOST.value
+                            runtime_error = {
+                                "code": "RUNTIME_LEASE_LOST",
+                                "message": str(runtime_heartbeat_error),
+                            }
+                            abort_reason = "runtime_lease_lost"
+                        else:
+                            runtime_final_status = RuntimeStatus.CANCELLED.value
+                            runtime_end_reason = RuntimeEndReason.USER_CANCELLED.value
+                            abort_reason = "user_request"
+                        yield sse_event("aborted", {"reason": abort_reason})
                         return
 
                     chunk_type = chunk["type"]
@@ -709,6 +978,21 @@ class AgentLoop:
 
                     elif chunk_type == "done":
                         if content and isinstance(content, dict) and content.get("error"):
+                            runtime_final_status = RuntimeStatus.FAILED.value
+                            runtime_end_reason = RuntimeEndReason.PROVIDER_ERROR.value
+                            runtime_error = {
+                                "code": str(content.get("code") or "MODEL_STREAM_ERROR"),
+                                "message": str(content["error"]),
+                            }
+                            if runtime_handle is not None and runtime_step_id is not None:
+                                await runtime_service.end_step(
+                                    runtime_handle,
+                                    runtime_step_id,
+                                    status=RuntimeStatus.FAILED.value,
+                                    finish_reason=RuntimeEndReason.PROVIDER_ERROR.value,
+                                    error=runtime_error,
+                                )
+                                runtime_step_id = None
                             if in_thinking:
                                 in_thinking = False
                                 yield sse_event("thinking_end", {})
@@ -745,6 +1029,14 @@ class AgentLoop:
 
                 if not native_tool_calls and not accumulated_text.strip():
                     if round_num > 0 and empty_response_retries < 2:
+                        if runtime_handle is not None and runtime_step_id is not None:
+                            await runtime_service.end_step(
+                                runtime_handle,
+                                runtime_step_id,
+                                status=RuntimeStatus.INTERRUPTED.value,
+                                finish_reason="empty_response_retry",
+                            )
+                            runtime_step_id = None
                         empty_response_retries += 1
                         context.messages.append(
                             MessageBlock(
@@ -770,6 +1062,21 @@ class AgentLoop:
                             },
                         )
                         continue
+                    runtime_final_status = RuntimeStatus.FAILED.value
+                    runtime_end_reason = RuntimeEndReason.EMPTY_MODEL_RESPONSE.value
+                    runtime_error = {
+                        "code": "EMPTY_MODEL_RESPONSE",
+                        "message": "Provider ended without text or tool calls.",
+                    }
+                    if runtime_handle is not None and runtime_step_id is not None:
+                        await runtime_service.end_step(
+                            runtime_handle,
+                            runtime_step_id,
+                            status=RuntimeStatus.FAILED.value,
+                            finish_reason=RuntimeEndReason.EMPTY_MODEL_RESPONSE.value,
+                            error=runtime_error,
+                        )
+                        runtime_step_id = None
                     yield sse_event(
                         "error",
                         {
@@ -841,7 +1148,31 @@ class AgentLoop:
                             },
                         )
 
-                    # 2. Execute tools (may take time, but frontend already shows spinners)
+                    # 2. Record intent BEFORE any handler can perform a side effect.
+                    # The returned ids are used for exactly-once settlement below.
+                    if runtime_handle is not None:
+                        await runtime_service.append_event(
+                            runtime_handle,
+                            "tool_batch_started",
+                            {
+                                "call_count": len(native_tool_calls),
+                                "call_ids": [
+                                    str(item.get("id") or "") for item in native_tool_calls
+                                ],
+                                "tool_names": [
+                                    str((item.get("function") or {}).get("name") or "")
+                                    for item in native_tool_calls
+                                ],
+                            },
+                            step_id=runtime_step_id,
+                        )
+                    tool_record_ids = await self._record_tool_calls_started(
+                        conversation_id,
+                        native_tool_calls,
+                        fence=runtime_handle.fence if runtime_handle is not None else None,
+                    )
+
+                    # Execute tools (may take time, but frontend already shows spinners)
                     tool_results = await self._execute_native_tool_calls(
                         conversation_id,
                         context,
@@ -868,6 +1199,19 @@ class AgentLoop:
                             continue
 
                         self.set_waiting(conversation_id, interaction)
+                        if runtime_handle is not None:
+                            await runtime_service.set_status(
+                                runtime_handle,
+                                RuntimeStatus.WAITING_USER.value,
+                                payload={
+                                    "interaction_id": interaction.get("id", ""),
+                                    "type": interaction.get("type", "request_approval"),
+                                    "title": interaction.get("title", ""),
+                                    "description": interaction.get("description", ""),
+                                    "options": interaction.get("options", []),
+                                    "payload": interaction.get("payload"),
+                                },
+                            )
                         yield sse_event(
                             "interaction_required",
                             {
@@ -887,6 +1231,8 @@ class AgentLoop:
                         if pause_event:
                             await pause_event.wait()
                         if stop_event.is_set():
+                            runtime_final_status = RuntimeStatus.CANCELLED.value
+                            runtime_end_reason = RuntimeEndReason.INTERACTION_CANCELLED.value
                             yield sse_event("aborted", {"reason": "interaction_cancelled"})
                             return
 
@@ -901,6 +1247,12 @@ class AgentLoop:
                                 "message": response.get("message", ""),
                             },
                         )
+                        if runtime_handle is not None:
+                            await runtime_service.set_status(
+                                runtime_handle,
+                                RuntimeStatus.RUNNING.value,
+                                payload={"resumed_from": "request_approval"},
+                            )
                         self._interactions.pop(conversation_id, None)
                         resolved = await self._execute_approved_pending_tool(
                             conversation_id=conversation_id,
@@ -922,10 +1274,41 @@ class AgentLoop:
                                 skipped=False,
                             )
 
-                    # 2b. Persist tool calls to database
-                    await self._persist_tool_calls(
-                        conversation_id, native_tool_calls, tool_results
+                    # 2b. Settle the pre-existing execution records.
+                    await self._settle_tool_calls(
+                        conversation_id,
+                        native_tool_calls,
+                        tool_results,
+                        tool_record_ids,
                     )
+                    if runtime_handle is not None:
+                        await runtime_service.append_event(
+                            runtime_handle,
+                            "tool_batch_settled",
+                            {
+                                "call_count": len(tool_results),
+                                "call_ids": [item.call_id for item in tool_results],
+                                "succeeded": sum(1 for item in tool_results if item.success),
+                                "failed": sum(1 for item in tool_results if not item.success),
+                                "results": [
+                                    {
+                                        "call_id": item.call_id,
+                                        "tool_name": item.tool_name,
+                                        "status": item.status
+                                        or ("succeeded" if item.success else "failed"),
+                                        "error_code": item.error_code,
+                                        "retryable": item.retryable,
+                                        "presentation": item.presentation,
+                                        "result_fields": self._runtime_projection_fields(item),
+                                        "stored_tool_result_id": item.metadata.get(
+                                            "stored_tool_result_id"
+                                        ),
+                                    }
+                                    for item in tool_results
+                                ],
+                            },
+                            step_id=runtime_step_id,
+                        )
 
                     # 2c. load_mode 只改 mode_registry 的已加载集合；本次 run 的 context
                     # 是启动时一次性构建的，必须原地刷新 tools schema + 系统提示词，
@@ -1068,6 +1451,14 @@ class AgentLoop:
                     context = await self._update_context_with_native_results(
                         context, native_tool_calls, tool_results, thinking_buffer
                     )
+                    if runtime_handle is not None and runtime_step_id is not None:
+                        await runtime_service.end_step(
+                            runtime_handle,
+                            runtime_step_id,
+                            status=RuntimeStatus.COMPLETED.value,
+                            finish_reason="tool_calls",
+                        )
+                        runtime_step_id = None
                     yield sse_event(
                         "context_status",
                         self._context_status_payload(
@@ -1099,9 +1490,22 @@ class AgentLoop:
                 else:
                     # --- Final text response ---
                     # Text was already streamed inline; just break
+                    if runtime_handle is not None and runtime_step_id is not None:
+                        await runtime_service.end_step(
+                            runtime_handle,
+                            runtime_step_id,
+                            status=RuntimeStatus.COMPLETED.value,
+                            finish_reason="stop",
+                        )
+                        runtime_step_id = None
                     break
-
             if exhausted_after_tools:
+                runtime_final_status = RuntimeStatus.FAILED.value
+                runtime_end_reason = RuntimeEndReason.MAX_ROUNDS.value
+                runtime_error = {
+                    "code": "MAX_ROUNDS_EXHAUSTED",
+                    "message": f"Agent exhausted {self.config.max_rounds} rounds.",
+                }
                 yield sse_event(
                     "error",
                     {
@@ -1117,10 +1521,19 @@ class AgentLoop:
                     },
                 )
                 return
-
             # End message
+            runtime_final_status = RuntimeStatus.COMPLETED.value
+            runtime_end_reason = RuntimeEndReason.COMPLETED.value
+            runtime_error = None
             yield sse_event("message_end", {"rounds": round_num + 1})
-
+        except asyncio.CancelledError:
+            runtime_final_status = RuntimeStatus.INTERRUPTED.value
+            runtime_end_reason = RuntimeEndReason.PROCESS_INTERRUPTED.value
+            runtime_error = {
+                "code": "TASK_CANCELLED",
+                "message": "The worker task was cancelled before normal settlement.",
+            }
+            raise
         except Exception as e:
             logger.error(
                 f"Agent loop error: {e}",
@@ -1133,9 +1546,45 @@ class AgentLoop:
                 if isinstance(e, ContextLimitExceededError)
                 else "AGENT_LOOP_ERROR"
             )
+            runtime_final_status = RuntimeStatus.FAILED.value
+            runtime_end_reason = (
+                RuntimeEndReason.CONTEXT_LIMIT.value
+                if isinstance(e, ContextLimitExceededError)
+                else RuntimeEndReason.RUNTIME_ERROR.value
+            )
+            runtime_error = {"code": code, "message": str(e)}
             yield sse_event("error", {"detail": str(e), "code": code})
 
         finally:
+            if runtime_handle is not None and runtime_step_id is not None:
+                try:
+                    await runtime_service.end_step(
+                        runtime_handle,
+                        runtime_step_id,
+                        status=RuntimeStatus.INTERRUPTED.value,
+                        finish_reason=runtime_end_reason,
+                        error=runtime_error,
+                    )
+                except Exception as exc:  # stale fences are logged, never masked
+                    logger.warning("Could not settle active runtime step: %s", exc)
+            runtime_heartbeat_stop.set()
+            if runtime_heartbeat_task is not None:
+                try:
+                    await runtime_heartbeat_task
+                except asyncio.CancelledError:
+                    pass
+                except Exception as exc:
+                    logger.warning("Runtime heartbeat ended with error: %s", exc)
+            if runtime_handle is not None:
+                try:
+                    await runtime_service.end_turn(
+                        runtime_handle,
+                        status=runtime_final_status,
+                        end_reason=runtime_end_reason,
+                        error=runtime_error,
+                    )
+                except Exception as exc:
+                    logger.warning("Could not settle durable runtime turn: %s", exc)
             await adapter.close()
             self._active_loops.pop(conversation_id, None)
             # Don't leak a half-drained interaction queue into the next run.
@@ -1171,6 +1620,48 @@ class AgentLoop:
             "powershell",
             "cmd",
         }
+
+    @staticmethod
+    def _runtime_projection_fields(result: ToolCallResult) -> dict[str, Any]:
+        """Keep only bounded, non-secret fields needed by host projections."""
+
+        payload = result.result
+        if not isinstance(payload, dict):
+            return {}
+        allowed = {
+            "session_id",
+            "status",
+            "url",
+            "title",
+            "path",
+            "kind",
+            "count",
+            "result_count",
+            "results_count",
+            "pages_fetched",
+            "evidence_status",
+            "degraded_mode",
+            "skipped",
+            "items",
+        }
+        output: dict[str, Any] = {}
+        for key in allowed:
+            value = payload.get(key)
+            if value is None:
+                continue
+            if key == "items" and isinstance(value, list):
+                output[key] = [
+                    {
+                        field: str(item.get(field) or "")[:300]
+                        for field in ("id", "title", "status", "note")
+                        if item.get(field) is not None
+                    }
+                    for item in value[:50]
+                    if isinstance(item, dict)
+                ]
+            elif isinstance(value, (str, int, float, bool)):
+                output[key] = value[:1000] if isinstance(value, str) else value
+        return output
 
     @staticmethod
     def _budget_domain(tool_name: str, arguments: dict[str, Any]) -> str:
@@ -1708,6 +2199,11 @@ class AgentLoop:
         requests: list[ToolCallRequest] = []
         skipped: dict[str, ToolCallResult] = {}
         available_tool_names = [t.name for t in context.tools]
+        from agent.runtime_v2.scopes import resolve_agent_profile
+        from agent.tool_registry import ToolRegistry
+
+        registry = ToolRegistry()
+        profile = resolve_agent_profile(context.chat_mode)
         for cid, name, args in calls_with_args:
             skip_reason = self._budget_skip_reason(conversation_id, name, args)
             if skip_reason:
@@ -1717,6 +2213,7 @@ class AgentLoop:
             if dup_reason:
                 skipped[cid] = self._dup_skipped_result(cid, name, args, dup_reason)
                 continue
+            materialized = registry.materialize(name)
             requests.append(
                 ToolCallRequest(
                     tool_name=name,
@@ -1727,6 +2224,15 @@ class AgentLoop:
                     workspace_path=workspace_path,
                     permission_mode=permission_mode,
                     directory_access_mode=directory_access_mode,
+                    allowed_tools=available_tool_names,
+                    profile_id=profile.profile_id,
+                    profile_version=profile.version,
+                    registration_generation=(
+                        materialized.generation if materialized is not None else 0
+                    ),
+                    registration_identity=(
+                        materialized.identity if materialized is not None else ""
+                    ),
                 )
             )
 
@@ -1734,9 +2240,6 @@ class AgentLoop:
         # tools, only run the interaction tools this round — otherwise siblings
         # complete before the user ever sees the approval card.
         interaction_names = {"request_approval", "ask_user_question"}
-        from agent.tool_registry import ToolRegistry
-
-        registry = ToolRegistry()
         interaction_reqs = []
         for request in requests:
             tool_definition = registry.get(request.tool_name)
@@ -1796,86 +2299,189 @@ class AgentLoop:
 
         return results
 
-    async def _persist_tool_calls(
+    async def _record_tool_calls_started(
+        self,
+        conversation_id: str,
+        native_tool_calls: list[dict],
+        *,
+        fence: int | None = None,
+    ) -> dict[str, uuid.UUID]:
+        """Durably record every call before any side effect is allowed."""
+
+        from db.models import Conversation, ToolCall as ToolCallModel
+        from db.session import get_session_maker
+
+        try:
+            conv_uuid = uuid.UUID(conversation_id)
+        except ValueError:
+            return {}
+
+        now = datetime.now(timezone.utc)
+        rows: dict[str, uuid.UUID] = {}
+        session_maker = get_session_maker()
+        async with session_maker() as db:
+            conversation = await db.get(Conversation, conv_uuid)
+            tenant_id = conversation.user_id if conversation is not None else None
+            for tc in native_tool_calls:
+                fn = tc.get("function", {})
+                tool_name = str(fn.get("name") or "unknown")
+                call_id = str(tc.get("id") or f"call_{uuid.uuid4().hex[:12]}")
+                raw_arguments = fn.get("arguments", {})
+                if isinstance(raw_arguments, str):
+                    try:
+                        arguments = json.loads(raw_arguments)
+                    except json.JSONDecodeError:
+                        arguments = {"_invalid_json": raw_arguments[:12000]}
+                else:
+                    arguments = raw_arguments if isinstance(raw_arguments, dict) else {}
+
+                from sqlalchemy import select
+
+                existing = await db.scalar(
+                    select(ToolCallModel)
+                    .where(
+                        ToolCallModel.conversation_id == conv_uuid,
+                        ToolCallModel.external_call_id == call_id,
+                    )
+                    .order_by(ToolCallModel.created_at.desc())
+                    .limit(1)
+                )
+                if existing is None:
+                    existing = ToolCallModel(
+                        conversation_id=conv_uuid,
+                        tenant_id=tenant_id,
+                        external_call_id=call_id,
+                        tool_name=tool_name,
+                        arguments=arguments,
+                        status="running",
+                        started_at=now,
+                        fence=fence,
+                    )
+                    db.add(existing)
+                    await db.flush()
+                rows[call_id] = existing.id
+            await db.commit()
+        return rows
+
+    @staticmethod
+    def _persistable_tool_payload(result: ToolCallResult) -> Any:
+        if result.success:
+            persisted_result = result.result
+        elif isinstance(result.result, dict):
+            persisted_result = {
+                **result.result,
+                "success": False,
+                "error": result.error_message
+                or result.result.get("error")
+                or result.result.get("stderr")
+                or result.result.get("hint"),
+            }
+        else:
+            persisted_result = {
+                "success": False,
+                "error": result.error_message or "Tool failed without a structured result.",
+                "result": result.result,
+            }
+        if result.tool_name == "expand_tool_result" and isinstance(persisted_result, dict):
+            persisted_result = {
+                "success": persisted_result.get("success", result.success),
+                "tool_result_id": persisted_result.get("tool_result_id"),
+                "tool_name": persisted_result.get("tool_name"),
+                "expanded_for_context_builds": persisted_result.get("expanded_for_context_builds"),
+            }
+        if result.tool_name == "read_artifact_skill" and isinstance(persisted_result, dict):
+            persisted_result = {
+                "success": persisted_result.get("success", result.success),
+                "skill_result": persisted_result.get("skill_result", True),
+                "skill_family": persisted_result.get("skill_family"),
+                "research_skill": persisted_result.get("research_skill"),
+                "artifact_skill": True,
+                "skill": persisted_result.get("skill"),
+                "files_read": persisted_result.get("files_read", []),
+                "missing_files": persisted_result.get("missing_files", []),
+                "display": persisted_result.get("display", {}),
+                "model_guidance": persisted_result.get("model_guidance"),
+            }
+        return persisted_result
+
+    async def _settle_tool_calls(
         self,
         conversation_id: str,
         native_tool_calls: list[dict],
         tool_results: list[ToolCallResult],
+        record_ids: dict[str, uuid.UUID] | None = None,
     ) -> None:
-        """Save tool call records to the database.
+        """Settle calls that were recorded before execution.
 
         Args:
             conversation_id: Current conversation ID.
             native_tool_calls: Original tool call definitions from the model.
             tool_results: Executed results.
         """
-        import uuid as _uuid
-        from datetime import datetime, timezone
+        from agent.runtime_v2.tool_pipeline import normalize_tool_result
         from db.models import ToolCall as ToolCallModel
         from db.session import get_session_maker
 
         try:
-            conv_uuid = _uuid.UUID(conversation_id)
+            uuid.UUID(conversation_id)
         except ValueError:
             return
+
+        if record_ids is None:
+            record_ids = await self._record_tool_calls_started(
+                conversation_id, native_tool_calls
+            )
 
         session_maker = get_session_maker()
         async with session_maker() as db:
             for tc, result in zip(native_tool_calls, tool_results):
-                fn = tc.get("function", {})
-                tool_name = fn.get("name", result.tool_name)
-                arguments = result.arguments or {}
+                call_id = str(tc.get("id") or result.call_id)
+                row_id = record_ids.get(call_id)
+                if row_id is None:
+                    continue
+                tool_call = await db.get(ToolCallModel, row_id)
+                if tool_call is None:
+                    continue
                 now = datetime.now(timezone.utc)
-
-                if result.success:
-                    persisted_result = result.result
-                elif isinstance(result.result, dict):
-                    persisted_result = {
-                        **result.result,
-                        "success": False,
-                        "error": result.error_message or result.result.get("error") or result.result.get("stderr") or result.result.get("hint"),
-                    }
-                else:
-                    persisted_result = {
-                        "success": False,
-                        "error": result.error_message or "Tool failed without a structured result.",
-                        "result": result.result,
-                    }
-                if result.tool_name == "expand_tool_result" and isinstance(persisted_result, dict):
-                    persisted_result = {
-                        "success": persisted_result.get("success", result.success),
-                        "tool_result_id": persisted_result.get("tool_result_id"),
-                        "tool_name": persisted_result.get("tool_name"),
-                        "expanded_for_context_builds": persisted_result.get("expanded_for_context_builds"),
-                    }
-                if result.tool_name == "read_artifact_skill" and isinstance(persisted_result, dict):
-                    persisted_result = {
-                        "success": persisted_result.get("success", result.success),
-                        "skill_result": persisted_result.get("skill_result", True),
-                        "skill_family": persisted_result.get("skill_family"),
-                        "research_skill": persisted_result.get("research_skill"),
-                        "artifact_skill": True,
-                        "skill": persisted_result.get("skill"),
-                        "files_read": persisted_result.get("files_read", []),
-                        "missing_files": persisted_result.get("missing_files", []),
-                        "display": persisted_result.get("display", {}),
-                        "model_guidance": persisted_result.get("model_guidance"),
-                    }
-
-                tool_call = ToolCallModel(
-                    conversation_id=conv_uuid,
-                    tool_name=tool_name,
-                    arguments=arguments,
-                    status="completed" if result.success else "failed",
-                    result=persisted_result,
-                    started_at=now,
-                    completed_at=now,
+                normalized = normalize_tool_result(result)
+                normalized_stored = normalized.model_dump(
+                    mode="json", exclude={"data"}
                 )
-                db.add(tool_call)
-                await db.flush()
+                normalized_stored["data_ref"] = str(tool_call.id)
+                if normalized.status.value == "succeeded":
+                    persisted_status = "completed"
+                elif normalized.status.value == "failed":
+                    persisted_status = "failed"
+                else:
+                    persisted_status = normalized.status.value
+                tool_call.status = persisted_status
+                tool_call.result = self._persistable_tool_payload(result)
+                tool_call.normalized_result = normalized_stored
+                tool_call.error_code = (
+                    normalized.error_code.value if normalized.error_code else None
+                )
+                tool_call.retryable = normalized.retryable
+                tool_call.execution_time_ms = normalized.execution_time_ms
+                tool_call.presentation = normalized.presentation.model_dump(mode="json")
+                tool_call.completed_at = now
                 result.metadata["stored_tool_result_id"] = str(tool_call.id)
 
             await db.commit()
+
+    async def _persist_tool_calls(
+        self,
+        conversation_id: str,
+        native_tool_calls: list[dict],
+        tool_results: list[ToolCallResult],
+    ) -> None:
+        """Compatibility wrapper retained for older tests and extensions."""
+
+        records = await self._record_tool_calls_started(
+            conversation_id, native_tool_calls
+        )
+        await self._settle_tool_calls(
+            conversation_id, native_tool_calls, tool_results, records
+        )
 
     async def _update_context_with_native_results(
         self,

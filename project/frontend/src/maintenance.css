@@ -1,0 +1,101 @@
+:root {
+  color: #e7e1d0;
+  background: #11110f;
+  font-family: "Noto Sans SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+  font-synthesis: none;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  min-width: 320px;
+  min-height: 100%;
+  margin: 0;
+}
+
+body {
+  min-height: 100vh;
+  background: #11110f;
+}
+
+.maintenance-page {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 32px;
+  background: #11110f;
+}
+
+.maintenance-notice {
+  width: min(100%, 520px);
+  padding: 40px 0;
+  border-block: 1px solid #3d383f;
+  text-align: center;
+}
+
+.maintenance-mark {
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  margin: 0 auto 24px;
+  color: #8ff6d2;
+  border: 1px solid #3d383f;
+  border-radius: 6px;
+}
+
+.maintenance-label {
+  margin: 0 0 12px;
+  color: #a39b8f;
+  font-family: "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
+  font-size: 11px;
+  letter-spacing: 0;
+  text-transform: uppercase;
+}
+
+.maintenance-notice h1 {
+  margin: 0;
+  color: #e7e1d0;
+  font-family: "Noto Serif SC", "Source Han Serif SC", SimSun, serif;
+  font-size: clamp(34px, 7vw, 52px);
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: 0;
+}
+
+.maintenance-copy {
+  margin: 16px 0 28px;
+  color: #a39b8f;
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.maintenance-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: #a39b8f;
+  font-family: "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
+  font-size: 11px;
+}
+
+.maintenance-status span {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #8ff6d2;
+}
+
+@media (max-width: 520px) {
+  .maintenance-page {
+    padding: 24px;
+  }
+
+  .maintenance-notice {
+    padding: 32px 0;
+  }
+}

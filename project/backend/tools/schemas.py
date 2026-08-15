@@ -52,6 +52,10 @@ WRITE_FILE_SCHEMA: dict[str, Any] = {
             "type": "string",
             "description": "Full content to write (overwrites existing file)",
         },
+        "expected_hash": {
+            "type": "string",
+            "description": "Optional content hash returned by read_file; reject if the file changed",
+        },
     },
     "required": ["path", "content"],
 }
@@ -78,6 +82,10 @@ EDIT_FILE_SCHEMA: dict[str, Any] = {
             "type": "string",
             "description": "Replacement text",
         },
+        "expected_hash": {
+            "type": "string",
+            "description": "Optional content hash returned by read_file; reject stale edits",
+        },
     },
     "required": ["path", "old_text", "new_text"],
 }
@@ -96,6 +104,10 @@ APPLY_PATCH_SCHEMA: dict[str, Any] = {
                 "(---/+++ headers) and multiple hunks per file."
             ),
         },
+        "expected_hashes": {
+            "type": "object",
+            "description": "Optional map of relative file path to expected content hash",
+        },
     },
     "required": ["patch"],
 }
@@ -110,6 +122,10 @@ DELETE_FILE_SCHEMA: dict[str, Any] = {
         "path": {
             "type": "string",
             "description": "Path to the file to delete (relative to workspace root)",
+        },
+        "expected_hash": {
+            "type": "string",
+            "description": "Optional content hash; reject deletion if the file changed",
         },
     },
     "required": ["path"],

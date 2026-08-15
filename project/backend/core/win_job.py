@@ -73,6 +73,80 @@ if os.name == "nt":
     _PROCESS_SET_QUOTA = 0x0100
 
 
+class WindowsProcessJob:
+    """Owned Job Object used for one cancellable subprocess tree.
+
+    Unlike ``tie_process_to_backend_lifetime``, this handle is deliberately
+    closeable by the caller after the command settles.  ``terminate`` kills all
+    descendants before closing the handle.
+    """
+
+    def __init__(self) -> None:
+        self.handle: int | None = None
+
+    def attach(self, pid: int | None) -> bool:
+        if os.name != "nt" or not pid:
+            return False
+        try:
+            k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+            k32.CreateJobObjectW.restype = wintypes.HANDLE
+            k32.OpenProcess.restype = wintypes.HANDLE
+            job = k32.CreateJobObjectW(None, None)
+            if not job:
+                return False
+            info = _EXTENDED_LIMIT()
+            info.BasicLimitInformation.LimitFlags = _JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+            if not k32.SetInformationJobObject(
+                job,
+                _JobObjectExtendedLimitInformation,
+                ctypes.byref(info),
+                ctypes.sizeof(info),
+            ):
+                k32.CloseHandle(job)
+                return False
+            hproc = k32.OpenProcess(
+                _PROCESS_TERMINATE | _PROCESS_SET_QUOTA, False, int(pid)
+            )
+            if not hproc:
+                k32.CloseHandle(job)
+                return False
+            ok = bool(k32.AssignProcessToJobObject(job, hproc))
+            k32.CloseHandle(hproc)
+            if not ok:
+                k32.CloseHandle(job)
+                return False
+            self.handle = int(job)
+            return True
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Could not create command Job Object for pid=%s: %s", pid, exc)
+            return False
+
+    def terminate(self, exit_code: int = 1) -> bool:
+        if os.name != "nt" or not self.handle:
+            return False
+        try:
+            k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+            return bool(k32.TerminateJobObject(self.handle, int(exit_code)))
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Could not terminate command Job Object: %s", exc)
+            return False
+
+    def close(self) -> None:
+        handle, self.handle = self.handle, None
+        if os.name != "nt" or not handle:
+            return
+        try:
+            ctypes.WinDLL("kernel32", use_last_error=True).CloseHandle(handle)
+        except Exception:  # noqa: BLE001
+            pass
+
+    def __enter__(self) -> "WindowsProcessJob":
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self.close()
+
+
 def tie_process_to_backend_lifetime(pid: int | None) -> bool:
     """Assign *pid* to a kill-on-close Job Object so it dies with this backend.
 

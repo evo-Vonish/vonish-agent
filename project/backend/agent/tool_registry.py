@@ -99,6 +99,14 @@ class ValidationResult(BaseModel):
     normalized_arguments: dict[str, Any] = Field(default_factory=dict)
 
 
+class MaterializedTool(BaseModel):
+    """Immutable registration snapshot captured for one invocation."""
+
+    definition: ToolDefinition
+    generation: int
+    identity: str
+
+
 # ---------------------------------------------------------------------------
 # Tool Registry (Singleton)
 # ---------------------------------------------------------------------------
@@ -123,6 +131,7 @@ class ToolRegistry:
             return
         self._tools: dict[str, ToolDefinition] = {}
         self._categories: dict[str, list[str]] = {}
+        self._generation: int = 0
         ToolRegistry._initialized = True
 
     def register(self, tool: ToolDefinition) -> None:
@@ -132,6 +141,7 @@ class ToolRegistry:
             tool: ToolDefinition to register.
         """
         self._tools[tool.name] = tool
+        self._generation += 1
         # Record native meta-param declarations BEFORE universal-param injection.
         native_props = tool.parameters.get("properties") or {}
         if "timeout" in native_props:
@@ -155,6 +165,7 @@ class ToolRegistry:
             category = tool.category
             if category in self._categories and name in self._categories[category]:
                 self._categories[category].remove(name)
+            self._generation += 1
             logger.info(f"Unregistered tool: {name}")
 
     def get(self, name: str) -> ToolDefinition | None:
@@ -167,6 +178,34 @@ class ToolRegistry:
             ToolDefinition or None if not found.
         """
         return self._tools.get(name)
+
+    @property
+    def generation(self) -> int:
+        return self._generation
+
+    def materialize(self, name: str) -> MaterializedTool | None:
+        """Capture definition identity so hot replacement cannot hijack a call."""
+
+        definition = self._tools.get(name)
+        if definition is None:
+            return None
+        snapshot = definition.model_copy(deep=True)
+        payload = json.dumps(
+            snapshot.model_dump(mode="json"),
+            ensure_ascii=False,
+            sort_keys=True,
+            separators=(",", ":"),
+        )
+        import hashlib
+
+        identity = hashlib.sha256(
+            f"{name}:{payload}".encode("utf-8")
+        ).hexdigest()
+        return MaterializedTool(
+            definition=snapshot,
+            generation=self._generation,
+            identity=identity,
+        )
 
     def list_all(self) -> list[str]:
         """List all registered tool names."""
@@ -211,6 +250,15 @@ class ToolRegistry:
                 valid=False,
                 errors=[f"Unknown tool: {tool_name}"],
             )
+
+        return self.validate_definition(tool, arguments)
+
+    def validate_definition(
+        self,
+        tool: ToolDefinition,
+        arguments: dict[str, Any],
+    ) -> ValidationResult:
+        """Validate against a captured definition, not the mutable registry."""
 
         errors: list[str] = []
         params_schema = with_universal_params(tool.parameters)
@@ -280,6 +328,9 @@ class ToolRegistry:
         """Clear all registered tools."""
         self._tools.clear()
         self._categories.clear()
+        NATIVE_TIMEOUT_TOOLS.clear()
+        NATIVE_DESCRIPTION_TOOLS.clear()
+        self._generation += 1
         logger.info("Tool registry cleared")
 
 
@@ -311,6 +362,10 @@ def register_default_tools() -> None:
                         "type": "string",
                         "description": "Replacement text",
                     },
+                    "expected_hash": {
+                        "type": "string",
+                        "description": "Optional hash from read_file; reject if the file changed",
+                    },
                 },
                 "required": ["path", "old_string", "new_string"],
             },
@@ -334,6 +389,10 @@ def register_default_tools() -> None:
                     "content": {
                         "type": "string",
                         "description": "Full content to write to the file",
+                    },
+                    "expected_hash": {
+                        "type": "string",
+                        "description": "Optional hash from read_file; reject if the file changed",
                     },
                 },
                 "required": ["path", "content"],
@@ -1639,6 +1698,10 @@ def register_default_tools() -> None:
                         "type": "string",
                         "description": "File path relative to workspace root",
                     },
+                    "expected_hash": {
+                        "type": "string",
+                        "description": "Optional hash from read_file; reject stale deletion",
+                    },
                 },
                 "required": ["path"],
             },
@@ -1663,6 +1726,10 @@ def register_default_tools() -> None:
                     "patch": {
                         "type": "string",
                         "description": "Unified diff patch string to apply",
+                    },
+                    "expected_hashes": {
+                        "type": "object",
+                        "description": "Optional map of file path to expected content hash",
                     },
                 },
                 "required": ["patch"],

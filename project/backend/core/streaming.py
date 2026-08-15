@@ -55,6 +55,13 @@ SSE_EVENT_TYPES = {
     "step_end",
     "workflow_error",
     "runtime_status",
+    # Durable Runtime V2 lifecycle events. Frontends may ignore these and keep
+    # consuming the legacy segment stream during the compatibility window.
+    "runtime_turn_start",
+    "runtime_step_start",
+    "runtime_turn_end",
+    "runtime_conflict",
+    "runtime_event",
 }
 
 

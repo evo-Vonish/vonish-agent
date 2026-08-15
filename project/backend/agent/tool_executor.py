@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import html
+import locale
 import json
 import mimetypes
 import os
@@ -80,6 +81,13 @@ class ToolCallRequest(BaseModel):
     directory_access_mode: str = "request_external"
     # Set true only after an explicit human approval gate.
     confirmed: bool = False
+    # Captured at request preparation. Latest policy may narrow this set, never
+    # widen it for an invocation that the model did not originally see.
+    allowed_tools: list[str] = Field(default_factory=list)
+    profile_id: str = "chat"
+    profile_version: int = 1
+    registration_generation: int = 0
+    registration_identity: str = ""
 
 
 class ToolCallResult(BaseModel):
@@ -95,6 +103,12 @@ class ToolCallResult(BaseModel):
     arguments: dict[str, Any] = Field(default_factory=dict)
     tool_call_id: str = ""
     metadata: dict[str, Any] = Field(default_factory=dict)
+    # Runtime V2 fields. Defaults keep every existing handler/caller compatible.
+    status: str = ""
+    error_code: str | None = None
+    retryable: bool = False
+    attempts: int = 1
+    presentation: dict[str, Any] = Field(default_factory=dict)
 
 
 # ---------------------------------------------------------------------------
@@ -138,6 +152,105 @@ class ToolExecutor:
         self._handlers.pop(tool_name, None)
 
     async def execute(self, request: ToolCallRequest) -> ToolCallResult:
+        """Run a request through the stable execution pipeline."""
+
+        from agent.runtime_v2.tool_pipeline import (
+            get_tool_pipeline,
+            normalize_tool_result,
+        )
+
+        if not request.call_id:
+            request.call_id = f"tc_{int(time.monotonic() * 1000)}_{id(request):x}"
+        from agent.tool_registry import ToolRegistry
+
+        registry = ToolRegistry()
+        materialized = registry.materialize(request.tool_name)
+        stale_registration = bool(
+            request.registration_identity
+            and (
+                materialized is None
+                or materialized.identity != request.registration_identity
+            )
+        )
+        captured_definition = materialized.definition if materialized else None
+        captured_handler = self._handlers.get(request.tool_name) or self._get_default_handler(
+            request.tool_name
+        )
+        if materialized is not None and not request.registration_identity:
+            request.registration_generation = materialized.generation
+            request.registration_identity = materialized.identity
+        call_id = request.call_id
+        task = asyncio.current_task()
+        if task is not None:
+            self._running[call_id] = task
+        try:
+            try:
+                invoke = lambda current: self._execute_core(
+                    current,
+                    captured_handler=captured_handler,
+                    captured_tool_def=captured_definition,
+                    stale_registration=stale_registration,
+                )
+                result = (
+                    await get_tool_pipeline().execute(request, invoke)
+                    if settings.tool_pipeline_enabled
+                    else await invoke(request)
+                )
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                # Pipeline, policy, telemetry, and handler-boundary failures are
+                # normal tool outcomes. They must not tear down the Agent loop.
+                logger.exception("Tool execution pipeline failed")
+                result = ToolCallResult(
+                    tool_name=request.tool_name,
+                    call_id=call_id,
+                    success=False,
+                    result=None,
+                    execution_time_ms=0.0,
+                    error_message=str(exc),
+                    arguments=request.arguments,
+                    error_code="handler_error",
+                    metadata={"pipeline_failure": True},
+                )
+            if settings.runtime_v2_normalized_results_enabled:
+                normalized = normalize_tool_result(result)
+                result.status = normalized.status.value
+                result.error_code = (
+                    normalized.error_code.value
+                    if normalized.error_code is not None
+                    else None
+                )
+                result.retryable = normalized.retryable
+                result.attempts = normalized.attempts
+                result.presentation = normalized.presentation.model_dump(mode="json")
+                result.metadata = {
+                    **dict(result.metadata or {}),
+                    "runtime_v2": {
+                        "schema_version": normalized.schema_version,
+                        "status": normalized.status.value,
+                        "error_code": result.error_code,
+                        "retryable": normalized.retryable,
+                        "presentation": result.presentation,
+                        "registration_generation": request.registration_generation,
+                        "registration_identity": request.registration_identity,
+                        "profile_id": request.profile_id,
+                        "profile_version": request.profile_version,
+                    },
+                }
+            return result
+        finally:
+            if self._running.get(call_id) is task:
+                self._running.pop(call_id, None)
+
+    async def _execute_core(
+        self,
+        request: ToolCallRequest,
+        *,
+        captured_handler: Callable[..., Awaitable[Any]] | None = None,
+        captured_tool_def: Any | None = None,
+        stale_registration: bool = False,
+    ) -> ToolCallResult:
         """Execute a single tool call.
 
         Args:
@@ -152,8 +265,23 @@ class ToolExecutor:
         start_time = time.monotonic()
         call_id = request.call_id or f"tc_{int(start_time * 1000)}"
 
-        handler = self._handlers.get(request.tool_name)
-        tool_def = None
+        handler = captured_handler
+        tool_def = captured_tool_def
+
+        if stale_registration:
+            return ToolCallResult(
+                tool_name=request.tool_name,
+                call_id=call_id,
+                success=False,
+                result=None,
+                execution_time_ms=0.0,
+                error_message=(
+                    f"Tool registration changed while '{request.tool_name}' was pending; "
+                    "re-issue the call against the current definition."
+                ),
+                error_code="stale_registration",
+                metadata={"stale_registration": True},
+            )
 
         from api.prompt import get_enabled_tools
 
@@ -209,7 +337,9 @@ class ToolExecutor:
 
             if tool_def is not None:
                 validation_result = self._validate_arguments(
-                    request.tool_name, request.arguments
+                    request.tool_name,
+                    request.arguments,
+                    tool_definition=tool_def,
                 )
                 if not validation_result.valid:
                     return ToolCallResult(
@@ -227,11 +357,10 @@ class ToolExecutor:
             needs_confirmation = bool(tool_def and tool_def.requires_confirmation)
             if settings.auth_required and request.tool_name in _SHELL_TOOLS:
                 needs_confirmation = True
-            confirmed = bool(
-                request.confirmed
-                or arguments.pop("_confirmed", False)
-                or request.arguments.get("_confirmed")
-            )
+            # Approval is a server-held capability. A model-provided `_confirmed`
+            # argument must never widen permission or bypass the human gate.
+            arguments.pop("_confirmed", None)
+            confirmed = bool(request.confirmed)
             if needs_confirmation and not confirmed:
                 import uuid as _uuid
                 from datetime import datetime, timezone
@@ -265,6 +394,13 @@ class ToolExecutor:
                         "arguments": request.arguments,
                         "call_id": call_id,
                     },
+                    "execution_snapshot": {
+                        "allowed_tools": request.allowed_tools,
+                        "profile_id": request.profile_id,
+                        "profile_version": request.profile_version,
+                        "registration_generation": request.registration_generation,
+                        "registration_identity": request.registration_identity,
+                    },
                 }
                 return ToolCallResult(
                     tool_name=request.tool_name,
@@ -284,15 +420,14 @@ class ToolExecutor:
                     metadata={"arguments": request.arguments, "blocked_pending_approval": True},
                 )
 
-            # Inject conversation_id if the tool expects it
-            if request.conversation_id and "conversation_id" not in arguments:
+            # Invocation/tenant/workspace policy is server-owned. Model arguments
+            # never override these values.
+            if request.conversation_id:
                 arguments["conversation_id"] = request.conversation_id
-            if request.workspace_id and "workspace_id" not in arguments:
+            if request.workspace_id:
                 arguments["workspace_id"] = request.workspace_id
-            if "permission_mode" not in arguments:
-                arguments["permission_mode"] = request.permission_mode
-            if "directory_access_mode" not in arguments:
-                arguments["directory_access_mode"] = request.directory_access_mode
+            arguments["permission_mode"] = request.permission_mode
+            arguments["directory_access_mode"] = request.directory_access_mode
 
             # Universal meta-params: honor a model-provided timeout (capped). Only pop
             # a meta-param when the tool did NOT natively declare it — for tools with a
@@ -307,6 +442,45 @@ class ToolExecutor:
                 _model_timeout = arguments.pop("timeout", None)
             if request.tool_name not in NATIVE_DESCRIPTION_TOOLS:
                 arguments.pop("description", None)
+            # Re-check the latest root policy immediately before body execution.
+            # Approval can remove a user gate, but it cannot override a newly
+            # disabled tool or a tool absent from the prepared Turn scope.
+            latest_enabled = set(get_enabled_tools())
+            advertised = set(request.allowed_tools or latest_enabled)
+            from agent.runtime_v2.scopes import (
+                InvocationScope,
+                build_scope_stack,
+            )
+
+            turn_scope = build_scope_stack(
+                profile_id=request.profile_id,
+                root_tools=advertised,
+                workspace_id=request.workspace_id,
+                permission_mode=request.permission_mode,
+                directory_access_mode=request.directory_access_mode,
+            )
+            invocation_scope = InvocationScope(
+                turn_scope=turn_scope,
+                call_id=call_id,
+                tool_name=request.tool_name,
+                registration_generation=request.registration_generation,
+                registration_identity=request.registration_identity,
+                timeout_seconds=timeout_seconds,
+                approved=confirmed,
+            )
+            try:
+                invocation_scope.assert_allowed(latest_enabled)
+            except PermissionError as exc:
+                return ToolCallResult(
+                    tool_name=request.tool_name,
+                    call_id=call_id,
+                    success=False,
+                    result=None,
+                    execution_time_ms=(time.monotonic() - start_time) * 1000,
+                    error_message=str(exc),
+                    error_code="permission_denied",
+                    metadata={"monotonic_guard_denied": True},
+                )
             # Execute with timeout
             if isinstance(_model_timeout, (int, float)) and not isinstance(_model_timeout, bool) and _model_timeout > 0:
                 capped = max(5.0, min(float(_model_timeout), 600.0))
@@ -373,7 +547,7 @@ class ToolExecutor:
     async def execute_batch(
         self, requests: list[ToolCallRequest]
     ) -> list[ToolCallResult]:
-        """Execute multiple tool calls concurrently.
+        """Execute calls with bounded read parallelism and mutation barriers.
 
         Args:
             requests: List of tool call requests.
@@ -381,26 +555,35 @@ class ToolExecutor:
         Returns:
             List of tool call results in same order.
         """
-        tasks = [self.execute(req) for req in requests]
-        results = await asyncio.gather(*tasks, return_exceptions=True)
+        from agent.runtime_v2.scheduler import BoundedToolScheduler
 
-        processed_results: list[ToolCallResult] = []
-        for i, result in enumerate(results):
-            if isinstance(result, Exception):
-                processed_results.append(
-                    ToolCallResult(
-                        tool_name=requests[i].tool_name,
-                        call_id=requests[i].call_id,
-                        success=False,
-                        result=None,
-                        execution_time_ms=0.0,
-                        error_message=str(result),
-                    )
+        try:
+            max_parallel = int(os.getenv("TOOL_MAX_PARALLEL", "4"))
+        except ValueError:
+            max_parallel = 4
+
+        async def execute_safe(request: ToolCallRequest) -> ToolCallResult:
+            try:
+                return await self.execute(request)
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:  # pipeline/hook failures still become a result
+                logger.exception("Tool pipeline failed before handler settlement")
+                return ToolCallResult(
+                    tool_name=request.tool_name,
+                    call_id=request.call_id,
+                    success=False,
+                    result=None,
+                    execution_time_ms=0.0,
+                    error_message=str(exc),
+                    arguments=request.arguments,
+                    status="failed",
+                    error_code="handler_error",
                 )
-            else:
-                processed_results.append(result)
 
-        return processed_results
+        return await BoundedToolScheduler(max_parallel=max_parallel).run(
+            requests, execute_safe
+        )
 
     def cancel(self, call_id: str) -> bool:
         """Cancel a running tool call.
@@ -418,12 +601,18 @@ class ToolExecutor:
         return False
 
     def _validate_arguments(
-        self, tool_name: str, arguments: dict[str, Any]
+        self,
+        tool_name: str,
+        arguments: dict[str, Any],
+        *,
+        tool_definition: Any | None = None,
     ) -> Any:
         """Validate tool arguments against schema."""
         from agent.tool_registry import ToolRegistry
 
         registry = ToolRegistry()
+        if tool_definition is not None:
+            return registry.validate_definition(tool_definition, arguments)
         return registry.validate_call(tool_name, arguments)
 
     def _get_default_handler(
@@ -768,6 +957,7 @@ class ToolExecutor:
         path: str,
         old_string: str = "",
         new_string: str = "",
+        expected_hash: str | None = None,
         conversation_id: str = "",
         workspace_id: str | None = None,
         permission_mode: str = "full_access",
@@ -781,6 +971,7 @@ class ToolExecutor:
             path=path,
             old_text=old_string,
             new_text=new_string,
+            expected_hash=expected_hash,
         )
         return self._tool_result_payload(result)
 
@@ -788,6 +979,7 @@ class ToolExecutor:
         self,
         path: str,
         content: str,
+        expected_hash: str | None = None,
         conversation_id: str = "",
         workspace_id: str | None = None,
         permission_mode: str = "full_access",
@@ -806,6 +998,7 @@ class ToolExecutor:
             self._tool_context(conversation_id, workspace_id, permission_mode, directory_access_mode),
             path=path,
             content=content,
+            expected_hash=expected_hash,
         )
         return self._tool_result_payload(result)
 
@@ -995,50 +1188,41 @@ class ToolExecutor:
         env.setdefault("PYTHONIOENCODING", "utf-8")
         env.setdefault("PYTHONUTF8", "1")
 
-        process = await asyncio.create_subprocess_exec(
-            *argv,
-            cwd=str(work_dir),
-            env=env,
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
+        from agent.runtime_v2.execution_providers import (
+            CommandRequest,
+            LocalSubprocessProvider,
         )
-        try:
-            # 600s matches the executor's outer meta-param cap; the outer wall-clock
-            # always runs 10s longer than this inner value so this kill path wins.
-            stdout, stderr = await asyncio.wait_for(
-                process.communicate(),
-                timeout=max(1, min(int(timeout), 600)),
+
+        completed = await LocalSubprocessProvider().run(
+            CommandRequest(
+                argv=argv,
+                cwd=work_dir,
+                env=env,
+                timeout_seconds=max(1, min(int(timeout), 600)),
             )
-        except asyncio.TimeoutError:
-            process.kill()
-            await process.wait()
+        )
+        if completed.timed_out:
             return {
                 "success": False,
                 "command": command,
                 "error": f"Command timed out after {timeout}s",
                 "cwd": str(work_dir),
                 "shell": shell,
+                "duration_ms": completed.duration_ms,
             }
-        except asyncio.CancelledError:
-            # Outer cancellation (wall-clock timeout / client abort) must not orphan
-            # the child process — kill it before propagating.
-            process.kill()
-            try:
-                await process.wait()
-            except Exception:
-                pass
-            raise
 
-        stdout_str = stdout.decode("utf-8", errors="replace")[:20000]
-        stderr_str = self._decode_clixml(stderr.decode("utf-8", errors="replace"))[:20000]
+        stdout, stderr = completed.stdout, completed.stderr
+        returncode = int(completed.returncode or 0)
+        stdout_str = self._decode_process_bytes(stdout)[:20000]
+        stderr_str = self._decode_clixml(self._decode_process_bytes(stderr))[:20000]
 
-        if process.returncode == 0 and not stdout_str.strip() and not stderr_str.strip():
+        if returncode == 0 and not stdout_str.strip() and not stderr_str.strip():
             # 成功但零输出：给模型一个可区分“空结果”与“工具坏了”的锚点。
             stdout_str = f"(命令执行完成，无输出；cwd={work_dir})"
 
-        if process.returncode != 0 and not stderr_str and not stdout_str:
+        if returncode != 0 and not stderr_str and not stdout_str:
             stderr_str = (
-                f"Command exited with code {process.returncode} and no output. "
+                f"Command exited with code {returncode} and no output. "
                 "The command may not exist or is not in PATH. "
                 "Use the powershell tool for PowerShell syntax, or the cmd tool "
                 "for .bat/.cmd scripts and legacy CMD syntax."
@@ -1046,15 +1230,16 @@ class ToolExecutor:
 
         import platform as _plat
         result = {
-            "success": process.returncode == 0,
+            "success": returncode == 0,
             "command": command,
-            "exit_code": process.returncode,
+            "exit_code": returncode,
             "stdout": stdout_str,
             "stderr": stderr_str,
             "cwd": str(work_dir),
             "os": _plat.system(),
             "shell": shell,
             "executable": argv[0],
+            "duration_ms": completed.duration_ms,
         }
         if not result["success"]:
             result["hint"] = (
@@ -1100,55 +1285,77 @@ class ToolExecutor:
         env = _scrubbed_subprocess_env()
         env.setdefault("PYTHONIOENCODING", "utf-8")
 
-        process = await asyncio.create_subprocess_exec(
-            *argv,
-            cwd=str(work_dir),
-            env=env,
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
+        from agent.runtime_v2.execution_providers import (
+            CommandRequest,
+            LocalSubprocessProvider,
         )
-        try:
-            stdout, stderr = await asyncio.wait_for(
-                process.communicate(), timeout=max(1, min(int(timeout), 600))
+
+        completed = await LocalSubprocessProvider().run(
+            CommandRequest(
+                argv=argv,
+                cwd=work_dir,
+                env=env,
+                timeout_seconds=max(1, min(int(timeout), 600)),
             )
-        except asyncio.TimeoutError:
-            process.kill()
-            await process.wait()
+        )
+        if completed.timed_out:
             return {
                 "success": False,
                 "command": command,
                 "error": f"Command timed out after {timeout}s",
                 "cwd": str(work_dir),
                 "shell": "bash",
+                "duration_ms": completed.duration_ms,
             }
-        except asyncio.CancelledError:
-            process.kill()
-            try:
-                await process.wait()
-            except Exception:
-                pass
-            raise
 
+        stdout, stderr = completed.stdout, completed.stderr
+        returncode = int(completed.returncode or 0)
         stdout_str = stdout.decode("utf-8", errors="replace")[:20000]
         stderr_str = stderr.decode("utf-8", errors="replace")[:20000]
-        if process.returncode == 0 and not stdout_str.strip() and not stderr_str.strip():
+        if returncode == 0 and not stdout_str.strip() and not stderr_str.strip():
             stdout_str = f"(command completed, no output; cwd={work_dir})"
-        if process.returncode != 0 and not stderr_str and not stdout_str:
+        if returncode != 0 and not stderr_str and not stdout_str:
             stderr_str = (
-                f"Command exited with code {process.returncode} and no output. "
+                f"Command exited with code {returncode} and no output. "
                 "The command may not exist or is not in PATH."
             )
         return {
-            "success": process.returncode == 0,
+            "success": returncode == 0,
             "command": command,
-            "exit_code": process.returncode,
+            "exit_code": returncode,
             "stdout": stdout_str,
             "stderr": stderr_str,
             "cwd": str(work_dir),
             "os": _plat.system(),
             "shell": os.path.basename(interp),
             "executable": argv[0],
+            "duration_ms": completed.duration_ms,
         }
+
+    @staticmethod
+    def _decode_process_bytes(data: bytes) -> str:
+        """Decode UTF-8 plus legacy Windows command output without mojibake."""
+
+        if not data:
+            return ""
+        candidates = ["utf-8-sig", locale.getpreferredencoding(False)]
+        if os.name == "nt":
+            # ``mbcs`` may decode arbitrary legacy bytes with the process ANSI
+            # code page and silently produce mojibake.  Try the explicit
+            # Chinese command encodings first; the real system-preferred code
+            # page still wins above when it is known.
+            candidates.extend(["gb18030", "cp936", "mbcs"])
+        seen: set[str] = set()
+        for encoding in candidates:
+            normalized = str(encoding or "").strip().lower()
+            if not normalized or normalized in seen:
+                continue
+            seen.add(normalized)
+            try:
+                return data.decode(encoding, errors="strict")
+            except (LookupError, UnicodeDecodeError):
+                continue
+        return data.decode("utf-8", errors="replace")
 
     @staticmethod
     def _decode_clixml(text: str) -> str:
@@ -3071,6 +3278,7 @@ class ToolExecutor:
     async def _handle_delete_file(
         self,
         path: str,
+        expected_hash: str | None = None,
         conversation_id: str = "",
         workspace_id: str | None = None,
         permission_mode: str = "full_access",
@@ -3078,7 +3286,11 @@ class ToolExecutor:
         **_: Any,
     ) -> Any:
         from tools.file_tools import DeleteFileTool
-        result = await DeleteFileTool().execute(self._tool_context(conversation_id, workspace_id, permission_mode, directory_access_mode), path=path)
+        result = await DeleteFileTool().execute(
+            self._tool_context(conversation_id, workspace_id, permission_mode, directory_access_mode),
+            path=path,
+            expected_hash=expected_hash,
+        )
         return self._tool_result_payload(result)
 
     # ── Apply Patch ────────────────────────────────────────────────────
@@ -3086,6 +3298,7 @@ class ToolExecutor:
     async def _handle_apply_patch(
         self,
         patch: str,
+        expected_hashes: dict[str, str] | None = None,
         conversation_id: str = "",
         workspace_id: str | None = None,
         permission_mode: str = "full_access",
@@ -3093,7 +3306,11 @@ class ToolExecutor:
         **_: Any,
     ) -> Any:
         from tools.file_tools import ApplyPatchTool
-        result = await ApplyPatchTool().execute(self._tool_context(conversation_id, workspace_id, permission_mode, directory_access_mode), patch=patch)
+        result = await ApplyPatchTool().execute(
+            self._tool_context(conversation_id, workspace_id, permission_mode, directory_access_mode),
+            patch=patch,
+            expected_hashes=expected_hashes,
+        )
         return self._tool_result_payload(result)
 
     # ── List Directory ─────────────────────────────────────────────────

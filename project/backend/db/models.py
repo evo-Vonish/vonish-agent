@@ -342,15 +342,29 @@ class ToolCall(Base):
     conversation_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("conversations.id", ondelete="CASCADE"), nullable=False
     )
+    tenant_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True), nullable=True, index=True
+    )
     message_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("messages.id"), nullable=True
     )
     tool_name: Mapped[str] = mapped_column(String(100), nullable=False)
+    external_call_id: Mapped[str | None] = mapped_column(
+        String(255), nullable=True, index=True
+    )
     arguments: Mapped[dict[str, Any]] = mapped_column(JSON_DATA, nullable=False)
     status: Mapped[str] = mapped_column(
         String(20), default="pending"
     )  # pending/running/completed/failed
     result: Mapped[dict[str, Any] | None] = mapped_column(JSON_DATA, nullable=True)
+    normalized_result: Mapped[dict[str, Any] | None] = mapped_column(
+        JSON_DATA, nullable=True
+    )
+    error_code: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    retryable: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    execution_time_ms: Mapped[float | None] = mapped_column(Float, nullable=True)
+    presentation: Mapped[dict[str, Any] | None] = mapped_column(JSON_DATA, nullable=True)
+    fence: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     started_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
@@ -364,6 +378,277 @@ class ToolCall(Base):
     # Relationships
     conversation: Mapped["Conversation"] = relationship(back_populates="tool_calls")
     message: Mapped[Optional["Message"]] = relationship(back_populates="tool_calls")
+
+
+# ---------------------------------------------------------------------------
+# Durable Agent Runtime V2
+# ---------------------------------------------------------------------------
+
+class AgentRuntimeState(Base):
+    """Per-conversation admission, lease, and event-sequence authority.
+
+    This row is the durable replacement for treating an in-process asyncio task
+    as the source of truth. ``fence`` is incremented whenever ownership changes;
+    stale workers must not settle a newer run with an older fence value.
+    """
+
+    __tablename__ = "agent_runtime_states"
+
+    conversation_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("conversations.id", ondelete="CASCADE"), primary_key=True
+    )
+    tenant_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True), nullable=True, index=True
+    )
+    status: Mapped[str] = mapped_column(String(32), default="idle", nullable=False)
+    next_seq: Mapped[int] = mapped_column(BigInteger, default=1, nullable=False)
+    owner_id: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    fence: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)
+    lease_until: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    heartbeat_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    runtime_generation: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)
+    active_turn_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True), nullable=True
+    )
+    active_step_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True), nullable=True
+    )
+    last_error: Mapped[dict[str, Any] | None] = mapped_column(JSON_DATA, nullable=True)
+    started_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    ended_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False
+    )
+
+
+class AgentRuntimeTurn(Base):
+    """One user-to-agent runtime turn with an exactly-once terminal state."""
+
+    __tablename__ = "agent_runtime_turns"
+    __table_args__ = (
+        UniqueConstraint("conversation_id", "ordinal", name="uq_runtime_turn_ordinal"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), primary_key=True, default=new_uuid
+    )
+    conversation_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("conversations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    tenant_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True), nullable=True, index=True
+    )
+    ordinal: Mapped[int] = mapped_column(Integer, nullable=False)
+    fence: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    status: Mapped[str] = mapped_column(String(32), default="running", nullable=False)
+    end_reason: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    agent_profile: Mapped[dict[str, Any]] = mapped_column(JSON_DATA, default=dict)
+    output_message_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("messages.id", ondelete="SET NULL"), nullable=True
+    )
+    error: Mapped[dict[str, Any] | None] = mapped_column(JSON_DATA, nullable=True)
+    metadata_: Mapped[dict[str, Any]] = mapped_column("metadata", JSON_DATA, default=dict)
+    started_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, nullable=False
+    )
+    completed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+
+class AgentRuntimeStep(Base):
+    """A prepared model request and its following tool/action phase."""
+
+    __tablename__ = "agent_runtime_steps"
+    __table_args__ = (
+        UniqueConstraint("turn_id", "ordinal", name="uq_runtime_step_ordinal"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), primary_key=True, default=new_uuid
+    )
+    conversation_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("conversations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    tenant_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True), nullable=True, index=True
+    )
+    turn_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("agent_runtime_turns.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    ordinal: Mapped[int] = mapped_column(Integer, nullable=False)
+    fence: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    status: Mapped[str] = mapped_column(String(32), default="running", nullable=False)
+    model: Mapped[str] = mapped_column(String(100), nullable=False)
+    provider: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    finish_reason: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    error: Mapped[dict[str, Any] | None] = mapped_column(JSON_DATA, nullable=True)
+    started_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, nullable=False
+    )
+    completed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+
+class AgentPreparedRequest(Base):
+    """Audit-safe manifest of the exact request shape sent to a provider.
+
+    Large prompt bodies and secrets are deliberately not copied here. Stable
+    hashes, counts, context bounds, and redaction metadata make a run debuggable
+    without creating a second sensitive conversation store.
+    """
+
+    __tablename__ = "agent_prepared_requests"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), primary_key=True, default=new_uuid
+    )
+    conversation_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("conversations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    tenant_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True), nullable=True, index=True
+    )
+    turn_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("agent_runtime_turns.id", ondelete="CASCADE"), nullable=False
+    )
+    step_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("agent_runtime_steps.id", ondelete="CASCADE"), nullable=False, unique=True
+    )
+    fence: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    model: Mapped[str] = mapped_column(String(100), nullable=False)
+    provider: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    context_epoch: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    message_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    tool_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    estimated_tokens: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    system_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    messages_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    tools_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    history_bounds: Mapped[dict[str, Any]] = mapped_column(JSON_DATA, default=dict)
+    generation: Mapped[dict[str, Any]] = mapped_column(JSON_DATA, default=dict)
+    redactions: Mapped[dict[str, Any]] = mapped_column(JSON_DATA, default=dict)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, nullable=False
+    )
+
+
+class AgentRuntimeEvent(Base):
+    """Ordered durable lifecycle event journal for one conversation."""
+
+    __tablename__ = "agent_runtime_events"
+    __table_args__ = (
+        UniqueConstraint("conversation_id", "seq", name="uq_runtime_event_seq"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), primary_key=True, default=new_uuid
+    )
+    conversation_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("conversations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    tenant_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True), nullable=True, index=True
+    )
+    seq: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    event_type: Mapped[str] = mapped_column(String(80), nullable=False)
+    turn_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("agent_runtime_turns.id", ondelete="CASCADE"), nullable=True
+    )
+    step_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("agent_runtime_steps.id", ondelete="CASCADE"), nullable=True
+    )
+    fence: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    payload: Mapped[dict[str, Any]] = mapped_column(JSON_DATA, default=dict)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, nullable=False
+    )
+
+
+class AgentRuntimeProjection(Base):
+    """Rebuildable, versioned read model derived from runtime events."""
+
+    __tablename__ = "agent_runtime_projections"
+    __table_args__ = (
+        UniqueConstraint("conversation_id", "projection_key", name="uq_runtime_projection_key"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), primary_key=True, default=new_uuid
+    )
+    conversation_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("conversations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    tenant_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True), nullable=True, index=True
+    )
+    projection_key: Mapped[str] = mapped_column(String(100), nullable=False)
+    schema_version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    as_of_seq: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)
+    state: Mapped[dict[str, Any]] = mapped_column(JSON_DATA, default=dict)
+    value: Mapped[dict[str, Any]] = mapped_column(JSON_DATA, default=dict)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False
+    )
+
+
+class AgentCompaction(Base):
+    """Transactional context-compaction plan and commit record.
+
+    The first release runs in ``shadow`` mode: it records exactly what would be
+    protected or reduced without changing immutable message history.  The same
+    row contract supports a later active summary commit.
+    """
+
+    __tablename__ = "agent_compactions"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), primary_key=True, default=new_uuid
+    )
+    conversation_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("conversations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    tenant_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True), nullable=True, index=True
+    )
+    turn_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("agent_runtime_turns.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    step_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("agent_runtime_steps.id", ondelete="SET NULL"), nullable=True, unique=True
+    )
+    fence: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)
+    status: Mapped[str] = mapped_column(String(24), default="planned", nullable=False)
+    mode: Mapped[str] = mapped_column(String(24), default="shadow", nullable=False)
+    reason: Mapped[str] = mapped_column(String(120), nullable=False)
+    source_as_of_seq: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)
+    token_before: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    token_after_estimate: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    surface_bounds: Mapped[dict[str, Any]] = mapped_column(JSON_DATA, default=dict)
+    protected_pairs: Mapped[list[dict[str, Any]]] = mapped_column(JSON_DATA, default=list)
+    shadowed_message_ids: Mapped[list[str]] = mapped_column(JSON_DATA, default=list)
+    plan: Mapped[dict[str, Any]] = mapped_column(JSON_DATA, default=dict)
+    summary_model: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    summary_message_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("messages.id", ondelete="SET NULL"), nullable=True
+    )
+    summary_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    error: Mapped[dict[str, Any] | None] = mapped_column(JSON_DATA, nullable=True)
+    planned_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, nullable=False
+    )
+    committed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
 
 
 # ---------------------------------------------------------------------------

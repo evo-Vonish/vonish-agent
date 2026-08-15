@@ -39,6 +39,23 @@ def test_cloud_subject_mapping_preserves_live_user_ids() -> None:
     assert auth._account_user_uuid(subject) == str(expected)
 
 
+def test_admin_authorization_uses_oidc_subject_not_username(monkeypatch) -> None:
+    monkeypatch.setattr(settings, "account_admin_subjects", "admin-subject, backup-subject")
+
+    admin = auth.User(
+        id=auth._account_user_uuid("admin-subject"),
+        username="renamed-admin",
+    )
+    impostor = auth.User(
+        id=auth._account_user_uuid("ordinary-subject"),
+        username="Admin",
+    )
+
+    assert auth.is_account_admin_subject("admin-subject") is True
+    assert auth.is_account_admin_user(admin) is True
+    assert auth.is_account_admin_user(impostor) is False
+
+
 def test_gateway_token_uses_dedicated_service_secret(monkeypatch) -> None:
     secret = "test-gateway-secret-at-least-32-bytes"
     monkeypatch.setattr(settings, "official_gateway_jwt_secret", secret)

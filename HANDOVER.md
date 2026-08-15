@@ -1,6 +1,6 @@
 # VonishAgent Handover
 
-> **日期**: 2026-08-08 | **版本基线**: v2026.8.8 | **状态**: 活跃开发 | **GitHub**: `evo-Vonish/vonish-agent`
+> **日期**: 2026-08-15 | **版本基线**: v2026.8.8 + Runtime V2 本地工作树 | **状态**: 维护模式 / 活跃开发 | **GitHub**: `evo-Vonish/vonish-agent`
 
 ## 1. 项目概述
 
@@ -59,6 +59,52 @@ cd /opt/vonish/app
 docker compose --env-file app.env -p vonishapp -f docker-compose.app.yml config --quiet
 docker compose --env-file app.env -p vonishapp -f docker-compose.app.yml up -d --build
 ```
+
+## 2026-08-15 Runtime V2 / OpenCode + DSH 注入交接
+
+本轮以 [`research/opencode-dsh-deep-comparison.md`](research/opencode-dsh-deep-comparison.md)
+为设计依据，把报告中的 12 个可回滚切片全部建立了实际代码路径。改动尚未提交、尚未发布到 Tokyo。
+
+### 已落地
+
+- **Durable runtime**：会话级 admission、Turn/Step 终态、DB lease、heartbeat、fence、stale takeover、exactly-once end 和 crash repair。副作用工具失联按 `unknown_outcome` 收口，不盲目重试。
+- **Request reconstruction**：每次 provider 调用前记录 model/provider、消息与工具边界、Context Epoch、generation 和稳定 hash；不复制 prompt、消息正文、API key 或其他 secret。
+- **Tool execution kernel**：不可变 registration generation/identity、热替换隔离、prepare/authorize/guard/around/postprocess/finalize、审批后 monotonic deny guard、正常化错误分类与独立回滚开关。
+- **Scheduler**：只读工具有界并发，写入/命令/交互作为 barrier，同 concurrency key 串行，结果始终按模型 call 顺序返回；`TOOL_MAX_PARALLEL=1` 可退回串行。
+- **Read model**：同一 durable event 事务内更新 versioned projections；支持 checkpoint + tail、版本变化全量重放、稳定 `as_of_seq`、未知节点 generic fallback。
+- **Frontend reattach**：新增 runtime status/events/projections/nodes API 与前端 store/service 接入；刷新后从后端 durable status 恢复，不再仅凭最后一个 SSE 猜运行状态。
+- **Live SSE replay**：内存流改为绝对递增 `id` 游标，历史回放与订阅挂载原子化；前端按最后游标自动重连。缓冲区同时按事件数/字节数限界，慢客户端只会被断开后补播，不再反压 Agent；截断会发出显式 `replay_gap`，且 `/status` 不再用 live 事件数覆盖 durable event seq。
+- **Presentation/scopes**：Tool presentation envelope、conversation node adapter，以及 Chat/Work/Code typed profile 的 root/turn/invocation scope；子作用域只能收窄权限。
+- **Compaction**：pair-aware semantic surface、planned/committed/abandoned 同事务事件、孤儿修复和 shadow projection。当前仍是 **shadow-only**，不会替换真实 256K provider 请求。
+- **Execution providers**：Local FS/Shell/Subprocess provider seam、文件 hash CAS 与原子替换、Windows Job Object 子进程树取消、UTF-8/GB18030/CP936 输出兼容。远程容器 provider 是下一实现，当前没有假装已具备云沙箱。
+- **Schema safety / tenancy**：Runtime 表增加 tenant 归属；启动时 schema version 高于当前二进制会 fail closed，旧 schema 执行幂等迁移后再发布版本号。
+
+### 开关与回滚
+
+```env
+RUNTIME_V2_ENABLED=true
+RUNTIME_V2_PROJECTION_READS_ENABLED=true
+RUNTIME_V2_NORMALIZED_RESULTS_ENABLED=true
+TOOL_PIPELINE_ENABLED=true
+TOOL_MAX_PARALLEL=4
+COMPACTION_SHADOW_ENABLED=true
+```
+
+关闭 `RUNTIME_V2_ENABLED` 可回到旧 runtime；projection、normalized writer、pipeline 和 compaction shadow 均可独立关闭。Scheduler 通过 `TOOL_MAX_PARALLEL=1` 退回严格串行。
+
+### 本轮验证
+
+- `project/backend/.venv/Scripts/python.exe -m compileall -q agent api core db services tools tests`：通过。
+- `project/backend/.venv/Scripts/python.exe -m pytest tests -q`：`309 passed`。
+- `cd project/frontend && npm.cmd run build`：TypeScript + Vite 生产构建通过，主 JS gzip 约 61.8 kB（维护入口）。
+- `git diff --check`：通过；仅有仓库既有 Windows CRLF 转换提示。
+- Runtime V2 + live replay 专项 `28 passed`，覆盖 100 路并发 admission、stale fence、schema fail-closed、projection replay、compaction orphan、secret redaction、热注册、pipeline fault、调度/取消、Windows process-tree timeout，以及 SSE 截断游标、订阅竞态和慢客户端隔离。
+
+### 当前产品入口
+
+`project/frontend/src/main.tsx` 仍只渲染 `MaintenancePage`，这是用户要求的封停状态，不要在 Runtime V2 合并时顺手恢复旧 UI。Runtime V2 前端契约已经编译通过，但维护页解除应作为单独产品决策。
+
+本轮结束时本地服务已启动：Backend `127.0.0.1:18481`、Research Core `127.0.0.1:3000`、Browser Runtime `127.0.0.1:18482`。标准前端端口 `18473` 被另一个项目 `F:\Projects\ClaudeWorkBench` 占用，Vonish 前端因此运行在 `127.0.0.1:18474`；没有终止或抢占其他项目进程。
 
 ## 2. 启动方式
 

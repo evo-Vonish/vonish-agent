@@ -382,11 +382,33 @@ class Settings(BaseSettings):
     )
     account_website_url: str = Field(default="", alias="ACCOUNT_WEBSITE_URL")
     account_registration_url: str = Field(default="", alias="ACCOUNT_REGISTRATION_URL")
+    # Immutable OIDC subjects allowed to access the Vonish administration APIs.
+    # Comma- or whitespace-separated; usernames and email addresses are never
+    # treated as authorization claims because both may change or be reused.
+    account_admin_subjects: str = Field(default="", alias="ACCOUNT_ADMIN_SUBJECTS")
 
     # Server
     host: str = Field(default="127.0.0.1", alias="HOST")
     port: int = Field(default=18480, alias="PORT")
     reload: bool = Field(default=False, alias="RELOAD")
+
+    # Agent Runtime V2 rollout controls. Each seam is independently reversible
+    # so a projection, pipeline hook, or shadow experiment cannot force a full
+    # runtime rollback. Shadow compaction never mutates the provider request.
+    runtime_v2_enabled: bool = Field(default=True, alias="RUNTIME_V2_ENABLED")
+    runtime_v2_projection_reads_enabled: bool = Field(
+        default=True,
+        alias="RUNTIME_V2_PROJECTION_READS_ENABLED",
+    )
+    runtime_v2_normalized_results_enabled: bool = Field(
+        default=True,
+        alias="RUNTIME_V2_NORMALIZED_RESULTS_ENABLED",
+    )
+    tool_pipeline_enabled: bool = Field(default=True, alias="TOOL_PIPELINE_ENABLED")
+    compaction_shadow_enabled: bool = Field(
+        default=True,
+        alias="COMPACTION_SHADOW_ENABLED",
+    )
 
     # Research Core runtime
     hollow_search_core_enabled: bool = Field(

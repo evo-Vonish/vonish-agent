@@ -59,6 +59,20 @@ def _account_user_uuid(subject: str) -> str:
     return str(uuid.uuid5(uuid.NAMESPACE_URL, f"vonish-account-subject:{subject}"))
 
 
+def account_admin_subjects() -> frozenset[str]:
+    """Return the server-controlled allowlist of immutable OIDC subjects."""
+    normalized = settings.account_admin_subjects.replace(",", " ")
+    return frozenset(value for value in normalized.split() if value)
+
+
+def is_account_admin_subject(subject: str) -> bool:
+    return bool(subject) and subject in account_admin_subjects()
+
+
+def is_account_admin_user(user: User) -> bool:
+    return any(user.id == _account_user_uuid(subject) for subject in account_admin_subjects())
+
+
 def _user_from_identity(identity: ExternalIdentity) -> User:
     return User(
         id=_account_user_uuid(identity.subject),
@@ -258,6 +272,16 @@ async def get_current_user(
     request.state.access_token = access_token
     request.state.id_token = id_token
     request.state.account_session_hash = session_hash
+    return user
+
+
+async def require_account_admin(user: User = Depends(get_current_user)) -> User:
+    """Fail closed unless the authenticated principal is an allowlisted admin."""
+    if not is_account_admin_user(user):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={"code": "admin_required", "message": "Administrator access required"},
+        )
     return user
 
 

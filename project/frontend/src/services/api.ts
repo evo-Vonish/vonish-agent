@@ -54,6 +54,7 @@ interface BackendModel {
 export interface StreamEvent {
   event: string;
   data: Record<string, unknown>;
+  id?: number;
 }
 
 /**
@@ -1081,9 +1082,64 @@ export interface ChatRunStatus {
   status: 'idle' | 'running' | 'completed' | 'failed' | 'cancelled' | string;
   event_count: number;
   subscriber_count?: number;
-  started_at?: number | null;
-  ended_at?: number | null;
-  error?: string | null;
+  started_at?: number | string | null;
+  ended_at?: number | string | null;
+  error?: string | Record<string, unknown> | null;
+  fence?: number;
+  owner_id?: string | null;
+  lease_until?: string | null;
+  active_turn_id?: string | null;
+  active_step_id?: string | null;
+  end_reason?: string | null;
+  live?: {
+    event_count: number;
+    history_event_count: number;
+    history_bytes: number;
+    replay_available_from: number;
+    subscriber_count: number;
+  };
+}
+
+export interface RuntimeProjectionEnvelope {
+  state_version: number;
+  as_of_seq: number;
+  value: Record<string, unknown>;
+}
+
+export interface RuntimeProjectionBundle {
+  conversation_id: string;
+  as_of_seq: number;
+  views: Record<string, RuntimeProjectionEnvelope>;
+}
+
+export type ConversationNodeKind =
+  | 'runtime'
+  | 'turn'
+  | 'tool_group'
+  | 'interaction'
+  | 'artifact'
+  | 'browser'
+  | 'research'
+  | 'todo'
+  | 'generic';
+
+export interface ConversationNode {
+  id: string;
+  kind: ConversationNodeKind;
+  projection_key: string;
+  title: string;
+  summary: string;
+  status: string;
+  tone: string;
+  expandable: boolean;
+  as_of_seq: number;
+  payload: Record<string, unknown>;
+}
+
+export interface ConversationNodeBundle {
+  conversation_id: string;
+  as_of_seq: number;
+  nodes: ConversationNode[];
 }
 
 export async function getChatRunStatus(conversationId: string): Promise<ChatRunStatus> {
@@ -1094,62 +1150,118 @@ export async function getChatRunStatus(conversationId: string): Promise<ChatRunS
   return (await response.json()) as ChatRunStatus;
 }
 
+export async function getChatRuntimeProjections(
+  conversationId: string,
+): Promise<RuntimeProjectionBundle> {
+  const response = await fetch(`/api/chat/${conversationId}/projections`);
+  if (!response.ok) {
+    throw new Error(`Failed to load runtime projections: HTTP ${response.status}`);
+  }
+  return (await response.json()) as RuntimeProjectionBundle;
+}
+
+export async function getChatConversationNodes(
+  conversationId: string,
+): Promise<ConversationNodeBundle> {
+  const response = await fetch(`/api/chat/${conversationId}/nodes`);
+  if (!response.ok) {
+    throw new Error(`Failed to load conversation nodes: HTTP ${response.status}`);
+  }
+  return (await response.json()) as ConversationNodeBundle;
+}
+
 export async function subscribeChatRun(
   conversationId: string,
   onEvent: (event: StreamEvent) => void,
   signal?: AbortSignal,
   after = 0,
 ): Promise<void> {
-  const response = await fetch(`/api/chat/${conversationId}/events?after=${encodeURIComponent(after)}`, {
-    method: 'GET',
-    signal,
-  });
-  if (!response.ok) {
-    const detail = await response.text().catch(() => '');
-    throw new Error(
-      detail
-        ? `Chat runtime subscription failed: HTTP ${response.status}: ${detail.slice(0, 1000)}`
-        : `Chat runtime subscription failed: HTTP ${response.status}`,
-    );
-  }
-  if (!response.body) throw new Error('Chat runtime subscription did not return a response body.');
+  let cursor = Math.max(0, Math.floor(after));
+  let reconnects = 0;
 
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = '';
-
-  const readWithTimeout = async () => {
-    let timeoutId: ReturnType<typeof setTimeout> | undefined;
+  while (!signal?.aborted) {
     try {
-      return await Promise.race([
-        reader.read(),
-        new Promise<ReadableStreamReadResult<Uint8Array>>((_, reject) => {
-          timeoutId = setTimeout(() => {
-            void reader.cancel().catch(() => {});
-            reject(new Error('Chat runtime subscription stalled: no data received for 45 seconds.'));
-          }, STREAM_IDLE_TIMEOUT_MS);
-        }),
-      ]);
-    } finally {
-      if (timeoutId) clearTimeout(timeoutId);
-    }
-  };
+      let receivedAnyEvent = false;
+      const response = await fetch(
+        `/api/chat/${conversationId}/events?after=${encodeURIComponent(cursor)}`,
+        { method: 'GET', signal },
+      );
+      if (!response.ok) {
+        const detail = await response.text().catch(() => '');
+        throw new Error(
+          detail
+            ? `Chat runtime subscription failed: HTTP ${response.status}: ${detail.slice(0, 1000)}`
+            : `Chat runtime subscription failed: HTTP ${response.status}`,
+        );
+      }
+      if (!response.body) {
+        throw new Error('Chat runtime subscription did not return a response body.');
+      }
 
-  while (true) {
-    const { value, done } = await readWithTimeout();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
-    const chunks = buffer.split(/\r?\n\r?\n/);
-    buffer = chunks.pop() ?? '';
-    for (const chunk of chunks) {
-      const parsed = parseSseChunk(chunk);
-      if (parsed) onEvent(parsed);
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+
+      const readWithTimeout = async () => {
+        let timeoutId: ReturnType<typeof setTimeout> | undefined;
+        try {
+          return await Promise.race([
+            reader.read(),
+            new Promise<ReadableStreamReadResult<Uint8Array>>((_, reject) => {
+              timeoutId = setTimeout(() => {
+                void reader.cancel().catch(() => {});
+                reject(new Error('Chat runtime subscription stalled: no data received for 45 seconds.'));
+              }, STREAM_IDLE_TIMEOUT_MS);
+            }),
+          ]);
+        } finally {
+          if (timeoutId) clearTimeout(timeoutId);
+        }
+      };
+
+      while (!signal?.aborted) {
+        const { value, done } = await readWithTimeout();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const chunks = buffer.split(/\r?\n\r?\n/);
+        buffer = chunks.pop() ?? '';
+        for (const chunk of chunks) {
+          const parsed = parseSseChunk(chunk);
+          if (!parsed) continue;
+          receivedAnyEvent = true;
+          if (parsed.id !== undefined) cursor = Math.max(cursor, parsed.id);
+          onEvent(parsed);
+        }
+      }
+      buffer += decoder.decode();
+      if (buffer.trim()) {
+        const parsed = parseSseChunk(buffer);
+        if (parsed) {
+          receivedAnyEvent = true;
+          if (parsed.id !== undefined) cursor = Math.max(cursor, parsed.id);
+          onEvent(parsed);
+        }
+      }
+
+      if (signal?.aborted) return;
+      if (receivedAnyEvent) reconnects = 0;
+      const status = await getChatRunStatus(conversationId);
+      if (!status.running) return;
+    } catch (error) {
+      if (signal?.aborted) return;
+      const status = await getChatRunStatus(conversationId).catch(() => null);
+      if (status && !status.running) return;
+      reconnects += 1;
+      if (reconnects > 12) throw error;
+      await new Promise((resolve) => setTimeout(resolve, Math.min(5_000, 250 * 2 ** reconnects)));
+      continue;
     }
-  }
-  buffer += decoder.decode();
-  if (buffer.trim()) {
-    const parsed = parseSseChunk(buffer);
-    if (parsed) onEvent(parsed);
+
+    reconnects += 1;
+    if (reconnects > 12) {
+      throw new Error('Chat runtime subscription ended while the backend run is still active.');
+    }
+    await new Promise((resolve) => setTimeout(resolve, Math.min(5_000, 250 * 2 ** reconnects)));
   }
 }
 
@@ -1375,10 +1487,14 @@ export async function fetchPromptPreview(): Promise<{
 
 function parseSseChunk(chunk: string): StreamEvent | null {
   let event = 'message';
+  let id: number | undefined;
   const dataLines: string[] = [];
 
   for (const line of chunk.split(/\r?\n/)) {
-    if (line.startsWith('event:')) {
+    if (line.startsWith('id:')) {
+      const parsed = Number(line.slice('id:'.length).trim());
+      if (Number.isSafeInteger(parsed) && parsed >= 0) id = parsed;
+    } else if (line.startsWith('event:')) {
       event = line.slice('event:'.length).trim();
     } else if (line.startsWith('data:')) {
       dataLines.push(line.slice('data:'.length).trimStart());
@@ -1391,11 +1507,13 @@ function parseSseChunk(chunk: string): StreamEvent | null {
     return {
       event,
       data: JSON.parse(dataLines.join('\n')) as Record<string, unknown>,
+      id,
     };
   } catch {
     return {
       event,
       data: { content: dataLines.join('\n') },
+      id,
     };
   }
 }

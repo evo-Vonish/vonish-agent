@@ -33,6 +33,8 @@ import {
   stopChat,
   getConversationMessages,
   getChatRunStatus,
+  getChatRuntimeProjections,
+  getChatConversationNodes,
   summarizeConversationTitle,
   subscribeChatRun,
   getContextUsage,
@@ -40,6 +42,8 @@ import {
   retryTimelineTurn,
   uploadConversationFiles,
   type DesignContextPayload,
+  type RuntimeProjectionBundle,
+  type ConversationNode,
 } from '@/services/api';
 import { generateId } from '@/lib/utils';
 import { useWorkspaceStore } from './workspaceStore';
@@ -124,6 +128,15 @@ interface ConversationRuntime {
   assistantMessageId?: string;
   abortController?: AbortController | null;
   pendingInteraction?: PendingInteraction | null;
+  durableStatus?: string;
+  durableTurnId?: string | null;
+  activeStepId?: string | null;
+  fence?: number;
+  eventCount?: number;
+  endReason?: string | null;
+  lastError?: string | Record<string, unknown> | null;
+  projections?: RuntimeProjectionBundle;
+  nodes?: ConversationNode[];
 }
 
 interface ChatState {
@@ -406,6 +419,17 @@ function optionalNumber(value: unknown): number | undefined {
   if (typeof value === 'number' && Number.isFinite(value)) return value;
   if (typeof value === 'string' && value.trim()) {
     const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : undefined;
+  }
+  return undefined;
+}
+
+function runtimeTimestamp(value: unknown): number | undefined {
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return value > 10_000_000_000 ? value : value * 1000;
+  }
+  if (typeof value === 'string' && value.trim()) {
+    const parsed = Date.parse(value);
     return Number.isFinite(parsed) ? parsed : undefined;
   }
   return undefined;
@@ -976,6 +1000,7 @@ function createStreamEventHandler(ctx: StreamEventHandlerCtx) {
         const conversationRuntimes = {
           ...state.conversationRuntimes,
           [conversationId]: {
+            ...(previous ?? {}),
             isStreaming: previous?.isStreaming ?? true,
             startedAt: previous?.startedAt ?? Date.now(),
             assistantMessageId: currentMsgId,
@@ -996,6 +1021,7 @@ function createStreamEventHandler(ctx: StreamEventHandlerCtx) {
         const conversationRuntimes = {
           ...state.conversationRuntimes,
           [conversationId]: {
+            ...(previous ?? {}),
             isStreaming: false,
             startedAt: previous?.startedAt ?? Date.now(),
             assistantMessageId: previous?.assistantMessageId ?? currentMsgId,
@@ -1092,8 +1118,168 @@ function createStreamEventHandler(ctx: StreamEventHandlerCtx) {
       appendSegment(createWorkflowErrorSegment(raw, fallback));
     };
 
+    const patchRuntime = (patch: Partial<ConversationRuntime>) => {
+      set((state) => {
+        const previous = state.conversationRuntimes[conversationId];
+        const conversationRuntimes = {
+          ...state.conversationRuntimes,
+          [conversationId]: {
+            ...(previous ?? {}),
+            isStreaming: previous?.isStreaming ?? true,
+            startedAt: previous?.startedAt ?? Date.now(),
+            assistantMessageId: previous?.assistantMessageId ?? currentMsgId,
+            abortController: previous?.abortController ?? abort,
+            pendingInteraction: previous?.pendingInteraction ?? null,
+            ...patch,
+          },
+        };
+        return {
+          conversationRuntimes,
+          ...currentRuntimePatch(state, conversationRuntimes),
+        };
+      });
+    };
+
+    const applyDurableRuntimeEvent = (raw: Record<string, unknown>) => {
+      const eventType = String(raw.event_type ?? raw.eventType ?? '');
+      const payload =
+        raw.payload && typeof raw.payload === 'object'
+          ? (raw.payload as Record<string, unknown>)
+          : raw;
+      const turnId = raw.turn_id ? String(raw.turn_id) : undefined;
+      const stepId = raw.step_id ? String(raw.step_id) : undefined;
+      const fence = optionalNumber(raw.fence);
+      const seq = optionalNumber(raw.seq);
+
+      if (eventType === 'turn_started') {
+        patchRuntime({
+          isStreaming: true,
+          durableStatus: 'running',
+          durableTurnId: turnId ?? null,
+          activeStepId: null,
+          fence,
+          eventCount: seq,
+          endReason: null,
+          lastError: null,
+        });
+        return;
+      }
+      if (eventType === 'model_step_started') {
+        patchRuntime({
+          durableStatus: 'running',
+          durableTurnId: turnId ?? null,
+          activeStepId: stepId ?? null,
+          fence,
+          eventCount: seq,
+        });
+        return;
+      }
+      if (eventType === 'model_step_ended') {
+        patchRuntime({ activeStepId: null, fence, eventCount: seq });
+        return;
+      }
+      if (eventType === 'runtime_status_changed') {
+        const status = String(payload.status ?? 'running');
+        patchRuntime({
+          isStreaming: true,
+          durableStatus: status,
+          durableTurnId: turnId ?? null,
+          activeStepId: stepId ?? null,
+          fence,
+          eventCount: seq,
+        });
+        if (status === 'waiting_user') {
+          const pending = normalizePendingInteraction(payload);
+          if (pending) setRuntimePendingInteraction(pending);
+        }
+        return;
+      }
+      if (eventType === 'turn_ended' || eventType === 'runtime_repaired') {
+        patchRuntime({
+          isStreaming: false,
+          durableStatus: String(payload.status ?? (eventType === 'runtime_repaired' ? 'interrupted' : 'completed')),
+          durableTurnId: turnId ?? null,
+          activeStepId: null,
+          fence,
+          eventCount: seq,
+          endReason: payload.end_reason ? String(payload.end_reason) : null,
+          lastError:
+            payload.error && typeof payload.error === 'object'
+              ? (payload.error as Record<string, unknown>)
+              : payload.error
+                ? String(payload.error)
+                : null,
+        });
+      }
+    };
+
     const onEvent = ({ event, data }: StreamEvent) => {
           if (abort.signal.aborted) return;
+          if (event === 'runtime_turn_start') {
+            patchRuntime({
+              isStreaming: true,
+              durableStatus: String(data.status ?? 'running'),
+              durableTurnId: data.turn_id ? String(data.turn_id) : null,
+              activeStepId: null,
+              fence: optionalNumber(data.fence),
+              endReason: null,
+              lastError: null,
+            });
+            return;
+          }
+
+          if (event === 'runtime_step_start') {
+            patchRuntime({
+              durableStatus: 'running',
+              durableTurnId: data.turn_id ? String(data.turn_id) : null,
+              activeStepId: data.step_id ? String(data.step_id) : null,
+            });
+            return;
+          }
+
+          if (event === 'runtime_event') {
+            applyDurableRuntimeEvent(data);
+            return;
+          }
+
+          if (event === 'runtime_status') {
+            const status = String(data.status ?? 'idle');
+            const running = Boolean(data.running);
+            if (data.replay_gap === true) {
+              // A bounded live buffer can report that an old cursor is no
+              // longer replayable. Keep the durable turn identity already
+              // hydrated from /status instead of clearing it with the compact
+              // gap marker; subsequent frames still provide the available tail.
+              patchRuntime({ isStreaming: running, durableStatus: status });
+              return;
+            }
+            patchRuntime({
+              isStreaming: running,
+              durableStatus: status,
+              durableTurnId: data.active_turn_id ? String(data.active_turn_id) : null,
+              activeStepId: data.active_step_id ? String(data.active_step_id) : null,
+              fence: optionalNumber(data.fence),
+              eventCount: optionalNumber(data.event_count),
+              endReason: data.end_reason ? String(data.end_reason) : null,
+              lastError:
+                data.error && typeof data.error === 'object'
+                  ? (data.error as Record<string, unknown>)
+                  : data.error
+                    ? String(data.error)
+                    : null,
+            });
+            if (!running) markRuntimeStopped(false);
+            return;
+          }
+
+          if (event === 'runtime_conflict') {
+            patchRuntime({
+              durableStatus: 'running',
+              lastError: data,
+            });
+            return;
+          }
+
           if (event === 'segment_start') {
             const execution = normalizeExecutionSegment({
               ...data,
@@ -2101,6 +2287,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
         const conversationRuntimes = {
           ...state.conversationRuntimes,
           [conversationId]: {
+            ...(previous ?? {}),
             isStreaming: false,
             startedAt: previous?.startedAt ?? Date.now(),
             assistantMessageId: previous?.assistantMessageId,
@@ -2240,6 +2427,47 @@ export const useChatStore = create<ChatState>((set, get) => ({
     } catch {
       return;
     }
+
+    const [projections, nodeBundle] = await Promise.all([
+      getChatRuntimeProjections(conversationId).catch(() => undefined),
+      getChatConversationNodes(conversationId).catch(() => undefined),
+    ]);
+    const pendingValue = projections?.views['interaction.pending']?.value?.pending;
+    const durablePending =
+      pendingValue && typeof pendingValue === 'object'
+        ? normalizePendingInteraction(pendingValue as Record<string, unknown>)
+        : null;
+
+    // Hydrate the durable read model even when the worker is no longer active.
+    // Completed/interrupted work must survive a refresh and remain inspectable
+    // in Background Tasks; only the SSE subscription is conditional on running.
+    set((state) => {
+      const previous = state.conversationRuntimes[conversationId];
+      const conversationRuntimes = {
+        ...state.conversationRuntimes,
+        [conversationId]: {
+          ...(previous ?? {}),
+          isStreaming: Boolean(status.running),
+          startedAt: previous?.startedAt ?? runtimeTimestamp(status.started_at) ?? Date.now(),
+          assistantMessageId: previous?.assistantMessageId,
+          abortController: previous?.abortController ?? null,
+          pendingInteraction: previous?.pendingInteraction ?? durablePending,
+          durableStatus: status.status,
+          durableTurnId: status.active_turn_id ?? null,
+          activeStepId: status.active_step_id ?? null,
+          fence: status.fence,
+          eventCount: status.event_count,
+          endReason: status.end_reason ?? null,
+          lastError: status.error ?? null,
+          projections,
+          nodes: nodeBundle?.nodes ?? previous?.nodes,
+        },
+      };
+      return {
+        conversationRuntimes,
+        ...currentRuntimePatch(state, conversationRuntimes),
+      };
+    });
     if (!status.running) return;
 
     // Target the existing streaming assistant bubble if one is already on
@@ -2277,11 +2505,21 @@ export const useChatStore = create<ChatState>((set, get) => ({
       const conversationRuntimes = {
         ...state.conversationRuntimes,
         [conversationId]: {
+          ...(previous ?? {}),
           isStreaming: true,
-          startedAt: previous?.startedAt ?? (status.started_at ? status.started_at * 1000 : Date.now()),
+          startedAt: previous?.startedAt ?? runtimeTimestamp(status.started_at) ?? Date.now(),
           assistantMessageId,
           abortController: abort,
-          pendingInteraction: previous?.pendingInteraction ?? null,
+          pendingInteraction: previous?.pendingInteraction ?? durablePending,
+          durableStatus: status.status,
+          durableTurnId: status.active_turn_id ?? null,
+          activeStepId: status.active_step_id ?? null,
+          fence: status.fence,
+          eventCount: status.event_count,
+          endReason: status.end_reason ?? null,
+          lastError: status.error ?? null,
+          projections,
+          nodes: nodeBundle?.nodes ?? previous?.nodes,
         },
       };
       return {
@@ -2358,6 +2596,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
               const conversationRuntimes = {
                 ...state.conversationRuntimes,
                 [conversationId]: {
+                  ...(previous ?? {}),
                   isStreaming: false,
                   startedAt: previous?.startedAt ?? Date.now(),
                   assistantMessageId: previous?.assistantMessageId,
