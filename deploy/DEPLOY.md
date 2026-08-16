@@ -102,6 +102,32 @@ The PostgreSQL dump and workspace archive are part of the rollback boundary;
 copying only backend code is not a complete backup. Keep the release directory
 mode restricted because its `predeploy` directory contains secrets.
 
+### Daily recovery backups
+
+Install the versioned backup job once on each production host. It keeps daily
+backups separate from release rollback bundles, writes into a temporary
+directory, verifies every artifact, and only then publishes the timestamped
+directory. The default retention is 14 days.
+
+```bash
+install -m 0750 deploy/vonish-backup.sh /usr/local/sbin/vonish-backup
+install -m 0644 deploy/systemd/vonish-backup.service /etc/systemd/system/
+install -m 0644 deploy/systemd/vonish-backup.timer /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable --now vonish-backup.timer
+systemctl start vonish-backup.service
+systemctl status vonish-backup.service --no-pager
+systemctl list-timers vonish-backup.timer --no-pager
+```
+
+Backups are stored under `/opt/vonish/backups/daily/` and include the App and
+ZITADEL databases, Gateway Redis snapshot, workspace/cache archive, MemoryCore
+and Memory Hub volumes, Caddy/ZITADEL configuration, protected environment
+files, Compose definitions, and a verified `SHA256SUMS` manifest. Never copy
+this directory into a release bundle or expose it through the web server.
+Regenerable ZITADEL login builds and historical installer archives are excluded;
+the ZITADEL database and protected configuration remain in the backup.
+
 ## Install release artifacts
 
 Replace live directories atomically where possible. The release bundle must not

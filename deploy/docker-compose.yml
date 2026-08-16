@@ -4,8 +4,23 @@
 services:
   redis:
     image: redis:7-alpine
-    command: ["redis-server", "--save", "", "--appendonly", "no",
-              "--maxmemory", "192mb", "--maxmemory-policy", "allkeys-lru"]
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+      - --appendfsync
+      - everysec
+      - --aof-use-rdb-preamble
+      - "yes"
+      - --save
+      - "900"
+      - "1"
+      - --maxmemory
+      - 192mb
+      - --maxmemory-policy
+      - allkeys-lru
+    volumes:
+      - gateway_redis_data:/data
     networks: [vonish]
     restart: unless-stopped
     mem_limit: 256m
@@ -35,3 +50,6 @@ services:
 networks:
   vonish:
     driver: bridge
+
+volumes:
+  gateway_redis_data:
